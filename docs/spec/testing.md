@@ -111,9 +111,10 @@ the acceptance check, nothing else.
 One repo is the package and the plugin (ADR 0007). `pyproject.toml` at the root declares the
 `coach` package under `src/`, two console scripts (`coach` and `coach-hook`), no runtime
 dependencies, a Python 3.12 floor, and a `dev` dependency group holding pytest, pytest-xdist,
-pyyaml, ruff and pyright. Two installs: `uv tool install --editable .` puts `coach` and `coach-hook` on PATH for
-the instances on this machine, and `uv sync` in the checkout makes the dev environment that
-`uv run pytest`, `uv run ruff` and `uv run pyright` use. The suite needs only the second.
+pyyaml, ruff and pyright. The plugin's `bin/` holds a wrapper for each console script, which
+builds the engine into the plugin root on first use (ADR 0027); `claude --plugin-dir <checkout>`
+runs an instance against the working copy. `uv sync` in the checkout makes the dev environment
+that `uv run pytest`, `uv run ruff` and `uv run pyright` use, and the suite needs only that.
 
 ```
 pyproject.toml
@@ -129,7 +130,7 @@ tests/
   core/  store/  hevy/  render/  services/  cli/  contract/
   fixtures/instance/  fixtures/hevy/  fixtures/kit/
   support/             scenario builders, FakeHevy, fixed clock, the fixture-instance generator
-.claude-plugin/  skills/  hooks/
+.claude-plugin/  skills/  hooks/  bin/
 ```
 
 The split inside each package, the builder and fixture names and the CI file are the first

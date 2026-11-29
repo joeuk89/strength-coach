@@ -1,0 +1,11 @@
+#!/bin/sh
+# A hook must never block a session, so a failed build prints why and exits 0 (ADR 0027).
+root=$(CDPATH= cd -- "${0%/*}/.." && pwd) || exit 0
+engine="$root/.venv/bin/coach-hook"
+if [ ! -x "$engine" ]; then
+  problem=$(uv sync --quiet --project "$root" --no-dev --frozen 2>&1) || {
+    echo "coach engine could not build itself; it needs uv (https://docs.astral.sh/uv/): $problem"
+    exit 0
+  }
+fi
+COACH_PLUGIN_BIN="$root/bin" exec "$engine" "$@"

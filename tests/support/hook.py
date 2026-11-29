@@ -98,6 +98,7 @@ def run_hook(
     *,
     declarations: Sequence[Declaration] = DECLARATIONS,
     run_coach: CoachRun | None = None,
+    shadowing: str | None = None,
 ) -> HookRun:
     seen: list[tuple[list[str], Path]] = []
     inner = run_coach or clean_dry_run()
@@ -114,5 +115,6 @@ def run_hook(
         io.StringIO(),
         declarations=lambda: tuple(declarations),
         run_coach=recording,
+        shadowing=lambda: shadowing,
     )
     return HookRun(code, out.getvalue(), seen)

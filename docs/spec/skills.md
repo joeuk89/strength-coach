@@ -12,7 +12,8 @@ under-8k pass (`benchmark.md`) stays a measure, not what sizes a skill.
 
 ## The set
 
-Five skills, all in the plugin (ADR 0007), none in the instance:
+Seven skills, all in the plugin (ADR 0007), none in the instance. Five are the moments of the
+coaching loop:
 
 | Skill | Moment | When |
 | --- | --- | --- |
@@ -43,8 +44,20 @@ Dropped: `hevy-sync` (drift is a warning on the plan draft, resolved by override
 why in the profile prose, ADR 0014; what the check-in asks per emphasis is the card's, what
 each skill judges and explains per emphasis is that skill's own Judge, and `goals.md` shows the
 four together as a design view, ADR 0020), `setup`
-(config and the Hevy key are `coach init`), `framework-sync` (`coach upgrade`), nutrition, recipes
-and meal plans (ADR 0004).
+(config and the Hevy key were `coach init` in a terminal until ADR 0027), `framework-sync`
+(`coach upgrade`), nutrition, recipes and meal plans (ADR 0004).
+
+Two housekeeping skills sit outside the loop, because the plugin is the only install (ADR 0027)
+and the athlete types no command:
+
+| Skill | Moment | When |
+| --- | --- | --- |
+| `setup` | Creating the instance | The athlete wants to start and the folder holds no instance. Asks the `coach init` answers and runs it on the athlete's yes. The Hevy key never enters the conversation: the athlete saves it in `.env` themselves, the one file name a skill gives an athlete |
+| `upgrade` | Bringing the instance up to the installed engine | `status` stops on `engine_pin_mismatch` or warns `generated_file_drift`, or the athlete asks to update. Runs `coach upgrade` on the athlete's yes, after `publish` when the tree is dirty. Updating the plugin itself is the athlete's step, and its commands are the only ones a skill gives an athlete |
+
+Both keep the template below. They hold procedure a coaching skill may not, since no verb or
+generated file can carry it: `setup` runs before an instance exists, and `upgrade` must ship
+with the plugin to be newer than the instance it upgrades.
 
 Every skill is model-invoked from its description and also runs as `/<name>`. No skill names
 another skill: each When covers its own trigger, including the one that follows a check-in, so the

@@ -6,8 +6,13 @@
   "plugins": [
     {
       "name": "coach",
-      "source": "./",
-      "description": "Strength coach engine: the skills and hooks that drive the coach CLI in an instance."
+      "source": {
+        "source": "github",
+        "repo": "joeuk89/strength-coach",
+        "ref": "v0.9.0"
+      },
+      "description": "Strength coach engine: the skills and hooks that drive the coach CLI in an instance.",
+      "version": "0.9.0"
     }
   ]
 }

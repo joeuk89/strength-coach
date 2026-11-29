@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v coach-hook >/dev/null && coach-hook session-start || echo \"coach engine not installed: uv tool install git+https://github.com/joeuk89/strength-coach\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/coach-hook\" session-start"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v coach-hook >/dev/null && coach-hook pre-tool-use || echo \"coach engine not installed: uv tool install git+https://github.com/joeuk89/strength-coach\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/coach-hook\" pre-tool-use"
           }
         ]
       }

@@ -1,7 +1,7 @@
 # Strength coach instance
 
 This directory is one athlete's coach instance, run by coach engine 1.0.0. It holds
-data only; the engine, its skills and its hooks come from the installed package and plugin.
+data only; the engine, its skills and its hooks come from the installed coach plugin.
 
 - `coach status` opens a session: where things stand and what needs attention.
 - `coach --help` lists the verbs; `coach schema <verb>` gives one verb's arguments and output,
