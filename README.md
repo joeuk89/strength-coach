@@ -175,13 +175,13 @@ You can also start a step with a slash command:
 
 | Command | Use it to |
 | --- | --- |
-| `/check-in` | Review your week |
-| `/plan-week` | Plan next week, or change this one: move, drop or swap a session |
-| `/program` | Rework your program, for example at the end of a training block |
-| `/kit` | Add a place to train, or record equipment you bought or lost |
-| `/onboard` | Start over on who you are and what you train for |
-| `/setup` | Create your instance in a new folder |
-| `/upgrade` | Bring your instance up to an updated plugin |
+| `/coach:check-in` | Review your week |
+| `/coach:plan-week` | Plan next week, or change this one: move, drop or swap a session |
+| `/coach:program` | Rework your program, for example at the end of a training block |
+| `/coach:kit` | Add a place to train, or record equipment you bought or lost |
+| `/coach:onboard` | Start over on who you are and what you train for |
+| `/coach:setup` | Create your instance in a new folder |
+| `/coach:upgrade` | Bring your instance up to an updated plugin |
 
 ### You stay in charge
 
