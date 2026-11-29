@@ -1,0 +1,11 @@
+#!/bin/sh
+# The engine runs from this plugin's own copy, built once per plugin version (ADR 0027).
+root=$(CDPATH= cd -- "${0%/*}/.." && pwd) || exit 1
+engine="$root/.venv/bin/coach"
+if [ ! -x "$engine" ]; then
+  uv sync --quiet --project "$root" --no-dev --frozen || {
+    echo "coach: the engine could not build itself; it needs uv (https://docs.astral.sh/uv/)" >&2
+    exit 1
+  }
+fi
+exec "$engine" "$@"

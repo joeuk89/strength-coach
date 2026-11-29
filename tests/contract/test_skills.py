@@ -31,13 +31,15 @@ The card from `coach checkin open`.
 """
 
 
-def test_the_plugin_ships_the_five_skills() -> None:
+def test_the_plugin_ships_the_seven_skills() -> None:
     assert sorted(path.parent.name for path in SKILL_FILES) == [
         "check-in",
         "kit",
         "onboard",
         "plan-week",
         "program",
+        "setup",
+        "upgrade",
     ]
 
 

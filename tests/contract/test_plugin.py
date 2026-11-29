@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -12,7 +14,7 @@ from coach.cli.registry import declarations
 from coach.render.instance_files import settings_json
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTALL_HINT = "coach engine not installed: uv tool install"
+WRAPPERS = ("coach", "coach-hook")
 
 
 def hook_commands() -> dict[str, str]:
@@ -36,35 +38,97 @@ def test_the_plugin_declares_session_start_and_pre_tool_use_on_bash_only() -> No
 @pytest.mark.parametrize(
     ("event", "argument"), [("SessionStart", "session-start"), ("PreToolUse", "pre-tool-use")]
 )
-def test_each_hook_calls_coach_hook_with_its_event(event: str, argument: str) -> None:
-    assert f"coach-hook {argument}" in hook_commands()[event]
-
-
-@pytest.mark.parametrize("event", ["SessionStart", "PreToolUse"])
-def test_with_the_engine_absent_the_guard_prints_the_install_hint_and_exits_0(
-    event: str, tmp_path: Path
+def test_each_hook_calls_the_plugins_own_coach_hook_with_its_event(
+    event: str, argument: str
 ) -> None:
-    completed = subprocess.run(
-        ["/bin/sh", "-c", hook_commands()[event]],
+    assert hook_commands()[event] == f'"${{CLAUDE_PLUGIN_ROOT}}/bin/coach-hook" {argument}'
+
+
+def a_plugin_copy(tmp_path: Path, *, built: bool) -> Path:
+    """The plugin's `bin/` in a root of its own, with a stand-in for the built engine."""
+    root = tmp_path / "plugin root"
+    shutil.copytree(ROOT / "bin", root / "bin")
+    if built:
+        engine_bin = root / ".venv" / "bin"
+        engine_bin.mkdir(parents=True)
+        for name in WRAPPERS:
+            engine = engine_bin / name
+            engine.write_text(f'#!/bin/sh\necho "{name} $* $COACH_PLUGIN_BIN"\n', encoding="utf-8")
+            engine.chmod(0o755)
+    return root
+
+
+def run_wrapper(root: Path, name: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(root / "bin" / name), *arguments],
         env={"PATH": ""},
-        cwd=tmp_path,
-        input="{}",
+        cwd=root.parent,
         capture_output=True,
         text=True,
         check=False,
     )
 
+
+def test_the_plugin_ships_a_wrapper_for_each_console_script() -> None:
+    pyproject: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+
+    assert sorted(path.name for path in (ROOT / "bin").iterdir()) == sorted(WRAPPERS)
+    assert sorted(pyproject["project"]["scripts"]) == sorted(WRAPPERS)
+    assert all(os.access(ROOT / "bin" / name, os.X_OK) for name in WRAPPERS)
+
+
+@pytest.mark.parametrize("name", WRAPPERS)
+def test_a_wrapper_runs_the_engine_built_in_its_own_plugin_root(name: str, tmp_path: Path) -> None:
+    root = a_plugin_copy(tmp_path, built=True)
+
+    completed = run_wrapper(root, name, "status", "--fields", "a b")
+
     assert completed.returncode == 0
-    assert completed.stdout.startswith(INSTALL_HINT)
+    assert completed.stdout.startswith(f"{name} status --fields a b")
 
 
-def test_the_repo_is_its_own_marketplace_listing_the_one_plugin_at_the_root() -> None:
+def test_the_hook_wrapper_tells_the_engine_where_the_plugins_bin_is(tmp_path: Path) -> None:
+    root = a_plugin_copy(tmp_path, built=True)
+
+    completed = run_wrapper(root, "coach-hook", "session-start")
+
+    assert completed.stdout.strip().endswith(str((root / "bin").resolve()))
+
+
+def test_with_uv_absent_the_hook_wrapper_says_why_and_exits_0(tmp_path: Path) -> None:
+    root = a_plugin_copy(tmp_path, built=False)
+
+    completed = run_wrapper(root, "coach-hook", "session-start")
+
+    assert completed.returncode == 0
+    assert completed.stdout.startswith("coach engine could not build itself; it needs uv")
+
+
+def test_with_uv_absent_the_coach_wrapper_says_why_and_fails(tmp_path: Path) -> None:
+    root = a_plugin_copy(tmp_path, built=False)
+
+    completed = run_wrapper(root, "coach")
+
+    assert completed.returncode == 1
+    assert "coach: the engine could not build itself; it needs uv" in completed.stderr
+
+
+def test_the_marketplace_lists_the_one_plugin_at_the_release_tag_of_the_package() -> None:
     plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     marketplace = json.loads(
         (ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
     )
+    pyproject: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+    release = pyproject["project"]["version"]
 
-    assert [(p["name"], p["source"]) for p in marketplace["plugins"]] == [(plugin["name"], "./")]
+    (listed,) = marketplace["plugins"]
+    assert listed["name"] == plugin["name"]
+    assert listed["version"] == release
+    assert listed["source"] == {
+        "source": "github",
+        "repo": "joeuk89/strength-coach",
+        "ref": f"v{release}",
+    }
 
 
 def test_coach_hook_is_a_second_console_script() -> None:

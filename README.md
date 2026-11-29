@@ -12,7 +12,7 @@ creating custom exercise templates (ADR 0011, `ALLOWED_WRITES` in `src/coach/hev
 
 ## Contents
 
-- [Quick start](#quick-start): install, create your instance, meet your coach
+- [Quick start](#quick-start): install and create your instance
 - [Your first week, step by step](#your-first-week-step-by-step)
 - [Using the coach week to week](#using-the-coach-week-to-week)
 - [Update](#update)
@@ -31,29 +31,31 @@ creating custom exercise templates (ADR 0011, `ALLOWED_WRITES` in `src/coach/hev
 
 ### 2. Install
 
-Paste these three lines into a terminal:
+Paste this into a terminal:
 
 ```
-uv tool install git+https://github.com/joeuk89/strength-coach
-claude plugin marketplace add joeuk89/strength-coach
-claude plugin install coach@strength-coach
+claude plugin install coach --marketplace joeuk89/strength-coach
 ```
 
-The first line installs the engine: the `coach` command, and `coach-hook`, which the plugin calls.
-The other two install the Claude Code plugin, which gives Claude the coaching skills and the guard
-rails. You need both; the plugin tells you at the start of a session if the engine is missing.
+That is the whole install. The plugin carries the coaching skills, the guard rails and the
+engine; the engine builds itself the first time Claude Code uses it, which takes a few seconds
+and needs a network connection.
 
 ### 3. Create your instance
 
 Your instance is a folder that holds your own training data: your settings, your profile, your
-history and the pages the coach writes for you. Create it in an empty folder:
+history and the pages the coach writes for you. Make an empty folder and open Claude Code in it:
 
 ```
 mkdir ~/training && cd ~/training
-coach init
+claude
 ```
 
-`init` asks a few questions, each with a default you can accept:
+Then say:
+
+> **You:** Set up my strength coach.
+
+The coach asks a few questions, each with a default you can accept:
 
 | Question | Default |
 | --- | --- |
@@ -65,21 +67,16 @@ coach init
 | Days between check-ins | a week |
 | Whether you log workouts in Hevy | |
 
-If you use Hevy, have your API key ready. `init` saves it in a file git ignores, then reads your
-whole Hevy history so the coach starts from what you can lift today.
+It shows you what it will create and asks for your yes.
+
+If you use Hevy, the coach asks you to save your API key in a file named `.env` in the folder,
+as one line: `HEVY_API_KEY=your-key`. Don't paste the key into the conversation. Git ignores
+that file. The coach then reads your whole Hevy history, so it starts from what you can lift
+today.
 
 The folder is a git repository. Push it to a private remote if you want a backup.
 
-### 4. Meet your coach
-
-Open Claude Code in your instance folder and say hello:
-
-```
-cd ~/training
-claude
-```
-
-That's the last command you type. From here on you talk to the coach in plain words.
+From here on you talk to the coach in plain words, always from this folder.
 
 ## Your first week, step by step
 
@@ -92,9 +89,7 @@ nothing until you say yes.
 The coach asks where you train and what you have there: a gym, a home plate set, or both. It uses
 this to round every load to something you can put on the bar.
 
-> **You:** Hi, I've just set this up.
->
-> **Coach:** Welcome. Before we talk training, where do you lift, and what kit do you have there?
+> **Coach:** Before we talk training, where do you lift, and what kit do you have there?
 >
 > **You:** At home. A barbell, two dumbbell handles, and plates: 4×10 kg, 4×5 kg, 4×2.5 kg and
 > 4×1.25 kg.
@@ -185,6 +180,8 @@ You can also start a step with a slash command:
 | `/program` | Rework your program, for example at the end of a training block |
 | `/kit` | Add a place to train, or record equipment you bought or lost |
 | `/onboard` | Start over on who you are and what you train for |
+| `/setup` | Create your instance in a new folder |
+| `/upgrade` | Bring your instance up to an updated plugin |
 
 ### You stay in charge
 
@@ -196,19 +193,23 @@ You can also start a step with a slash command:
 
 ## Update
 
-An update has two parts: the software, then your instance.
+An update has two parts: the plugin, then your instance.
 
-**1. Update the engine and the plugin.** Paste these into a terminal, then restart Claude Code:
+**1. Update the plugin.** Paste these into a terminal, then restart Claude Code:
 
 ```
-uv tool install --reinstall git+https://github.com/joeuk89/strength-coach
 claude plugin marketplace update strength-coach
 claude plugin update coach@strength-coach
 ```
 
-**2. Upgrade your instance.** Open Claude Code in your instance folder and say "upgrade my
-instance". The coach shows you what the upgrade will change and asks for your yes. One approved
-step then:
+To skip this step in future, turn on auto-update for the `strength-coach` marketplace: run
+`/plugin` in Claude Code and open the Marketplaces tab.
+
+You always get a tagged release, never work in progress.
+
+**2. Upgrade your instance.** Open Claude Code in your instance folder. The coach sees that the
+plugin is newer than your instance, shows you what the upgrade will change and asks for your
+yes. You can also say "upgrade my instance". One approved step then:
 
 - migrates your data to the new version's shape,
 - adds any new exercises to your library,
@@ -216,31 +217,34 @@ step then:
 - records the new engine version in `coach.toml`, and
 - commits the result, so git holds the state before and after.
 
-Until you upgrade, the coach stops before touching your data and tells you the versions differ.
-Nothing is migrated behind your back.
+Until you upgrade, the coach stops before touching your data. Nothing is migrated behind your
+back. If your instance has unsaved changes, the coach publishes your pages first, with your yes.
 
-The upgrade needs a clean git tree. If it says files are changed, ask the coach to publish your
-pages first, then upgrade.
+### Coming from 0.9 or earlier
 
-To run the upgrade yourself: `coach upgrade --dry-run` lists what would change, and
-`coach upgrade` does it.
+Earlier versions needed a second install, `uv tool install`. Remove it once, or the old engine
+keeps running in place of the plugin's:
+
+```
+uv tool uninstall coach
+```
+
+Then update as above. If you forget, the coach reminds you at the start of a session.
 
 ## Development
 
-To work on the engine, clone the repo and install it in editable mode, so `coach` runs your
-working copy. Point the plugin at the checkout to try changes to the skills and hooks:
+Clone the repo, then open Claude Code in an instance folder with the plugin loaded from your
+checkout. The skills, the hooks and the engine all run from your working copy:
 
 ```
 git clone https://github.com/joeuk89/strength-coach
-cd strength-coach
-uv tool install --editable .
-claude plugin marketplace add "$PWD"
-claude plugin install coach@strength-coach
+cd ~/training
+claude --plugin-dir <path to your strength-coach checkout>
 ```
 
-Claude runs the `coach` CLI on your behalf. To see it directly, `coach --help` lists its verbs,
-and `coach schema <verb>` gives one verb's arguments and output. `tests/fixtures/instance/` is a
-complete example instance.
+Claude runs the `coach` CLI on your behalf. To run it yourself, call
+`<checkout>/bin/coach`: `--help` lists its verbs, and `schema <verb>` gives one verb's arguments
+and output. `tests/fixtures/instance/` is a complete example instance.
 
 The checks:
 
@@ -254,6 +258,10 @@ uv run pyright
 
 CI runs these five on every push and pull request (`.github/workflows/ci.yml`). Tests make no
 network calls and no live Hevy calls.
+
+To release: set the new version in `pyproject.toml`, run `uv lock`, set the same version and
+its `vX.Y.Z` tag in `.claude-plugin/marketplace.json`, commit, then tag the commit and push
+both. A test fails while the three disagree.
 
 ## Learn more
 

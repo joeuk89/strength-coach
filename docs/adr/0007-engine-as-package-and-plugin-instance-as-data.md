@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-26
-amended: 2026-10-31 by wayfinder #43 (four asked verbs; `init` on a `.dev` build needs `--pin`; the Hevy deny is every method on `/v1/workouts*`; the drift warning is `generated_file_drift`); 2026-10-31 by wayfinder #44 (the missing-install line is a shell guard in the hook declaration; two `uv` installs, one per job); 2026-10-31 by wayfinder #48 (the Any athlete principle replaces "other athletes are not a v1 acceptance test")
+amended: 2026-10-31 by wayfinder #43 (four asked verbs; `init` on a `.dev` build needs `--pin`; the Hevy deny is every method on `/v1/workouts*`; the drift warning is `generated_file_drift`); 2026-10-31 by wayfinder #44 (the missing-install line is a shell guard in the hook declaration; two `uv` installs, one per job); 2026-10-31 by wayfinder #48 (the Any athlete principle replaces "other athletes are not a v1 acceptance test"); 2026-11-29 by ADR 0027 (one install: the plugin carries the engine; the hook declarations call the plugin's own `coach-hook`; the marketplace serves the release tag; the dev route is `--plugin-dir`)
 ---
 
 # The engine ships as one repo that is both a Python package and a Claude Code plugin; an instance holds only data

@@ -47,12 +47,13 @@ def check_pin(engine_version: str, pin: str, *, upgrading: bool = False) -> Flag
             return None
         raise Setup(
             "engine_pin_mismatch",
-            f"engine {engine_version} is older than the instance pin {pin}; install engine {pin}",
+            f"engine {engine_version} is older than the instance pin {pin}; "
+            f"update the coach plugin to {pin}",
         )
     raise Setup(
         "engine_pin_mismatch",
         f"engine {engine_version} does not match the instance pin {pin}; "
-        f"install engine {pin}, or run `coach upgrade` to move the pin to {engine_version}",
+        f"run `coach upgrade` to move the pin to {engine_version}, or install coach plugin {pin}",
     )
 
 
