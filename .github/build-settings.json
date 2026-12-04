@@ -1,0 +1,51 @@
+{
+  "project": "strength-coach is the engine behind a strength-coaching plugin: the code owns invariants and the agent owns coaching judgement. The spec is the repo itself: GLOSSARY.md (use its terms exactly), docs/adr/ and docs/spec/. Read it from your worktree. Tracker conventions are in docs/agents/issue-tracker.md.",
+  "checks": "`uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and `uv run pyright`, all green. The suite runs in parallel, and a per-test guard times CPU (2 s locally, 6 s on CI). Other agents run on this machine, so rerun a failing test alone before you classify it.",
+  "worktreeSetup": "`uv sync` (uv is at ~/.local/bin/uv if it is not on PATH)",
+  "rules": [
+    "HARD CONSTRAINT: existing Hevy workout history is never modified or deleted, by any code or agent, ever.",
+    "No agent makes any call to the live Hevy API (api.hevyapp.com), reads, sets or prints a real Hevy API key, or runs the engine against a real instance. Every test uses the fake Hevy (docs/spec/testing.md, \"The fake Hevy\"). The `coach` CLI talks to the live Hevy API whenever no fake client is injected, so never run a `coach` verb from a shell: drive it only in-process through `coach.cli.app.main` with a FakeHevy factory passed as `make_client`, the way tests/support/cli.py does, with tests/support/no_network.py refusing every connection. The one exception is `coach --help` and `coach schema ...`, which read nothing outside the package: run them with `uv run coach` from a worktree root, never from an instance directory.",
+    "No live GitHub call from the engine: no agent runs `coach report`, mints, reads, sets or prints a GitHub token, or writes to any `.env`. Tests use the in-memory fake GitHub client under tests/support/. Using `gh` for the tracker and PRs is the workflow's own tooling and is fine.",
+    "Never open, read or run anything under ~/personal/training or ~/personal/workout: they are the athlete's live instance.",
+    "Where the code and an ADR disagree in a way your item cannot settle, flag it in your summary instead of working around it.",
+    "Toolchain is fixed: Python 3.12 floor via `uv`, zero runtime dependencies, a dev group with pytest, pytest-xdist, pyyaml, ruff and pyright strict. The only commands are `uv sync` and `uv run ...`. Add no dependency, runner or tool.",
+    "Tests assert behaviour on values. Test behaviour that exists, not code that was removed. No test reads a spec document, ADR, glossary or skill prose except the contract exceptions in docs/spec/testing.md and docs/spec/skills.md. Imports follow ADR 0019's DAG as tests/support/import_dag.py encodes it.",
+    "Spec edits (docs/spec/, GLOSSARY.md, docs/adr/, skills/, and the generated files in src/coach/render/instance_files.py and src/coach/cli/generated.py) land on the item's own branch, in the same PR as the code that makes them true. Change no other spec wording. Load `mattpocock-skills:domain-modeling` before writing a glossary entry or an ADR.",
+    "Schema migrations: an item adds one only if its contract or guidance says so. Any other item that finds it needs one stops and says so. A migration takes the next number after the newest in src/, follows docs/spec/schema.md \"Schema version and migrations\", copies schema.sql to schema_history first, regenerates tests/fixtures/instance/ with the committed generator, and is tested on a store at the previous version and on an export rebuild.",
+    "tests/contract/test_skills.py holds every skills/*/SKILL.md to its token budget and checks that every `coach ...` span names a real verb leaf. When you edit a skill, add as few words as the contract allows and keep both tests green.",
+    "Never bump the package version, tag or create a release: the release is the owner's."
+  ],
+  "contractRule": "The triage \"Agent Brief\" (a comment on the issue, or the issue body where there is no such comment) is the contract and wins over the rest of the issue. Its decisions are settled: apply them and do not re-decide them.",
+  "reading": "Read docs/spec/testing.md first, then GLOSSARY.md and every spec section and ADR the contract names. In the design note, say which package each module lands in under ADR 0019 and name any spec, glossary or ADR edit.",
+  "standardsReview": "Check ADR 0019's import DAG above all, then the other ADRs and GLOSSARY.md terms. Also flag modules that are shallow or hard to extend, hand-written lists that duplicate a registry, a second copy of a rule or threshold that already exists in core, any test that reads a spec document outside the permitted contract tests, and any path by which a live Hevy or GitHub request could reach the network from a test.",
+  "specReview": "Prove a criterion with tests or an in-process call through tests/support/cli.py with the FakeHevy; never a `coach` verb from a shell other than `--help` and `schema`. If the contract names a spec, glossary or ADR edit, check the diff makes it and that no other spec wording changes. Flag any change to behaviour the contract says must stay as it is.",
+  "rebaseRule": "For uv.lock, take {BASE}'s copy and rerun `uv lock`. If a migration number collides, yours takes the next number and the fixtures are regenerated. A skill over its token budget after the rebase is yours to trim, in your own lines only.",
+  "integrateChecks": [
+    "- the suite timed: report the test count, the time and the load average before and after",
+    "- `uv run coach schema --registry flags` and `uv run coach schema errors` run, and every new flag code this build added is listed",
+    "- the migration chain is whole: each new migration follows the last, schema_history holds the previous schema, and the fixture instance is at the newest version"
+  ],
+  "tracker": "comment",
+  "verify": {
+    "enabled": true,
+    "harness": [
+      "Work from a detached worktree at {VERIFY_DIR}/engine: `git -C {REPO} worktree add {VERIFY_DIR}/engine origin/{BASE} --detach` (or fetch and check out origin/{BASE} there if it exists), then `uv sync`.",
+      "",
+      "Write {VERIFY_DIR}/harness.py, a small Python module outside the repo, imported by scripts run as `uv run --directory <engine worktree> python <script>` with `PYTHONPATH=<engine worktree>/tests:{VERIFY_DIR}`. It gives:",
+      "- `new_instance(name, today)`: a fresh directory under {VERIFY_DIR}/instances/<name> (delete it first if present; refuse any path outside {VERIFY_DIR}), a FakeHevy from tests/support/fake_hevy.py held for the instance's life, a fixed clock from tests/support/clock.py that the scenario can move, and `coach init` run in process with Hevy on, the FakeHevy factory as `make_client` and an env dict holding a dummy key string. Use the existing helpers under tests/support/ (fixture instances, kit fixtures, program and plan Drafts, Hevy payloads, history) wherever they fit rather than hand-writing files.",
+      "- `Instance.run(*argv)`: calls `coach.cli.app.main` in process with that clock, the FakeHevy factory and a fake GitHub, returns the envelope, and appends the exact argv and the full stdout and stderr to the scenario's evidence log. It refuses `report` outright.",
+      "- Helpers to seed Hevy workouts on the FakeHevy (rep sets with RPE, timed sets, distance sets; a routine id or none), to write a Draft file into the instance's `.coach/drafts/`, and to move the clock.",
+      "- `base_instance(name, today)`: an instance with a kit, a goal, a program of at least four core sessions plus one daily practice session and one optional conditioning session, with lines on each scheme the engine supports, a few weeks of imported history and one approved, pushed WeekPlan. Scenarios start from it or from a bare instance as they need.",
+      "- tests/support/no_network.py, or the same guard, active for the whole process, so any real connection raises.",
+      "- A line at the top saying how to run a scenario.",
+      "",
+      "Smoke test it with {VERIFY_DIR}/scenarios/smoke.py: on a base instance run `status`, `program show`, `plan draft`, `plan apply --dry-run`, `plan apply --expect <hash>`, `import`, `checkin open`, `progress`, `query exposures` and `publish`, printing each verb's ok. It must print ALL OK."
+    ],
+    "verifier": "Write a Python scenario on the harness: one or more fresh instances named for the item, set up the state each criterion describes, and walk each criterion with the real coach verbs the athlete's agent would run (`checkin open`, `checkin record`, `plan draft`, `plan apply`, `program show`, `program adopt`, `record`, `query`, `progress`, `status`, `import`, `schema` and so on). Use the contract's own numbers where it gives them. Run it from your worktree with the harness's run line."
+  },
+  "ownerSteps": [
+    "- Release: bump `pyproject.toml` and `uv.lock`, commit \"Release <version>\", tag it, and `gh release create` with the notes.",
+    "- If the build added a migration, upgrade the athlete's instance in a session in that instance: install the tagged engine, run `coach upgrade --dry-run`, then `coach upgrade` on a yes."
+  ],
+  "reportExtra": "Also draft the release notes in the handoff, under \"Release notes draft\": one line per item in plain words, grouped by area; a line saying whether an instance must run `coach upgrade` after installing (name the migration and the schema version from the code); and anything an athlete must re-run. Propose a version: a minor bump if the store's schema changed, otherwise a patch. You never open the athlete's instance or run any of this."
+}

@@ -10,9 +10,7 @@ This file is for working on the engine. Each athlete's instance gets its own gen
 
 ## Commit exception
 
-The `build-strength-coach-v7` workflow (`.agent/workflows/build-v7.js`) commits and pushes to `ticket/*` and `fix/*` branches, opens PRs into `build/v7` and squash-merges them, unattended; it never touches `main` and makes no live Hevy call and no `coach report` call. Its review and fix stages are the review (approved 2026-11-08).
-
-The `build-strength-coach-v8` workflow (`.agent/workflows/build-v8.js`) commits and pushes to `ticket/*` and `fix/*` branches, opens PRs into `build/v8` and squash-merges them, unattended; it never touches `main` and makes no live Hevy call and no `coach report` call. Its review, fix and verification stages are the review (approved 2026-11-27).
+The shared `build` workflow (`~/.claude-shared/workflows/build.js`) commits and pushes to `ticket/*` and `fix/*` branches, opens PRs into `build/*` branches and squash-merges them once CI is green, unattended; it never touches `main` and makes no live Hevy call and no `coach report` call. Its review, fix and verification stages are the review (approved 2026-12-04).
 
 ## Agent skills
 
