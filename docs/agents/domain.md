@@ -2,8 +2,8 @@
 
 This repo is single-context: one `GLOSSARY.md` at the root and one ADR per locked decision in
 `docs/adr/`. Before working in an area, read the glossary and the ADRs that touch that area. The
-`mattpocock-skills:domain-modeling` skill, run from `mattpocock-skills:grilling` and the
-`mattpocock-skills:wayfinder` map, adds terms and ADRs as they are resolved; nothing creates
+`domain-modeling` skill, run from `sparring-with-docs` and the
+`wayfinder` map, adds terms and ADRs as they are resolved; nothing creates
 them upfront.
 
 ## Use the glossary's vocabulary
@@ -13,7 +13,7 @@ the term as `GLOSSARY.md` defines it. Don't drift to a synonym the entry avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing
 language the project doesn't use (reconsider) or there's a real gap (add the entry through
-`mattpocock-skills:domain-modeling`).
+`domain-modeling`).
 
 ## Flag ADR conflicts
 
