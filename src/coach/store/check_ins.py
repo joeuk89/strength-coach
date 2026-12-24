@@ -19,6 +19,15 @@ class StoredCheckIn:
     readiness: str | None = None
 
 
+@dataclass(frozen=True)
+class Version:
+    """One of the check-ins recorded for a date, each superseding the one before it."""
+
+    id: str
+    draft_hash: str
+    recorded_at: str
+
+
 def insert(conn: Connection, row: Mapping[str, object]) -> None:
     rows.insert(conn, "check_in", row)
 
@@ -32,6 +41,15 @@ def next_id(conn: Connection, date: datetime.date) -> str:
 
 def by_draft(conn: Connection, draft_hash: str) -> StoredCheckIn | None:
     return _one(conn, f"SELECT {COLUMNS} FROM check_in WHERE draft_hash = ?", (draft_hash,))
+
+
+def versions_on(conn: Connection, date: datetime.date) -> list[Version]:
+    """Every check-in recorded for `date`, in the order they were recorded."""
+    found = conn.execute(
+        "SELECT id, draft_hash, recorded_at FROM check_in WHERE date = ? ORDER BY length(id), id",
+        (date.isoformat(),),
+    )
+    return [Version(*row) for row in found]
 
 
 def current_on(conn: Connection, date: datetime.date) -> StoredCheckIn | None:

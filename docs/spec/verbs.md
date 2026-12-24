@@ -173,7 +173,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 | `schema` | the declaration(s), or the registry rows. A Draft verb's declaration carries `draft`: the Draft `kind` (`program`, `plan`, `ledger`, `check-in`, `goal`, `report`), a JSON Schema 2020-12 `schema` of the TOML file recorded from the verb's own parser, and one minimal `example` the parser accepts. The verb-less listing keeps only the Draft `kind` in each Draft verb's row, never the schema or example. `query --draft` reads a plan Draft too and points to `schema plan apply` for its shape. With `--registry`, a registry whose rows need a pointer carries a `note`: `errors` names `--registry flags` for the codes a Draft violation is refused with |
 | `import` | whether the store was rebuilt from the export first (`rebuilt`, with the manifest's schema version); workouts new, versioned, gone, back, window |
 | `checkin open` | the card (`check-in.md`), derived tier, window, `pull`; the outside-plan codes it reports in `warnings[]` (`week.md`) |
-| `checkin record` | row id, window, tier, ids written by record kind, superseded row id if any. The file may carry `window_start` on the instance's first row only (`week.md`) |
+| `checkin record` | row id, window, tier, ids written by record kind, ids carried by record kind (`check-in.md`, "Correcting"), superseded row id if any. The file may carry `window_start` on the instance's first row only (`week.md`) |
 | `checkin record --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `record` | ids written by record kind, withdrawn or superseded ids if any |
 | `record --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
@@ -275,7 +275,7 @@ pull ("The pull"). A differing hash does what the record's spec says:
 
 | Leaf | Identical hash | Different hash, same subject |
 | --- | --- | --- |
-| `checkin record` | no-op, same row id | the new row supersedes the earlier one for that date (`check-in.md`) |
+| `checkin record` | no-op, same row id | the new row supersedes the earlier one for that date and carries its unchanged records (`check-in.md`) |
 | `record` | no-op, same ids | appends new rows; a withdrawing annotation or later event supersedes as its spec says |
 | `program adopt` | no-op, same version number | a new version; a redesign resets the Block once per version, never per call |
 | `goal adopt` | no-op, same goal id | a new Goal row; the earlier is superseded |

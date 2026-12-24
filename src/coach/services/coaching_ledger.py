@@ -15,6 +15,7 @@ from coach.core.errors import Invalid
 from coach.core.exercise_ladder import ladder_of
 from coach.core.ref import Ref
 from coach.core.withdrawal import withdrawable
+from coach.services import record_columns
 from coach.store import (
     annotations,
     decisions,
@@ -73,18 +74,10 @@ def write_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         w.row(
             id=event_id,
             niggle_id=niggle_id,
-            date=record.date.isoformat(),
-            status=record.status,
-            text=record.text,
+            **record_columns.niggle_event(record),
         ),
         [
-            {
-                "id": id_,
-                "kind": c.kind,
-                "exercise_id": c.exercise,
-                "pattern": c.pattern,
-                "value": c.value,
-            }
+            {"id": id_, **record_columns.niggle_constraint(c)}
             for id_, c in zip(constraint_ids, record.constraints, strict=True)
         ],
     )
@@ -105,9 +98,7 @@ def _raise_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         w.conn,
         {
             "id": niggle_id,
-            "opened": (record.opened or record.date).isoformat(),
-            "site": record.site,
-            "rehab_session_id": rehab.session if rehab else None,
+            **record_columns.niggle(record),
             "draft_hash": w.stamp["draft_hash"],
             "recorded_at": w.stamp["recorded_at"],
         },
@@ -116,13 +107,8 @@ def _raise_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         niggles.insert_rehab_session(
             w.conn,
             {
-                "session_id": rehab.session,
                 "niggle_id": niggle_id,
-                "title": rehab.title,
-                "tier": rehab.tier,
-                "cadence": rehab.cadence,
-                "location": rehab.location,
-                "lines": list(rehab.lines),
+                **record_columns.rehab_session(rehab),
                 "draft_hash": w.stamp["draft_hash"],
                 "recorded_at": w.stamp["recorded_at"],
             },
@@ -139,15 +125,10 @@ def _library_exercise(conn: Connection, exercise_id: str, where: str) -> None:
 
 def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> None:
     if record.follow_up is None:
-        about = w.stored_ref(record.about, "[[follow_up]] about") if record.about else None
+        if record.about:
+            w.stored_ref(record.about, "[[follow_up]] about")
         follow_ups.insert_follow_up(
-            w.conn,
-            w.row(
-                id=follow_up_id,
-                raised=record.date.isoformat(),
-                text=record.raised_text,
-                about=str(about) if about else None,
-            ),
+            w.conn, w.row(id=follow_up_id, **record_columns.follow_up(record, w.resolve))
         )
     elif not follow_ups.exists(w.conn, follow_up_id):
         raise Invalid(
@@ -161,10 +142,7 @@ def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> No
         w.row(
             id=event_id,
             follow_up_id=follow_up_id,
-            date=record.date.isoformat(),
-            kind=record.kind,
-            due=record.due.isoformat() if record.due else None,
-            text=record.text,
+            **record_columns.follow_up_event(record),
         ),
     )
 
@@ -191,22 +169,12 @@ def write_decision(w: Writing, record: DecisionRecord, decision_id: str) -> None
         _library_exercise(w.conn, record.exercise, "[[decision]]")
     if record.kind == "ladder_rung":
         _check_rung(w.conn, record)
-    evidence = [str(w.stored_ref(ref, "[[decision]] evidence")) for ref in record.evidence]
-    until = _until(w.today, record)
+    for ref in record.evidence:
+        w.stored_ref(ref, "[[decision]] evidence")
+    _check_until(w.today, record)
     target = _retired_target(w.conn, record) if record.kind == "retire" else None
     decisions.insert_decision(
-        w.conn,
-        w.row(
-            id=decision_id,
-            kind=record.kind,
-            session_id=record.session,
-            exercise_id=record.exercise,
-            params=dict(record.params),
-            until=until.isoformat() if until else None,
-            because=record.because,
-            text=record.text,
-            evidence=evidence,
-        ),
+        w.conn, w.row(id=decision_id, **record_columns.decision(record, w.resolve, w.today))
     )
     if target is not None:
         decisions.retire(w.conn, target, decision_id)
@@ -248,7 +216,7 @@ def _check_rung(conn: Connection, record: DecisionRecord) -> None:
         )
 
 
-def _until(today: datetime.date, record: DecisionRecord) -> datetime.date | None:
+def _check_until(today: datetime.date, record: DecisionRecord) -> None:
     if record.kind == "override":
         latest = today + datetime.timedelta(days=OVERRIDE_DECISION_DAYS)
         if record.until and record.until > latest:
@@ -258,15 +226,13 @@ def _until(today: datetime.date, record: DecisionRecord) -> datetime.date | None
                 f"the latest is {latest}",
             )
     if record.kind == "decline_ceiling":
-        sunday = today + datetime.timedelta(days=6 - today.weekday())
+        sunday = record_columns.sunday_of(today)
         if record.until and record.until != sunday:
             raise Invalid(
                 "state_conflict",
                 f"[[decision]] decline_ceiling lasts to the Sunday of the week it is made in, "
                 f"{sunday}; drop until or give that date",
             )
-        return sunday
-    return record.until
 
 
 def _retired_target(conn: Connection, record: DecisionRecord) -> str:
@@ -291,22 +257,12 @@ def write_annotation(w: Writing, record: AnnotationRecord, annotation_id: str) -
     if record.withdraws is not None:
         _withdraw_annotation(w, annotation_id, record.withdraws)
         return record.withdraws
-    target = w.stored_ref(required(record.target), "[[annotation]] target")
-    params = dict(record.params) if record.params else None
-    if params and record.kind == "match":
-        planned = Ref.parse(str(params["planned_session"]))
-        params["planned_session"] = str(w.stored_ref(planned, "[[annotation]] match"))
+    w.stored_ref(required(record.target), "[[annotation]] target")
+    if record.params and record.kind == "match":
+        planned = Ref.parse(str(record.params["planned_session"]))
+        w.stored_ref(planned, "[[annotation]] match")
     annotations.insert_annotation(
-        w.conn,
-        w.row(
-            id=annotation_id,
-            kind=record.kind,
-            target=str(target),
-            params=params,
-            because=record.because,
-            text=record.text,
-            withdraws=None,
-        ),
+        w.conn, w.row(id=annotation_id, **record_columns.annotation(record, w.resolve))
     )
     return None
 

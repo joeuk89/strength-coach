@@ -29,6 +29,7 @@ from coach.core.ledger_draft import (
 from coach.core.ref import Ref
 from coach.core.registries.agent import RECORD_KINDS
 from coach.core.withdrawal import withdrawable
+from coach.services import record_columns
 from coach.services.coaching_ledger import (
     Writing,
     write_annotation,
@@ -65,16 +66,22 @@ class Written:
     withdrawn: list[str] = field(default_factory=lambda: [])
 
 
-def write_records(conn: Connection, draft: LedgerDraft, stamp: Stamp) -> Written:
-    """Every record of a ledger Draft, inside the caller's transaction."""
-    return _Writer(conn, draft, stamp).write()
+def write_records(
+    conn: Connection, draft: LedgerDraft, stamp: Stamp, *, carried: Mapping[int, str] | None = None
+) -> Written:
+    """Every record of a ledger Draft, inside the caller's transaction. `carried` gives the stored
+    id of each record, by its index, that the store already holds: it is not written."""
+    return _Writer(conn, draft, stamp, carried or {}).write()
 
 
 class _Writer:
-    def __init__(self, conn: Connection, draft: LedgerDraft, stamp: Stamp) -> None:
+    def __init__(
+        self, conn: Connection, draft: LedgerDraft, stamp: Stamp, carried: Mapping[int, str]
+    ) -> None:
         self.conn = conn
         self.draft = draft
         self.stamp = stamp
+        self.carried = carried
         self.ids = self._assign_ids()
         self.writing = Writing(
             conn,
@@ -89,9 +96,10 @@ class _Writer:
 
     def write(self) -> Written:
         written = Written()
-        for record, id_ in zip(self.draft.records, self.ids, strict=True):
-            written.ids.setdefault(kind_of(record), []).append(id_)
-        records = sorted(enumerate(self.draft.records), key=lambda p: _write_order(p[1]))
+        new = [(i, r) for i, r in enumerate(self.draft.records) if i not in self.carried]
+        for index, record in new:
+            written.ids.setdefault(kind_of(record), []).append(self.ids[index])
+        records = sorted(new, key=lambda p: _write_order(p[1]))
         for index, record in records:
             withdrawn = self._write(record, self.ids[index])
             if withdrawn:
@@ -100,7 +108,7 @@ class _Writer:
         return written
 
     def _assign_ids(self) -> list[str]:
-        named = [_named_id(r) for r in self.draft.records]
+        named = [self.carried.get(i) or _named_id(r) for i, r in enumerate(self.draft.records)]
         kinds = [kind_of(r) for r, n in zip(self.draft.records, named, strict=True) if n is None]
         fresh = {
             kind.name: next_ids(self.conn, kind.store_table, kind.id_prefix, kinds.count(kind.name))
@@ -143,15 +151,15 @@ class _Writer:
             case NoteRecord():
                 self._note(record, id_)
             case WeighInRecord():
-                row = {"id": id_, "date": _iso(record.date), "kg": record.kg}
-                self._reading("weigh_in", row)
+                self._reading("weigh_in", {"id": id_, **record_columns.weigh_in(record)})
             case SleepNightRecord():
-                row = {"id": id_, "night": _iso(record.night), "hours": record.hours}
-                self._reading("sleep_night", row)
+                self._reading("sleep_night", {"id": id_, **record_columns.sleep_night(record)})
             case ActivityRecord():
-                self._activity(record, id_)
+                row = {"id": id_, **record_columns.activity(record)}
+                readings.insert(self.conn, "activity", self._stamped(row))
             case StatusSpanRecord():
-                self._status_span(record, id_)
+                row = {"id": id_, **record_columns.status_span(record)}
+                readings.insert(self.conn, "status_span", self._stamped(row))
             case WorkoutRecord():
                 self._workout(record, id_)
             case ExerciseRecord():
@@ -166,37 +174,13 @@ class _Writer:
         about = self._resolve(record.about) if record.about else None
         if about and not refs.exists(self.conn, about):
             raise Invalid("draft_ref_unresolved", f"[[note]] about {about} names no stored record")
-        row = {"id": id_, "date": _iso(record.date), "text": record.text, "about": _text(about)}
+        row = {"id": id_, **record_columns.note(record, self._resolve)}
         notes.insert(self.conn, self._stamped(row))
 
     def _reading(self, table: str, row: Mapping[str, object]) -> None:
         readings.insert(
             self.conn, table, self._stamped({**row, "source": self.stamp.reading_source})
         )
-
-    def _activity(self, record: ActivityRecord, id_: str) -> None:
-        row: dict[str, object] = {
-            "id": id_,
-            "date": _iso(record.date),
-            "kind": record.kind,
-            "minutes": record.minutes,
-            "distance_km": record.distance_km,
-            "rpe": record.rpe,
-            "quality": int(record.quality),
-            "text": record.text,
-        }
-        readings.insert(self.conn, "activity", self._stamped(row))
-
-    def _status_span(self, record: StatusSpanRecord, id_: str) -> None:
-        row: dict[str, object] = {
-            "id": id_,
-            "kind": record.kind,
-            "from_date": _iso(record.from_date),
-            "to_date": _iso(record.to_date),
-            "cap_ends": _iso(record.cap_ends),
-            "text": record.text,
-        }
-        readings.insert(self.conn, "status_span", self._stamped(row))
 
     def _withdraw(self, table: str, id_: str, target: str) -> str:
         withdrawn = withdrawable(
@@ -222,7 +206,7 @@ class _Writer:
             id=id_,
             updated_at=self.stamp.recorded_at,
             source="manual",
-            date=_iso(record.date) or "",
+            date=record.date.isoformat(),
             title=record.title,
             routine_id=None,
             session_id=record.session_id,
@@ -299,11 +283,10 @@ class _Writer:
             exercises.update(self.conn, record.id, changed)
 
     def _observation(self, record: ObservationRecord, id_: str) -> None:
-        evidence = [
-            str(self.writing.stored_ref(ref, "[[observation]] evidence")) for ref in record.evidence
-        ]
-        row = {"id": id_, "raised": _iso(self.stamp.today), "text": record.text}
-        observations.insert(self.conn, self._stamped({**row, "evidence": evidence}))
+        for ref in record.evidence:
+            self.writing.stored_ref(ref, "[[observation]] evidence")
+        columns = record_columns.observation(record, self._resolve, self.stamp.today)
+        observations.insert(self.conn, self._stamped({"id": id_, **columns}))
 
     def _retire_observation(self, target: str, record: ObservationRecord) -> None:
         stored = observations.get(self.conn, target)
@@ -318,7 +301,7 @@ class _Writer:
         observations.retire(
             self.conn,
             target,
-            retired_at=str(_iso(self.stamp.today)),
+            retired_at=self.stamp.today.isoformat(),
             because=str(record.because),
             check_in=str(self.stamp.check_in),
         )
@@ -354,11 +337,3 @@ WRITE_ORDER = {"exercise": 0, "niggle": 1, "follow_up": 1, "workout": 1}
 
 def _write_order(record: LedgerRecord) -> int:
     return WRITE_ORDER.get(kind_of(record), 2)
-
-
-def _iso(day: datetime.date | None) -> str | None:
-    return day.isoformat() if day else None
-
-
-def _text(ref: Ref | None) -> str | None:
-    return str(ref) if ref else None
