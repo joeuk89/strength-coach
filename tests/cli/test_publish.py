@@ -1,18 +1,31 @@
 import datetime
+import os
 import shutil
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from support.blocks import BOUNDARY, two_closed_blocks
-from support.cli import run_coach
+from support.cli import Run, run_coach
 from support.clock import FixedClock, at
-from support.git import commit_subjects, committed_files, isolate_git
+from support.git import (
+    a_bare_remote,
+    a_watched_remote,
+    an_executable,
+    an_upstream,
+    branch_tip,
+    commit_everything,
+    commit_subjects,
+    committed_files,
+    git_output,
+    isolate_git,
+)
 from support.plans import a_mapped_routine, an_approved_plan
 from support.scenarios import a_check_in, a_history_on_the_catalogue, a_session
 
-from coach.cli import app
+from coach.cli import app, git
 from coach.store import routine_map, rows
 from coach.store.connection import open_store
 
@@ -301,3 +314,323 @@ def test_a_publish_weeks_later_on_an_unchanged_store_writes_the_same_pages(
     assert later.code == 0, later.stdout
     assert pages_on_disk(instance) == first
     assert later.envelope["result"]["commit"] is None
+
+
+def two_commits_by_hand(root: Path) -> None:
+    for name in ("one.txt", "two.txt"):
+        (root / name).write_text(name, encoding="utf-8")
+        commit_everything(root, name)
+
+
+def test_publish_with_an_upstream_leaves_it_at_the_new_commit(instance: Path) -> None:
+    bare = an_upstream(instance, instance.parent / "remote.git")
+
+    run = run_coach("publish")
+
+    assert run.code == 0, run.stdout
+    assert run.envelope["result"]["push"] == "pushed"
+    assert run.envelope["result"]["commit"] == branch_tip(instance, bare)
+    assert run.envelope["warnings"] == []
+
+
+def test_publish_with_nothing_to_commit_pushes_the_commits_the_upstream_lacks(
+    instance: Path,
+) -> None:
+    run_coach("publish")
+    bare = an_upstream(instance, instance.parent / "remote.git")
+    two_commits_by_hand(instance)
+
+    run = run_coach("publish")
+
+    assert run.envelope["result"]["commit"] is None
+    assert run.envelope["result"]["push"] == "pushed"
+    assert branch_tip(instance, bare) == git_output(instance, "rev-parse", "HEAD")
+
+
+def test_publish_with_nothing_to_commit_and_nothing_to_push_is_up_to_date(instance: Path) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    run_coach("publish")
+
+    run = run_coach("publish")
+
+    assert run.envelope["result"]["commit"] is None
+    assert run.envelope["result"]["push"] == "up_to_date"
+
+
+def test_publish_with_no_remote_commits_only_and_says_so(instance: Path) -> None:
+    run = run_coach("publish")
+
+    assert run.code == 0, run.stdout
+    assert run.envelope["result"]["push"] == "no_remote"
+    assert run.envelope["result"]["commit"] == git_output(instance, "rev-parse", "HEAD")
+    assert run.envelope["warnings"] == []
+
+
+def test_publish_with_a_remote_and_no_upstream_commits_only_and_says_so(instance: Path) -> None:
+    bare = a_bare_remote(instance, instance.parent / "remote.git")
+
+    run = run_coach("publish")
+
+    assert run.code == 0, run.stdout
+    assert run.envelope["result"]["push"] == "no_upstream"
+    assert run.envelope["result"]["commit"] == git_output(instance, "rev-parse", "HEAD")
+    assert git_output(bare, "for-each-ref") == ""
+
+
+def test_publish_on_a_detached_head_or_a_local_upstream_has_no_upstream(instance: Path) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    branch = git_output(instance, "symbolic-ref", "--short", "HEAD")
+    git_output(instance, "checkout", "--quiet", "-b", "side", "--track", branch)
+
+    tracking_a_local_branch = run_coach("publish").envelope["result"]["push"]
+    git_output(instance, "checkout", "--quiet", "--detach")
+    detached = run_coach("publish").envelope["result"]["push"]
+
+    assert (tracking_a_local_branch, detached) == ("no_upstream", "no_upstream")
+
+
+def test_publish_creates_the_upstream_branch_of_a_remote_that_is_still_empty(
+    instance: Path,
+) -> None:
+    bare = a_bare_remote(instance, instance.parent / "remote.git")
+    branch = git_output(instance, "symbolic-ref", "--short", "HEAD")
+    git_output(instance, "config", f"branch.{branch}.remote", "origin")
+    git_output(instance, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+
+    run = run_coach("publish")
+
+    assert run.envelope["result"]["push"] == "pushed"
+    assert branch_tip(instance, bare) == run.envelope["result"]["commit"]
+
+
+def test_publish_pushes_to_an_upstream_branch_of_another_name(instance: Path) -> None:
+    bare = an_upstream(instance, instance.parent / "remote.git")
+    git_output(instance, "push", "--quiet", "--set-upstream", "origin", "HEAD:refs/heads/backup")
+
+    run = run_coach("publish")
+
+    assert run.envelope["result"]["push"] == "pushed"
+    assert git_output(bare, "rev-parse", "backup") == run.envelope["result"]["commit"]
+    assert branch_tip(instance, bare) != run.envelope["result"]["commit"]
+
+
+def the_push_failure(run: Run, instance: Path) -> str:
+    """The one warning's reason, once the publish is seen to have succeeded with its commit."""
+    assert run.code == 0, run.stdout
+    result = run.envelope["result"]
+    assert result["push"] == "failed"
+    assert result["commit"] == git_output(instance, "rev-parse", "HEAD")
+    [warning] = run.envelope["warnings"]
+    assert (warning["key"], warning["severity"]) == ("remote_behind@instance", "warning")
+    assert warning["params"]["unpushed"] == 1
+    assert warning["params"]["why"] in warning["message"]
+    return warning["params"]["why"]
+
+
+def test_a_push_the_remote_rejects_keeps_the_commit_and_never_forces_or_merges(
+    instance: Path,
+) -> None:
+    bare = an_upstream(instance, instance.parent / "remote.git")
+    elsewhere = instance.parent / "elsewhere"
+    git_output(instance.parent, "clone", "--quiet", str(bare), str(elsewhere))
+    (elsewhere / "theirs.txt").write_text("theirs", encoding="utf-8")
+    commit_everything(elsewhere, "theirs")
+    git_output(elsewhere, "push", "--quiet")
+    theirs = branch_tip(instance, bare)
+
+    run = run_coach("publish")
+
+    assert "rejected" in the_push_failure(run, instance)
+    assert branch_tip(instance, bare) == theirs
+    assert commit_subjects(instance) == ["coach publish", f"coach init v{ENGINE}"]
+
+
+def test_a_remote_that_cannot_be_reached_keeps_the_commit_and_says_why(instance: Path) -> None:
+    bare = an_upstream(instance, instance.parent / "remote.git")
+    shutil.rmtree(bare)
+
+    run = run_coach("publish")
+
+    assert "remote.git" in the_push_failure(run, instance)
+
+
+def test_the_publish_after_a_failed_push_pushes_what_was_left_behind(instance: Path) -> None:
+    bare = an_upstream(instance, instance.parent / "remote.git")
+    away = bare.rename(bare.with_name("away.git"))
+    failed = run_coach("publish")
+    away.rename(bare)
+
+    run = run_coach("publish")
+
+    assert run.envelope["result"]["push"] == "pushed"
+    assert run.envelope["warnings"] == []
+    assert branch_tip(instance, bare) == failed.envelope["result"]["commit"]
+
+
+def test_an_https_remote_that_wants_a_password_fails_without_asking(
+    instance: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    tools = instance.parent / "tools"
+    asked = instance.parent / "asked"
+    askpass = an_executable(tools / "askpass", f'echo "$1" >> "{asked}"\necho secret\n')
+    # Stands in for git's own https helper, which gets its credentials from the same command.
+    an_executable(
+        tools / "git-remote-locked",
+        "printf 'protocol=https\\nhost=backup.invalid\\n\\n' | git credential fill >&2\nexit 128\n",
+    )
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("GIT_ASKPASS", str(askpass))
+    monkeypatch.setenv("SSH_ASKPASS", str(askpass))
+    monkeypatch.setattr(git, "PUSH_TIMEOUT_SECONDS", 10)
+    git_output(instance, "remote", "set-url", "origin", "locked::backup")
+
+    run = run_coach("publish")
+
+    assert "could not read Username" in the_push_failure(run, instance)
+    assert not asked.exists()
+
+
+@pytest.mark.parametrize("configured_in", ["environment", "config", "program"])
+def test_an_ssh_remote_that_wants_a_password_fails_without_asking(
+    instance: Path, monkeypatch: pytest.MonkeyPatch, configured_in: str
+) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    ssh = an_executable(
+        instance.parent / "tools" / "ssh",
+        'case "$*" in *BatchMode=yes*) echo "Permission denied (publickey)." >&2; exit 255;; esac\n'
+        "sleep 30\n",
+    )
+    for name in ("GIT_SSH_COMMAND", "GIT_SSH"):
+        monkeypatch.delenv(name, raising=False)
+    if configured_in == "environment":
+        monkeypatch.setenv("GIT_SSH_COMMAND", str(ssh))
+    elif configured_in == "config":
+        git_output(instance, "config", "core.sshCommand", str(ssh))
+    else:
+        monkeypatch.setenv("GIT_SSH", str(ssh))
+    monkeypatch.setattr(git, "PUSH_TIMEOUT_SECONDS", 10)
+    git_output(instance, "remote", "set-url", "origin", "ssh://git@backup.invalid/athlete.git")
+
+    run = run_coach("publish")
+
+    assert "Permission denied (publickey)" in the_push_failure(run, instance)
+
+
+def test_a_push_that_hangs_is_given_up_and_leaves_nothing_running(
+    instance: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    started = instance.parent / "started"
+    an_executable(
+        instance / ".git" / "hooks" / "pre-push", f'echo $$ > "{started}"\nexec sleep 30\n'
+    )
+    monkeypatch.setattr(git, "PUSH_TIMEOUT_SECONDS", 1)
+
+    run = run_coach("publish")
+
+    assert "gave up after 1 s" in the_push_failure(run, instance)
+    assert stops_running(int(started.read_text(encoding="utf-8")))
+
+
+def stops_running(pid: int) -> bool:
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_password_in_the_remotes_address_stays_out_of_the_warning(
+    instance: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    tools = instance.parent / "tools"
+    an_executable(tools / "git-remote-locked", 'echo "fatal: cannot reach $2" >&2\nexit 128\n')
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    git_output(
+        instance, "remote", "set-url", "origin", "locked::https://athlete:s3cret@backup.invalid/a"
+    )
+
+    run = run_coach("publish")
+
+    assert "https://backup.invalid/a" in the_push_failure(run, instance)
+    assert "s3cret" not in run.stdout
+
+
+def git_state(root: Path) -> dict[str, bytes]:
+    return {str(p): p.read_bytes() for p in (root / ".git").rglob("*") if p.is_file()}
+
+
+def test_a_dry_run_says_a_real_run_would_push_and_reaches_no_remote(
+    instance: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    an_upstream(instance, instance.parent / "remote.git")
+    contacted = a_watched_remote(instance, monkeypatch)
+    before = git_state(instance)
+
+    dry = run_coach("publish", "--dry-run")
+
+    assert dry.code == 0, dry.stdout
+    assert dry.envelope["result"]["push"] == "pushed"
+    assert dry.envelope["warnings"] == []
+    assert not contacted.exists()
+    assert git_state(instance) == before
+    assert run_coach("publish").envelope["result"]["push"] == "failed"
+    assert contacted.exists()
+
+
+def test_a_dry_run_with_only_unpushed_commits_says_a_real_run_would_push(instance: Path) -> None:
+    run_coach("publish")
+    an_upstream(instance, instance.parent / "remote.git")
+    two_commits_by_hand(instance)
+
+    assert run_coach("publish", "--dry-run").envelope["result"]["push"] == "pushed"
+
+
+def test_a_dry_run_with_only_an_athlete_edit_says_a_real_run_would_push(instance: Path) -> None:
+    (instance / "profile.md").write_text("# Athlete\n", encoding="utf-8")
+    run_coach("publish")
+    an_upstream(instance, instance.parent / "remote.git")
+    with (instance / "coach.toml").open("a", encoding="utf-8") as toml:
+        toml.write("\n")
+
+    assert run_coach("publish", "--dry-run").envelope["result"]["push"] == "pushed"
+    assert run_coach("publish").envelope["result"]["push"] == "pushed"
+
+
+def test_a_dry_run_agrees_with_a_real_run_that_only_undoes_hand_edits(instance: Path) -> None:
+    run_coach("publish")
+    an_upstream(instance, instance.parent / "remote.git")
+    (instance / "pages" / "week.md").write_text("mine\n", encoding="utf-8")
+    (instance / "pages" / "notes.md").write_text("mine\n", encoding="utf-8")
+
+    dry = run_coach("publish", "--dry-run").envelope["result"]
+    real = run_coach("publish").envelope["result"]
+
+    assert dry["written"] == real["written"] == ["pages/week.md"]
+    assert dry["deleted"] == real["deleted"] == ["pages/notes.md"]
+    assert real["commit"] is None
+    assert (dry["push"], real["push"]) == ("up_to_date", "up_to_date")
+
+
+def test_a_dry_run_that_would_delete_a_committed_file_says_a_real_run_would_push(
+    instance: Path,
+) -> None:
+    run_coach("publish")
+    (instance / "export" / "block.jsonl").write_text("", encoding="utf-8")
+    commit_everything(instance, "a table no more")
+    an_upstream(instance, instance.parent / "remote.git")
+
+    assert run_coach("publish", "--dry-run").envelope["result"]["push"] == "pushed"
+    assert run_coach("publish").envelope["result"]["push"] == "pushed"
+
+
+def test_a_dry_run_with_no_remote_or_no_upstream_says_which(instance: Path) -> None:
+    no_remote = run_coach("publish", "--dry-run").envelope["result"]["push"]
+    a_bare_remote(instance, instance.parent / "remote.git")
+    no_upstream = run_coach("publish", "--dry-run").envelope["result"]["push"]
+
+    assert (no_remote, no_upstream) == ("no_remote", "no_upstream")

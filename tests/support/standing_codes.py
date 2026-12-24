@@ -24,6 +24,7 @@ from support.cli import run_coach
 from support.clock import NOON, FixedClock, at
 from support.closed_weeks import a_check_in, a_planned_squat_week, closed_through, monday
 from support.fake_hevy import FakeHevy
+from support.git import an_upstream, commit_everything, git_output, isolate_git
 from support.hevy_payloads import a_workout, an_exercise
 from support.history import a_logged_workout
 from support.instances import an_instance
@@ -398,9 +399,26 @@ def generated_file_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sta
     return Standing(raised, cli_status_codes(monkeypatch))
 
 
+def remote_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Standing:
+    """A commit made by hand after the upstream was level; cleared by `coach publish`."""
+    isolate_git(monkeypatch, tmp_path)
+    root = an_instance(tmp_path / "athlete", pin=RELEASE)
+    git_output(root, "init", "--quiet")
+    commit_everything(root, "an instance")
+    an_upstream(root, tmp_path / "remote.git")
+    (root / "profile.md").write_text("# Athlete\n", encoding="utf-8")
+    commit_everything(root, "a profile")
+    monkeypatch.chdir(root)
+    raised = cli_status_codes(monkeypatch)
+    published = run_coach("publish", clock=FixedClock())
+    assert published.code == 0, published.stdout
+    return Standing(raised, cli_status_codes(monkeypatch))
+
+
 SCENARIOS: dict[str, Scenario] = {
     "engine_pin_dev": engine_pin_dev,
     "generated_file_drift": generated_file_drift,
+    "remote_behind": remote_behind,
     "workout_reappeared": workout_reappeared,
     "exercise_unmapped": exercise_unmapped,
     "routine_drift": routine_drift,

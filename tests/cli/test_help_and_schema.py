@@ -75,6 +75,7 @@ def test_schema_of_one_verb_is_its_declaration_as_json_schema() -> None:
         "decisions",
         "observations",
         "export",
+        "unpushed",
     ]
     assert declaration["examples"][0]["argv"] == ["coach", "status"]
 

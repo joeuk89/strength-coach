@@ -1,5 +1,7 @@
 import datetime
+from pathlib import Path
 
+from coach.cli import git
 from coach.cli.declaration import Declaration, Example, InInstance, InstanceCall, Json, Outcome
 from coach.cli.deep_reasons import DEEP_REASONS_SCHEMA
 from coach.cli.generated import drifted
@@ -7,6 +9,8 @@ from coach.cli.instance import open_instance_store
 from coach.cli.kit import read_kit_files
 from coach.core.check_in import CheckInDue
 from coach.core.engine_pin import generated_file_drift
+from coach.core.errors import Setup
+from coach.core.push import remote_behind
 from coach.services.status import BlockStatus, CurrentGoal, PlanInForce, WeekPosition, status
 from coach.store.export import on_disk
 from coach.store.phases import OpenPhase
@@ -31,6 +35,7 @@ def run(call: InstanceCall) -> Outcome:
     drift = tuple(
         generated_file_drift(relative, pin) for relative in drifted(call.instance.root, pin)
     )
+    unpushed = _unpushed(call.instance.root)
     return Outcome(
         {
             "engine": {"version": result.engine_version, "pin": result.pin},
@@ -69,9 +74,22 @@ def run(call: InstanceCall) -> Outcome:
                 "behind_store": result.export.behind_store,
                 "store_behind_export": result.export.store_behind_export,
             },
+            "unpushed": unpushed,
         },
-        warnings=(*result.warnings, *drift),
+        warnings=(*result.warnings, *drift, *((remote_behind(unpushed),) if unpushed else ())),
     )
+
+
+def _unpushed(root: Path) -> int | None:
+    """The commits the upstream lacks, None with no upstream or where git cannot say: a session
+    still opens on an instance git cannot read."""
+    if not git.is_repo(root):
+        return None
+    try:
+        upstream = git.upstream(root)
+    except Setup:
+        return None
+    return upstream.unpushed if upstream else None
 
 
 def _check_in(due: CheckInDue) -> Json:
@@ -210,6 +228,7 @@ OUTPUT: Json = {
         "decisions": {"type": "object", "additionalProperties": IDS},
         "observations": IDS,
         "export": _object(behind_store=BOOLEAN, store_behind_export=BOOLEAN),
+        "unpushed": _nullable("integer"),
     },
     "required": [
         "engine",
@@ -228,6 +247,7 @@ OUTPUT: Json = {
         "decisions",
         "observations",
         "export",
+        "unpushed",
     ],
 }
 
@@ -237,7 +257,7 @@ DECLARATION = Declaration(
     summary=(
         "Where we stand: engine pin, Hevy, workouts, kit, the WeekPlan, rotation and program "
         "in force, Goal, Phase, Block, check-in, niggles, follow-ups, Decisions, "
-        "Observations, export."
+        "Observations, export, unpushed commits."
     ),
     writes="none",
     output=OUTPUT,

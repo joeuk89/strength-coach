@@ -512,6 +512,7 @@ OUTSIDE_WARNINGS = (
     outside_warning("niggle_unconstrained", ("instance",), ("niggle_id", "opened")),
     outside_warning("engine_pin_dev", ("instance",), ("pinned_version", "running_version")),
     outside_warning("generated_file_drift", ("instance",), ("file", "engine_version")),
+    outside_warning("remote_behind", ("instance",), ("unpushed", "why")),
     outside_warning(
         "frozen_load_off_rack", ("session",), ("week", "line", "frozen_load", "location")
     ),

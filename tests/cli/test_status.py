@@ -6,6 +6,14 @@ from pathlib import Path
 
 import pytest
 from support.cli import run_coach
+from support.git import (
+    a_bare_remote,
+    a_watched_remote,
+    an_upstream,
+    commit_everything,
+    git_output,
+    isolate_git,
+)
 from support.instances import an_instance
 from support.kit_fixtures import INVENTORY, TABLES
 
@@ -55,6 +63,7 @@ def test_status_with_a_matching_pin_reports_engine_and_store_schema_version(
             "store_schema_version": CHAIN.version,
             "kit": [],
             "export": {"behind_store": True, "store_behind_export": False},
+            "unpushed": None,
             "plan": None,
             "rotation": None,
             "program": None,
@@ -340,3 +349,60 @@ def test_a_hand_edit_to_a_generated_file_warns_generated_file_drift_naming_it(
     assert all(w["params_hash"].startswith("sha256:") for w in drift)
     assert drift[0]["message"].startswith(".claude/settings.json ")
     assert drift[1]["message"].startswith("CLAUDE.md ")
+
+
+@pytest.fixture
+def committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine: pytest.MonkeyPatch) -> Path:
+    """An instance in git with everything committed and no remote."""
+    isolate_git(monkeypatch, tmp_path)
+    root = an_instance(tmp_path / "athlete", pin=RELEASE_ENGINE)
+    git_output(root, "init", "--quiet")
+    commit_everything(root, "an instance")
+    monkeypatch.chdir(root)
+    return root
+
+
+def test_status_counts_the_commits_the_upstream_lacks_and_reaches_no_remote(
+    committed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    an_upstream(committed, committed.parent / "remote.git")
+    contacted = a_watched_remote(committed, monkeypatch)
+    level = run_coach("status")
+    for name in ("one.txt", "two.txt"):
+        (committed / name).write_text(name, encoding="utf-8")
+        commit_everything(committed, name)
+
+    behind = run_coach("status")
+
+    assert level.envelope["result"]["unpushed"] == 0
+    assert level.envelope["warnings"] == []
+    assert behind.envelope["result"]["unpushed"] == 2
+    [warning] = behind.envelope["warnings"]
+    assert warning["key"] == "remote_behind@instance"
+    assert warning["params"] == {"unpushed": 2, "why": None}
+    assert not contacted.exists()
+
+
+def test_status_counts_no_unpushed_commits_without_an_upstream(committed: Path) -> None:
+    no_remote = run_coach("status")
+    a_bare_remote(committed, committed.parent / "remote.git")
+    no_upstream = run_coach("status")
+
+    assert no_remote.envelope["result"]["unpushed"] is None
+    assert no_upstream.envelope["result"]["unpushed"] is None
+    assert no_upstream.envelope["warnings"] == []
+
+
+@pytest.mark.parametrize("fault", ["git is not installed", "git cannot read the repository"])
+def test_status_still_opens_a_session_where_git_cannot_answer(
+    committed: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    if fault == "git is not installed":
+        monkeypatch.setenv("PATH", str(committed.parent / "nowhere"))
+    else:
+        (committed / ".git" / "HEAD").unlink()
+
+    run = run_coach("status")
+
+    assert run.code == 0, run.stdout
+    assert run.envelope["result"]["unpushed"] is None
