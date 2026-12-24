@@ -16,7 +16,7 @@ from support.plans import (
     an_approved_plan,
 )
 from support.program_drafts import a_ladder_line, a_rung, a_session
-from support.programs import a_config
+from support.programs import a_banded_config, a_config
 
 from coach.core.config import Config, ImplementChoice, PlatePoolLocation
 from coach.core.hevy_actions import MapStatus
@@ -80,6 +80,29 @@ def test_a_routine_page_at_a_plate_pool_location_links_each_loaded_line_with_the
         f"?dumbbell=175lb&dumbbell.hardware=screw-standard&kit={short}",
     ]
     assert len(re.findall(r"#inventory=", page)) == 1
+
+
+def test_a_listed_band_gets_no_plate_pool_line_link() -> None:
+    conn = a_squat_program()
+    plan_id = a_planned_squat_week(conn, monday(1))
+    a_frozen_prescription(
+        conn,
+        plan_id,
+        "lower",
+        monday(1),
+        "band_pull_apart",
+        set_groups=[AT_175 | {"load": 30}],
+        change="held",
+    )
+    a_routine_written(conn, "lower", plan_id)
+
+    facts = page_facts(
+        conn, config=a_banded_config(), kits=(kit_files(),), profile=None, zone=datetime.UTC
+    )
+    page = render_pages(facts)["pages/routines/lower.md"]
+
+    assert "30 lb" in page
+    assert "?bands" not in page
 
 
 def a_config_with_both_screws() -> Config:

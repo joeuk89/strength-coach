@@ -12,6 +12,7 @@ from coach.core.config import (
     IncrementImplement,
     Location,
     PlatePoolLocation,
+    RackImplement,
 )
 from coach.core.hevy_api import HEVY_HOST, WORKOUTS_PATH
 from coach.render.toml import TomlValue, dumps
@@ -136,7 +137,10 @@ def _location(location: Location) -> dict[str, TomlValue]:
             "kind": "plate-pool",
             "kit": location.kit,
             "implements": dict(location.implements),
-            "implement": {name: _choice(choice) for name, choice in location.implement.items()},
+            "implement": {
+                name: _implement(rule) if isinstance(rule, RackImplement) else _choice(rule)
+                for name, rule in location.implement.items()
+            },
         }
     return {
         "kind": "grid",

@@ -369,3 +369,55 @@ def test_a_bad_weekday_is_refused_showing_both_accepted_forms(fact: str) -> None
     assert f"athlete.{fact}" in error.message
     assert "monday or mon" in error.message
     assert "'mo'" in error.message
+
+
+BANDS = {"rack": [10, 20, 30.5]}
+
+
+def with_bands(kinds: dict[str, str], implement: dict[str, Any]) -> dict[str, Any]:
+    """`home` with `implement` as its `bands` table, mapped from `kinds`."""
+    document = a_document()
+    home = document["location"]["home"]
+    home["implements"] |= kinds
+    home["implement"]["bands"] = implement
+    return document
+
+
+def test_a_plate_pool_location_lists_its_bands_beside_its_kit_tables() -> None:
+    home = parse_config(with_bands({"band": "bands"}, BANDS)).locations[0]
+
+    assert isinstance(home, PlatePoolLocation)
+    assert home.implement["bands"] == RackImplement((10, 20, 30.5))
+    assert home.choices() == {
+        "barbell": ImplementChoice(hardware="collar-clamp"),
+        "dumbbell": ImplementChoice(hardware="screw-standard", single=True),
+    }
+
+
+@pytest.mark.parametrize(
+    "kinds",
+    [{"machine": "bands"}, {"band": "bands", "cable": "bands"}, {}],
+    ids=["machine", "band-and-cable", "unmapped"],
+)
+def test_a_plate_pool_rack_for_anything_but_bands_is_refused(kinds: dict[str, str]) -> None:
+    error = refusal(with_bands(kinds, BANDS))
+
+    assert error.code == "config_unknown_key"
+    assert "location.home.implement.bands.rack" in error.message
+
+
+@pytest.mark.parametrize(
+    ("implement", "key"),
+    [
+        ({"rack": []}, "rack"),
+        ({"rack": [10, 0]}, "rack"),
+        ({"rack": [10], "hardware": "none"}, "hardware"),
+        ({"increment": 5}, "increment"),
+    ],
+)
+def test_a_plate_pool_band_list_of_the_wrong_shape_is_refused(
+    implement: dict[str, Any], key: str
+) -> None:
+    error = refusal(with_bands({"band": "bands"}, implement))
+
+    assert f"location.home.implement.bands.{key}" in error.message

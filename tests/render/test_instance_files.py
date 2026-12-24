@@ -292,3 +292,20 @@ def test_with_pin_moves_only_the_engine_version_and_keeps_every_other_byte() -> 
 def test_with_pin_on_a_file_with_no_engine_version_raises() -> None:
     with pytest.raises(ValueError):
         with_pin('[athlete]\nunits = "kg"\n', "0.4.0")
+
+
+def test_coach_toml_writes_a_plate_pool_band_list_that_reads_back() -> None:
+    home = PlatePoolLocation(
+        "home",
+        kit="home",
+        implements={"barbell": "barbell", "band": "bands"},
+        implement={
+            "barbell": ImplementChoice(hardware="collar-clamp"),
+            "bands": RackImplement((10, 20.5)),
+        },
+    )
+
+    document = tomllib.loads(coach_toml(Config(Engine("0.3.0"), ATHLETE, locations=(home,))))
+
+    assert document["location"]["home"]["implement"]["bands"] == {"rack": [10, 20.5]}
+    assert parse_config(document).locations == (home,)

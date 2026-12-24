@@ -356,3 +356,32 @@ def test_a_plate_pool_location_without_its_kit_supplies_nothing() -> None:
     )
 
     assert location_racks(location, None) == {}
+
+
+BANDED_HOME = PlatePoolLocation(
+    "home",
+    kit="home",
+    implements={"barbell": "barbell", "dumbbell": "dumbbell", "band": "bands"},
+    implement={
+        "barbell": CLAMP,
+        "dumbbell": ImplementChoice(hardware="screw-standard"),
+        "bands": RackImplement((10, 20)),
+    },
+)
+
+
+def test_a_plate_pool_location_supplies_its_band_list_beside_its_kit_racks() -> None:
+    kit = parse_kit_tables(kit_tables(), choices=BANDED_HOME.choices(), units="lb")
+
+    racks = location_racks(BANDED_HOME, kit)
+
+    assert racks["barbell"] == kit.racks["barbell"]
+    assert racks["dumbbell"] == kit.racks["dumbbell"]
+    assert racks["band"].rows_within(0, 100) == (RackRow(10), RackRow(20))
+
+
+def test_a_plate_pool_location_without_its_kit_still_supplies_its_band_list() -> None:
+    racks = location_racks(BANDED_HOME, None)
+
+    assert set(racks) == {"band"}
+    assert racks["band"].top == RackRow(20)
