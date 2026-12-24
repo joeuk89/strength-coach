@@ -1,12 +1,13 @@
 import datetime
 
+import pytest
 from support.exposures import an_exposure
 
 from coach.core.exposure import Exposure
 from coach.core.goal import Milestone, Target
 from coach.core.load import LoadMode
 from coach.core.load_order import LoadOrder
-from coach.core.progress import best_set, milestone_read
+from coach.core.progress import LastComputable, NotComputable, best_set, milestone_read
 
 HISTORY = (
     an_exposure("2026-09-01", (100, 5, 8)),
@@ -74,6 +75,112 @@ def test_a_bodyweight_multiple_reads_the_14_day_average_on_the_exposures_date() 
 
     assert reached.reached == day("2026-09-22")
     assert (short.computable, short.to_go) == (True, {"multiple": 0.35})
+    assert (short.reason, short.last) == (None, None)
+
+
+BENCH_TWICE_BODYWEIGHT = Milestone("bb_bench_press", Target("bodyweight_multiple", 2.0))
+TWENTY_REPS = an_exposure("2026-09-29", (60, 20, 8))
+
+
+def test_a_lift_trained_after_the_weigh_ins_stopped_says_how_many_there_were_and_to_which_day() -> (
+    None
+):
+    one = milestone_read(BENCH_TWICE_BODYWEIGHT, HISTORY, {day("2026-09-09"): 80.0}, "kg")
+    none = milestone_read(BENCH_TWICE_BODYWEIGHT, HISTORY, {day("2026-09-08"): 80.0}, "kg")
+
+    assert (one.to_go, one.reason) == (
+        None,
+        NotComputable(
+            "not_enough_weigh_ins", "1 weigh-in in the 14 days to 2026-09-22; two are needed"
+        ),
+    )
+    assert none.reason == NotComputable(
+        "not_enough_weigh_ins", "0 weigh-ins in the 14 days to 2026-09-22; two are needed"
+    )
+
+
+def test_a_milestone_that_stopped_being_computable_keeps_its_last_figure_and_date() -> None:
+    weigh_ins = {day("2026-08-31"): 80.0, day("2026-09-02"): 80.0}
+
+    read = milestone_read(BENCH_TWICE_BODYWEIGHT, HISTORY, weigh_ins, "kg")
+
+    # 105 kg for 4 at RPE 9 on 8 September is an e1RM of 122.5 kg, 1.53 times 80 kg. By the 15th
+    # one weigh-in is left in the 14 days.
+    assert read.to_go is None
+    assert read.last == LastComputable({"multiple": 0.47}, day("2026-09-08"))
+
+
+def test_the_last_figure_counts_from_the_best_exposure_up_to_its_date() -> None:
+    history = (
+        an_exposure("2026-09-01", (120, 1, 10)),
+        an_exposure("2026-09-08", (90, 1, 10)),
+        an_exposure("2026-10-20", (120, 1, 10)),
+    )
+    weigh_ins = {day("2026-08-31"): 80.0, day("2026-09-01"): 80.0}
+    best = milestone_read(BENCH_TWICE_BODYWEIGHT, history[:1], weigh_ins, "kg")
+    on_the_day = milestone_read(BENCH_TWICE_BODYWEIGHT, history[:2], weigh_ins, "kg")
+
+    read = milestone_read(BENCH_TWICE_BODYWEIGHT, history, weigh_ins, "kg")
+
+    assert best.to_go == on_the_day.to_go == {"multiple": 0.45}
+    assert read.last == LastComputable({"multiple": 0.45}, day("2026-09-08"))
+
+
+def test_a_milestone_that_was_never_computable_has_no_last_figure() -> None:
+    read = milestone_read(BENCH_TWICE_BODYWEIGHT, HISTORY, {}, "kg")
+
+    assert read.reason is not None
+    assert read.last is None
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        Target("load_x_reps", load=110, reps=8),
+        Target("e1rm", 140),
+        Target("bodyweight_multiple", 1.5),
+    ],
+    ids=lambda target: target.kind,
+)
+def test_a_milestone_on_an_exercise_never_logged_says_so(target: Target) -> None:
+    read = milestone_read(Milestone("bb_deadlift", target), HISTORY, {}, "kg")
+
+    assert (read.reached, read.to_go, read.last) == (None, None, None)
+    assert read.reason == NotComputable("no_history", "no working set logged")
+
+
+def test_a_bodyweight_multiple_whose_latest_exposure_has_no_e1rm_says_so_before_the_weigh_ins() -> (
+    None
+):
+    weigh_ins = {day("2026-09-20"): 80.0, day("2026-09-21"): 80.0}
+
+    read = milestone_read(BENCH_TWICE_BODYWEIGHT, (*HISTORY, TWENTY_REPS), weigh_ins, "kg")
+    unweighed = milestone_read(BENCH_TWICE_BODYWEIGHT, (*HISTORY, TWENTY_REPS), {}, "kg")
+
+    assert read.reason == NotComputable("no_e1rm", "no working set on 2026-09-29 gives an e1RM")
+    assert read.last == LastComputable({"multiple": 0.35}, day("2026-09-22"))
+    assert unweighed.reason == read.reason
+
+
+def test_an_e1rm_milestone_needs_one_exposure_with_an_e1rm_not_the_latest() -> None:
+    milestone = Milestone("bb_bench_press", Target("e1rm", 140))
+
+    earlier = milestone_read(milestone, (*HISTORY, TWENTY_REPS), {}, "kg")
+    never = milestone_read(milestone, (TWENTY_REPS,), {}, "kg")
+
+    assert (earlier.to_go, earlier.reason, earlier.last) == ({"load": 8.0}, None, None)
+    assert (never.to_go, never.last) == (None, None)
+    assert never.reason == NotComputable("no_e1rm", "no logged working set gives an e1RM")
+
+
+def test_a_reached_milestone_gives_no_reason_after_the_weigh_ins_stop() -> None:
+    milestone = Milestone("bb_bench_press", Target("bodyweight_multiple", 1.5))
+    weigh_ins = {day("2026-08-31"): 80.0, day("2026-09-02"): 80.0}
+
+    read = milestone_read(milestone, HISTORY, weigh_ins, "kg")
+
+    assert (read.reached, read.value) == (day("2026-09-08"), {"multiple": 1.53})
+    assert (read.reason, read.last) == (None, None)
 
 
 PULL_UP_8 = Milestone("pull_up", Target("load_x_reps", load=0, reps=8))

@@ -4,6 +4,7 @@ progress`" and "Milestone")."""
 import datetime
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 from coach.core.cadence import BlockSpan
 from coach.core.condition import NextStep
@@ -26,15 +27,36 @@ type Measure = Callable[[Exposure], float | None]
 
 
 @dataclass(frozen=True)
+class NotComputable:
+    """Why a milestone has no distance to go: a code, and the facts in words."""
+
+    code: Literal["no_history", "no_e1rm", "not_enough_weigh_ins"]
+    message: str
+
+
+@dataclass(frozen=True)
+class LastComputable:
+    """What was left to go on the newest exposure it could be computed on."""
+
+    to_go: dict[str, float]
+    date: datetime.date
+
+
+@dataclass(frozen=True)
 class MilestoneRead:
     """`to_go` is what remains (load, reps or multiple) while unreached and computable; `value`
-    is what reached it, in the same terms."""
+    is what reached it, in the same terms. `last` is a past figure, given only with a `reason`."""
 
     milestone: Milestone
     reached: datetime.date | None
     to_go: dict[str, float] | None = None
-    computable: bool = True
     value: dict[str, float] | None = None
+    reason: NotComputable | None = None
+    last: LastComputable | None = None
+
+    @property
+    def computable(self) -> bool:
+        return self.reason is None
 
 
 @dataclass(frozen=True)
@@ -55,6 +77,10 @@ def milestone_read(
     history = sorted(
         (e for e in exposures if e.exercise_id == milestone.exercise), key=lambda e: e.date
     )
+    if not history:
+        return MilestoneRead(
+            milestone, None, reason=NotComputable("no_history", "no working set logged")
+        )
     target = milestone.target
     if target.kind == "load_x_reps":
         assert target.load is not None and target.reps is not None
@@ -116,7 +142,13 @@ def _reached_by(
     if reached is not None:
         day, met_by = reached
         return MilestoneRead(milestone, day, value={unit: round(met_by, PRECISION)})
-    best = max((m for _, m in measured), default=0)
+    if not measured:
+        return MilestoneRead(
+            milestone,
+            None,
+            reason=NotComputable("no_e1rm", "no logged working set gives an e1RM"),
+        )
+    best = max(m for _, m in measured)
     return MilestoneRead(milestone, None, {unit: round(target - best, PRECISION)})
 
 
@@ -136,15 +168,37 @@ def _bodyweight_multiple(
         return round(e1rm / from_kg(average, units), PRECISION)
 
     read = _reached_by(milestone, history, target, multiple, "multiple")
-    if read.reached is None and (not history or multiple(history[-1]) is None):
-        return MilestoneRead(milestone, None, None, computable=False)
-    return read
+    reason = None if read.reached else _no_multiple(history[-1], weigh_ins)
+    if reason is None:
+        return read
+    last = None
+    if read.to_go is not None:
+        newest = max(e.date for e in history if multiple(e) is not None)
+        last = LastComputable(read.to_go, newest)
+    return MilestoneRead(milestone, None, reason=reason, last=last)
+
+
+def _no_multiple(latest: Exposure, weigh_ins: WeighIns) -> NotComputable | None:
+    if best_e1rm(latest) is None:
+        return NotComputable("no_e1rm", f"no working set on {latest.date} gives an e1RM")
+    if enough_weigh_ins(weigh_ins, latest.date):
+        return None
+    count = _weigh_ins_averaged(weigh_ins, latest.date)
+    return NotComputable(
+        "not_enough_weigh_ins",
+        f"{count} weigh-in{'' if count == 1 else 's'} in the {AVERAGE_DAYS} days to "
+        f"{latest.date}; two are needed",
+    )
 
 
 def enough_weigh_ins(weigh_ins: WeighIns, on: datetime.date) -> bool:
     """Whether the 14-day average on `on` rests on more than one weigh-in."""
+    return _weigh_ins_averaged(weigh_ins, on) >= WEIGH_INS_FOR_AN_AVERAGE
+
+
+def _weigh_ins_averaged(weigh_ins: WeighIns, on: datetime.date) -> int:
     start = on - datetime.timedelta(days=AVERAGE_DAYS - 1)
-    return sum(1 for day in weigh_ins if start <= day <= on) >= WEIGH_INS_FOR_AN_AVERAGE
+    return sum(1 for day in weigh_ins if start <= day <= on)
 
 
 def _load(logged: ExposureSet, order: LoadOrder) -> float:
