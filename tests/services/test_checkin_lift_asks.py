@@ -1,9 +1,10 @@
 import datetime
 from collections.abc import Sequence
-from typing import cast
+from typing import Any, cast
 
 from support.check_in_cards import field_of, opened
 from support.closed_weeks import a_planned_squat_week, monday
+from support.history import a_logged_workout, an_annotation
 from support.plans import (
     a_frozen_prescription,
     a_squat_program,
@@ -13,8 +14,10 @@ from support.plans import (
 from support.program_drafts import a_line, a_session
 
 from coach.core.check_in_card import Ask
+from coach.core.units import KG_PER_LB
 from coach.store.connection import Connection
 
+CALF_RAISE_TEMPLATE = "5DA40761"
 THURSDAY = (datetime.date.fromisoformat(monday(0)) + datetime.timedelta(days=3)).isoformat()
 
 TOP_BACKOFF = a_line(
@@ -84,13 +87,63 @@ def test_a_top_set_logged_with_no_rpe_asks_once_quoting_the_sets_and_the_prescri
                     {
                         "session": "lower",
                         "date": monday(0),
-                        "logged": sets((225, 5, None), *[(190, 5, 7)] * 3),
-                        "prescribed": prescribed((5, 5, 8, 225), *[(5, 5, 7, 190)] * 3),
+                        "repair": "workout:h-1/bb_back_squat",
+                        "logged": [
+                            {"position": position, **row, "seconds": None}
+                            for position, row in enumerate(sets((225, 5, None), *[(190, 5, 7)] * 3))
+                        ],
+                        "prescribed": [
+                            {**row, "seconds": None}
+                            for row in prescribed((5, 5, 8, 225), *[(5, 5, 7, 190)] * 3)
+                        ],
                     }
                 ]
             },
         )
     ]
+
+
+def test_a_forgotten_rpe_is_cleared_by_a_repair_at_the_position_and_target_the_ask_gives() -> None:
+    calf_raise = a_line(
+        "db_single_leg_calf_raise", sets=[{"count": 3, "reps": [10, 15], "rpe": 8}], start_load=15
+    )
+    conn = a_squat_program(a_session("lower", calf_raise))
+    a_frozen_prescription(
+        conn,
+        an_approved_plan(conn, monday(0)),
+        "lower",
+        monday(0),
+        "db_single_leg_calf_raise",
+        set_groups=[{"type": "working", "count": 3, "range": [10, 15], "rpe": 8, "load": 16.25}],
+        change="held",
+    )
+    kg = 16.25 * KG_PER_LB
+    a_logged_workout(
+        conn, "h-1", monday(0), (CALF_RAISE_TEMPLATE, ((kg, 15, 8), (kg, 15, 8), (kg, 10, None)))
+    )
+
+    [ask] = lift_asks(conn)
+    [exposure] = cast(list[dict[str, Any]], ask.params["exposures"])
+    [missing] = [s for s in exposure["logged"] if s["rpe"] is None]
+    assert ask.reason == "rpe_missing"
+    assert (exposure["repair"], missing["position"], missing["load"], missing["reps"]) == (
+        "workout:h-1/db_single_leg_calf_raise",
+        2,
+        16.25,
+        10,
+    )
+
+    an_annotation(
+        conn,
+        "a-1",
+        "repair",
+        exposure["repair"],
+        position=missing["position"],
+        field="rpe",
+        value=8,
+    )
+
+    assert lift_asks(conn) == []
 
 
 def test_a_back_off_logged_with_no_rpe_asks_nothing_as_the_scheme_reads_only_the_top_set() -> None:

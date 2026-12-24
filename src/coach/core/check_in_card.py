@@ -24,7 +24,7 @@ from coach.core.fatigue import (
 )
 from coach.core.flag import Flag
 from coach.core.lift_doubts import (
-    EFFORT_MISSING,
+    ANSWERED_BY_REPAIR,
     EXPOSURES_DISAGREE,
     LiftDoubt,
     LoggedLine,
@@ -336,30 +336,42 @@ def lifts(
 
 
 def _doubt_ask(doubt: LiftDoubt) -> Ask:
-    quote = _timed_quoted if doubt.reason == EFFORT_MISSING else _quoted
+    if doubt.reason in ANSWERED_BY_REPAIR:
+        exposures = [quote for line in doubt.lines for quote in _repairable_quotes(line)]
+    else:
+        with_e1rm = doubt.reason == EXPOSURES_DISAGREE
+        exposures = [_quoted(line, with_e1rm=with_e1rm) for line in doubt.lines]
     return Ask(
         "lift_doubt",
         f"exercise:{doubt.exercise}",
         reason=doubt.reason,
-        params={
-            "exposures": [
-                quote(line, with_e1rm=doubt.reason == EXPOSURES_DISAGREE) for line in doubt.lines
-            ]
-        },
+        params={"exposures": exposures},
     )
 
 
-def _timed_quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
-    """The quote with each set's seconds, and the positions and workout the answer is repaired
-    onto as each set's `rpe`."""
-    return _quoted(line, with_e1rm=with_e1rm) | {
-        "repair": f"workout:{line.workout_id}/{line.exercise}",
-        "logged": [
-            {"position": s.position, **_logged_row(s), "seconds": s.duration_s}
-            for s in line.line.logged
-        ],
-        "prescribed": [_prescribed_row(t) | {"seconds": t.seconds} for t in line.line.targets],
-    }
+def _repairable_quotes(line: LoggedLine) -> list[dict[str, object]]:
+    """One quote per workout the line was logged in, since the answer is repaired onto a
+    workout's sets by position. The prescribed sets are shared out in the order they pair, the
+    last workout taking those never logged."""
+    quotes: list[dict[str, object]] = []
+    left = line.line.targets
+    for exposure in line.exposures:
+        last = exposure is line.exposures[-1]
+        mine = left if last else left[: len(exposure.working)]
+        left = left[len(mine) :]
+        quotes.append(
+            {
+                "session": line.session_id,
+                "date": exposure.date.isoformat(),
+                "repair": f"workout:{exposure.workout_id}/{line.exercise}",
+                "logged": [
+                    {"position": s.position, **_logged_row(s), "seconds": s.duration_s}
+                    for s in exposure.working
+                ],
+                "prescribed": [_prescribed_row(t) | {"seconds": t.seconds} for t in mine],
+            }
+        )
+    return quotes
 
 
 def _quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
