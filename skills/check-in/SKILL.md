@@ -18,14 +18,21 @@ already answers is stated for confirmation, not asked. Logged RPE is trusted: ne
 felt or how many reps were left when its sets carry an RPE. Ask about a lift only for the card's
 `lift_doubt` or a specific point you must settle, and make each such question answerable without
 opening Hevy: name the session and day, quote what was logged (load, reps and RPE per set) and
-state the exact doubt. On `effort_missing` (a timed carry Hevy takes no RPE on), ask the
-effort once for the line, quoting its load, sets and seconds, and record the answer as a
-`repair` of `rpe` on each quoted set at the card's `repair` target. Follow up only for a gap
-that blocks the read or next week's plan. On a deep tier, settle every open niggle and
-follow-up with the athlete rather than carrying them.
+state the exact doubt. On `effort_missing` (a timed carry or hold Hevy takes no RPE on), ask
+the effort once for the exercise, quoting each session's load, sets and seconds; one answer may
+cover them all or differ by day. Record it as a `repair` of `rpe` on each quoted set at its
+exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `load_too_heavy`,
+quote the top set and what was prescribed, ask whether it was a one-off or too heavy, and record
+the answer as an athlete note `about` the exercise; the week's plan offers the lower load. On
+`skipped_line`, ask why the exercise was left out, naming the session, day and prescribed sets;
+when the ask lists an `unprescribed` exercise, ask whether it was the replacement. Record the
+answer as an athlete note `about` the exercise, the session named in its text. Follow up only for
+a gap that blocks the read or next week's plan. On a deep tier, settle every open niggle and
+follow-up with the athlete rather than carrying them. Keep, change or drop each next step (a
+follow-up with a condition); on a `condition_met` ask, ask whether it is met.
 
 ## Judge
-- **Readiness.** The athlete's own words and their Hevy set notes are the signal, and the card's
+- **Readiness.** The athlete's own words and the Hevy notes on the card are the signal, and the card's
   Readiness field records it; an RPE drift trigger on the card's Block line matters on the
   compound lifts, elsewhere a rising RPE is a note.
 - **Misses.** A tag per missed core session. Pattern over blame: a run of `time` misses is a
@@ -36,13 +43,27 @@ follow-up with the athlete rather than carrying them.
   shapes next week's dose; one bad night does not. Record the short nights the card's Sleep ask
   names as `[[sleep_night]]` rows with their hours; a weekly average, when that is all the
   athlete has, goes in verbatim as an athlete note, never as a night.
-- **Phase.** When the card says the until condition is met or the trend is off, propose
-  closing or keeping it with the athlete; a new Phase opens in the record.
+- **Phase.** When the card says the until condition is met or the trend is off, or asks
+  `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
+- **Long view.** At a light check-in it is for noticing, not for changing the program: mention
+  what bears on the week, ask only what it asks and leave the rest for the program review.
+- **Stalls.** A stalled priority lift shows its `next` stall step and when it is due. Once it is,
+  agree it and record it as a `stall_step` Decision; skip or repeat one only with a reason.
+  `check` confirms the trend and asks about sleep, fatigue and food; the others change the
+  program. `falling`: settle recovery first, with a light week if needed. `holding`: say so and
+  offer no step.
+- **Program review.** On a deep tier, say why from the header's `reasons`, then read the deep
+  tier's `progress` against the Goal and its `why`. End in one of two outcomes and state it in the
+  read: keep the program, or name the changes, which the `program` skill then makes.
 - **Ladders.** The card's Ladders field is the week's ask: a `met` (`rung_met` standing) or a
   manual rung's question. On the athlete's yes, record a `ladder_rung` Decision naming the next
   rung in the check-in record, reason `progress`; without one the rung stands. A `met` on the
   last rung (`ladder_top`) waits for the program at the block boundary. Do not ask about a
   `held` rung.
+- **Next steps.** A move agreed for later is a `[[follow_up]]` with a `condition`
+  (`coach schema --registry follow-up-conditions`), recorded on the athlete's yes. On
+  `followup_condition_met`, ask whether to make the move: on a yes, plan it and mark the follow-up
+  `resolved`; otherwise defer it to a new date or condition, or drop it.
 - **Illness.** After an ill span, ask how long they need at reduced effort and record their
   answer as the span's cap end, "fully recovered" as the last ill day; never infer it.
 - **Niggles.** Reported, aggravated, easing, resolved. Escalate to a professional when pain
@@ -64,4 +85,5 @@ Run the verb's dry run and tell the athlete what it will record, every load quot
 nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
-`coach status`, `coach checkin open`, `coach checkin record`, `coach query`
+`coach status`, `coach checkin open`, `coach checkin record`, `coach query`,
+`coach schema`

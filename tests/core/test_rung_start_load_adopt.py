@@ -109,9 +109,10 @@ def test_a_start_load_on_a_rung_that_bears_no_load_is_unknown_key(exercise: str)
     assert flag.params == {
         "key_path": "session.pull.line.negative_pull_up.scheme.rungs.2.start_load"
     }
+    assert f"{exercise} carries no load" in flag.message
 
 
-def test_a_start_load_on_the_first_rung_is_unknown_key() -> None:
+def test_a_start_load_on_the_first_rung_is_unknown_key_and_belongs_on_the_line() -> None:
     line = a_ladder_line(
         "weighted_negative",
         a_rung(sets=REPS, start_load=5),
@@ -124,6 +125,72 @@ def test_a_start_load_on_the_first_rung_is_unknown_key() -> None:
     assert flag.params == {
         "key_path": "session.pull.line.weighted_negative.scheme.rungs.1.start_load"
     }
+    assert "session.pull.line.weighted_negative.start_load" in flag.message
+    assert "not a key" not in flag.message
+
+
+def test_a_start_load_on_a_first_rung_that_bears_no_load_is_not_sent_to_the_line() -> None:
+    line = a_ladder_line(
+        "negative_pull_up", a_rung(sets=REPS, start_load=5), a_rung("chin_up", sets=REPS)
+    )
+
+    [flag] = flags_of(line)
+
+    assert flag.code == "unknown_key"
+    assert "negative_pull_up carries no load" in flag.message
+    assert "session.pull.line.negative_pull_up.start_load" not in flag.message
+
+
+def test_unknown_keys_refused_for_different_reasons_each_give_their_own() -> None:
+    line = a_ladder_line(
+        "weighted_negative",
+        a_rung(sets=REPS, start_load=5, colour="red"),
+        a_rung("chin_up", sets=REPS, start_load=5),
+    )
+
+    [flag] = flags_of({**line, "start_load": 5})
+
+    rungs = "session.pull.line.weighted_negative.scheme.rungs"
+    assert flag.message.split("; ") == [
+        f"{rungs}.1.colour: not a key of the program form",
+        f"{rungs}.1.start_load: the first rung's load is the line's, "
+        "so state it at session.pull.line.weighted_negative.start_load",
+        f"{rungs}.2.start_load: chin_up carries no load",
+    ]
+
+
+def loaded_ladder(line_load: float, *rung_loads: float) -> dict[str, Any]:
+    """Rungs on one exercise with the same sets and cues, the first at the line's load."""
+    rungs = [
+        a_rung("weighted_negative", sets=REPS, cues="vest on", start_load=load)
+        for load in rung_loads
+    ]
+    first = a_rung(sets=REPS, cues="vest on")
+    return a_ladder_line("weighted_negative", first, *rungs) | {"start_load": line_load}
+
+
+def test_neighbouring_rungs_that_differ_only_by_load_raise_nothing() -> None:
+    assert flags_of(loaded_ladder(5, 10, 15)) == []
+
+
+@pytest.mark.parametrize(
+    ("loads", "rung"), [((5, 5, 10), 2), ((5, 10, 10), 3)], ids=["the line's load", "a rung's"]
+)
+def test_neighbouring_rungs_equal_in_load_too_are_rung_repeated(
+    loads: tuple[float, ...], rung: int
+) -> None:
+    [flag] = flags_of(loaded_ladder(*loads))
+
+    assert flag.code == "rung_repeated"
+    assert flag.params == {"rung": rung, "previous_rung": rung - 1}
+    assert "start_load" in flag.message
+
+
+def test_a_misplaced_first_rung_load_does_not_tell_two_rungs_apart() -> None:
+    line = loaded_ladder(5, 5)
+    line["scheme"]["rungs"][0]["start_load"] = 10
+
+    assert [flag.code for flag in flags_of(line)] == ["rung_repeated", "unknown_key"]
 
 
 def test_a_rung_start_load_off_the_rack_is_start_load_off_rack() -> None:

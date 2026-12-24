@@ -33,10 +33,10 @@ Synthetic athlete for the engine's fixture instance. Trains seven days a week at
 
 ## Open follow-ups
 
-| follow-up | due | text |
-| --- | --- | --- |
-| f-0001 | 2026-11-13 | follow-up 0 |
-| f-0002 | 2026-11-13 | follow-up 1 |
+| follow-up | due | waits for | text |
+| --- | --- | --- | --- |
+| f-0001 | 2026-11-13 | – | follow-up 0 |
+| f-0002 | 2026-11-13 | – | follow-up 1 |
 
 ## Observations
 

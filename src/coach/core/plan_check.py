@@ -42,10 +42,12 @@ class CheckedPlan:
 
 
 def check_plan(draft: PlanDraft, *, acknowledgements: Sequence[Acknowledgement]) -> CheckedPlan:
-    # A daily session's line repeats on each day under one key; a key is one flag.
-    unique: dict[str, Flag] = {}
+    # A daily session's line repeats on each day under one key; a key is one flag, except that an
+    # instance key names no subject, so there the params tell two flags apart.
+    unique: dict[tuple[str, str], Flag] = {}
     for flag in draft.flags:
-        unique.setdefault(flag.key, flag)
+        subject = flag.params_hash if flag.scope.kind == "instance" else ""
+        unique.setdefault((flag.key, subject), flag)
     left = [leave(flag, acknowledgements) for flag in unique.values()]
     ordered = sorted(left, key=lambda f: f.severity != "violation")
     return CheckedPlan(draft, tuple(ordered))

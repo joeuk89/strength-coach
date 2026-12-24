@@ -103,9 +103,7 @@ def rung_shapes(
 
 def ladder_of(form: ProgramForm, session_id: str, exercise_id: str) -> ExerciseLadder | None:
     """The ladder of the session's line keyed on `exercise_id`, its first rung's exercise."""
-    session = form.session(session_id)
-    lines = () if session is None else session.lines
-    line = next((line for line in lines if line.exercise == exercise_id), None)
+    line = form.line(session_id, exercise_id)
     return None if line is None else line.ladder
 
 
@@ -339,9 +337,12 @@ def _counting(
 
 def _meets(sets: Sequence[SetGroup], criterion: Advance, exposure: Exposure) -> bool:
     """Every authored working set logged at the criterion's reps or duration at or under its
-    RPE; a set with no RPE counts as on target."""
+    RPE. A set with no RPE counts as on target, but a duration rung logged with none at all is
+    unread, not met: its template takes no RPE."""
     count = sum(group.count for group in sets if group.working)
     logged = exposure.working[:count]
+    if criterion.duration_s is not None and all(s.rpe is None for s in logged):
+        return False
     return len(logged) == count and all(_on_target(s, criterion) for s in logged)
 
 

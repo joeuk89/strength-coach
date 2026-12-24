@@ -1,4 +1,4 @@
-"""The check-in card: sixteen fields in a fixed order, each prefilled from the store and asking
+"""The check-in card: seventeen fields in a fixed order, each prefilled from the store and asking
 only what the store cannot know; a field with nothing to say is dropped (docs/spec/check-in.md,
 "Views")."""
 
@@ -6,12 +6,13 @@ import datetime
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from coach.core.check_in import Window
+from coach.core.check_in import DeepReason, Window
 from coach.core.closed_week.adherence import Adherence
-from coach.core.closed_week.against import TargetSet
+from coach.core.closed_week.against import LineAgainst, TargetSet
 from coach.core.closed_week.dose import lift_trailing_mean, trailing_mean
 from coach.core.closed_week.sessions import SessionOutcome
 from coach.core.closed_week.week import ClosedWeek
+from coach.core.condition import NextStep
 from coach.core.exercise_ladder import LadderRead
 from coach.core.exposure import ExposureSet
 from coach.core.fatigue import (
@@ -24,13 +25,17 @@ from coach.core.fatigue import (
 )
 from coach.core.flag import Flag
 from coach.core.lift_doubts import (
-    EFFORT_MISSING,
+    ANSWERED_BY_REPAIR,
     EXPOSURES_DISAGREE,
+    LOAD_TOO_HEAVY,
     LiftDoubt,
     LoggedLine,
     lift_doubts,
 )
 from coach.core.phase_trend import RATE_UNITS
+from coach.core.progress import Progress
+from coach.core.progress_facts import ladder_row, progress_facts
+from coach.core.stall_steps import StallRead
 
 FIELDS = (
     "header",
@@ -48,6 +53,7 @@ FIELDS = (
     "niggles",
     "follow_ups",
     "notes",
+    "long_view",
     "deep_tier",
 )
 FIGURE_PRECISION = 2
@@ -93,12 +99,15 @@ def assemble(found: Iterable[CardField | None]) -> tuple[CardField, ...]:
     return tuple(by_name[name] for name in FIELDS if name in by_name)
 
 
-def header(window: Window, tier: str, plan_in_force: str | None) -> CardField:
+def header(
+    window: Window, tier: str, reasons: Sequence[DeepReason], plan_in_force: str | None
+) -> CardField:
     return CardField(
         "header",
         {
             "window": {"start": window.start.isoformat(), "end": window.end.isoformat()},
             "tier": tier,
+            "reasons": [r.describe() for r in reasons],
             "catch_up": window.catch_up,
             "plan_in_force": plan_in_force,
         },
@@ -108,10 +117,14 @@ def header(window: Window, tier: str, plan_in_force: str | None) -> CardField:
 @dataclass(frozen=True)
 class SessionRead:
     """One planned session as the card reads it; `closes` is whether this check-in closes its
-    week, which is what makes an untrained session a Miss rather than still to come."""
+    week, which is what makes an untrained session a Miss rather than still to come. `unmapped`
+    are the Hevy titles its workouts logged that no Exercise carries, `notes` its workouts' Hevy
+    notes."""
 
     outcome: SessionOutcome
     closes: bool
+    unmapped: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     @property
     def ref(self) -> str:
@@ -150,11 +163,41 @@ class SessionRead:
             rated = [w.session_rpe for w in workouts if w.session_rpe is not None]
         return round(sum(rated) / len(rated), 1) if rated else None
 
+    @property
+    def skipped(self) -> tuple[LineAgainst, ...]:
+        """The prescribed lines to ask about: none where the session has its own question, is
+        practice, or logged no exercise at all, as a workout entered with only its minutes."""
+        outcome = self.outcome
+        asked_already = self.state != "matched" or outcome.near_empty
+        if asked_already or outcome.session.kind == "practice":
+            return ()
+        if not self.unmapped and not any(line.logged for line in outcome.lines):
+            return ()
+        return tuple(line for line in outcome.lines if line.state == "not_logged")
 
-def sessions(reads: Sequence[SessionRead]) -> CardField | None:
+    @property
+    def unprescribed(self) -> tuple[str, ...]:
+        """The exercises logged and not prescribed, by Hevy title where the library has none."""
+        lines = self.outcome.lines
+        return (*(ln.exercise for ln in lines if ln.state == "not_prescribed"), *self.unmapped)
+
+
+@dataclass(frozen=True)
+class NoteOn:
+    """A Hevy note with the date and session of its workout; `exercise` is `None` on a workout's
+    own note, and a Hevy title where the library has no such exercise."""
+
+    date: datetime.date
+    session: str | None
+    text: str
+    exercise: str | None = None
+
+
+def sessions(reads: Sequence[SessionRead], other_notes: Sequence[NoteOn] = ()) -> CardField | None:
+    """`other_notes` are the window's Hevy notes with no session or lift row to sit beside."""
     core = [r for r in reads if r.outcome.session.tier == "core"]
     optional = [r for r in reads if r.outcome.session.tier != "core"]
-    if not core and not optional:
+    if not core and not optional and not other_notes:
         return None
     rows: list[Facts] = []
     asks: list[Ask] = []
@@ -164,11 +207,39 @@ def sessions(reads: Sequence[SessionRead]) -> CardField | None:
             asks.append(Ask("miss_tag", read.ref))
         if read.state == "matched" and read.session_rpe is None and not read.outcome.near_empty:
             asks.append(Ask("session_rpe", read.ref))
+    asks += [_skipped_ask(read, line) for read in reads for line in read.skipped]
     done = sum(1 for r in optional if r.outcome.trained)
-    return CardField(
-        "sessions",
-        {"core": rows, "optional": {"done": done, "planned": len(optional)}},
-        tuple(asks),
+    facts: dict[str, object] = {
+        "core": rows,
+        "optional": {"done": done, "planned": len(optional)},
+    }
+    if other_notes:
+        facts["other_notes"] = [
+            {
+                "date": n.date.isoformat(),
+                "session": n.session,
+                "exercise": n.exercise,
+                "note": n.text,
+            }
+            for n in other_notes
+        ]
+    return CardField("sessions", facts, tuple(asks))
+
+
+def _skipped_ask(read: SessionRead, line: LineAgainst) -> Ask:
+    """Why the line was skipped: `about` is what the athlete note that answers it is about."""
+    return Ask(
+        "skipped_line",
+        f"exercise:{line.exercise}",
+        params={
+            "session": read.outcome.session.session_id,
+            "date": read.outcome.workouts[0].date.isoformat(),
+            "prescribed": [
+                _prescribed_row(t) | ({} if t.seconds is None else {"seconds": t.seconds})
+                for t in line.targets
+            ],
+            "unprescribed": list(read.unprescribed),
+        },
     )
 
 
@@ -196,6 +267,8 @@ def _session_row(read: SessionRead) -> Facts:
             "effort_off": against.effort_off,
             "rpe_missing": against.rpe_missing,
         }
+    if read.notes:
+        row["notes"] = list(read.notes)
     return row
 
 
@@ -293,7 +366,7 @@ class LiftRead:
     """A lift trained in the window: its last top set and its e1RM before and after the window,
     in athlete units, with the exposure each was read from and how many exposures of the lift
     the window holds. A timed lift adds the seconds of each working set of that exposure and
-    the seconds its line prescribed."""
+    the seconds its line prescribed. `notes` are the Hevy notes on its exposures in the window."""
 
     exercise_id: str
     priority: bool
@@ -306,6 +379,7 @@ class LiftRead:
     top_from: ExposureSource | None = None
     e1rm_from: ExposureSource | None = None
     exposures: int = 1
+    notes: tuple[NoteOn, ...] = ()
 
     @property
     def timed(self) -> bool:
@@ -336,30 +410,44 @@ def lifts(
 
 
 def _doubt_ask(doubt: LiftDoubt) -> Ask:
-    quote = _timed_quoted if doubt.reason == EFFORT_MISSING else _quoted
+    if doubt.reason in ANSWERED_BY_REPAIR:
+        exposures = [quote for line in doubt.lines for quote in _repairable_quotes(line)]
+    elif doubt.reason == LOAD_TOO_HEAVY:
+        exposures = [_top_quoted(line) for line in doubt.lines]
+    else:
+        with_e1rm = doubt.reason == EXPOSURES_DISAGREE
+        exposures = [_quoted(line, with_e1rm=with_e1rm) for line in doubt.lines]
     return Ask(
         "lift_doubt",
         f"exercise:{doubt.exercise}",
         reason=doubt.reason,
-        params={
-            "exposures": [
-                quote(line, with_e1rm=doubt.reason == EXPOSURES_DISAGREE) for line in doubt.lines
-            ]
-        },
+        params={"exposures": exposures},
     )
 
 
-def _timed_quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
-    """The quote with each set's seconds, and the positions and workout the answer is repaired
-    onto as each set's `rpe`."""
-    return _quoted(line, with_e1rm=with_e1rm) | {
-        "repair": f"workout:{line.workout_id}/{line.exercise}",
-        "logged": [
-            {"position": s.position, **_logged_row(s), "seconds": s.duration_s}
-            for s in line.line.logged
-        ],
-        "prescribed": [_prescribed_row(t) | {"seconds": t.seconds} for t in line.line.targets],
-    }
+def _repairable_quotes(line: LoggedLine) -> list[dict[str, object]]:
+    """One quote per workout the line was logged in, since the answer is repaired onto a
+    workout's sets by position. The prescribed sets are shared out in the order they pair, the
+    last workout taking those never logged."""
+    quotes: list[dict[str, object]] = []
+    left = line.line.targets
+    for exposure in line.exposures:
+        last = exposure is line.exposures[-1]
+        mine = left if last else left[: len(exposure.working)]
+        left = left[len(mine) :]
+        quotes.append(
+            {
+                "session": line.session_id,
+                "date": exposure.date.isoformat(),
+                "repair": f"workout:{exposure.workout_id}/{line.exercise}",
+                "logged": [
+                    {"position": s.position, **_logged_row(s), "seconds": s.duration_s}
+                    for s in exposure.working
+                ],
+                "prescribed": [_prescribed_row(t) | {"seconds": t.seconds} for t in mine],
+            }
+        )
+    return quotes
 
 
 def _quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
@@ -373,6 +461,16 @@ def _quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
         e1rm = line.e1rm
         quote["e1rm"] = None if e1rm is None else e1rm.amount
     return quote
+
+
+def _top_quoted(line: LoggedLine) -> dict[str, object]:
+    """The top set alone, beside the one prescribed for it."""
+    return {
+        "session": line.session_id,
+        "date": line.date.isoformat(),
+        "logged": [] if line.top is None else [_logged_row(line.top.logged)],
+        "prescribed": [_prescribed_row(t) for t in line.line.targets[:1]],
+    }
 
 
 def _logged_row(s: ExposureSet) -> dict[str, object]:
@@ -403,6 +501,10 @@ def _lift_row(read: LiftRead, under_authored: Sequence[Facts]) -> Facts:
         row["prescribed_seconds"] = read.prescribed_seconds
     if under_authored:
         row["under_authored_rpe"] = list(under_authored)
+    if read.notes:
+        row["notes"] = [
+            {"date": n.date.isoformat(), "session": n.session, "note": n.text} for n in read.notes
+        ]
     return row
 
 
@@ -428,23 +530,6 @@ def ladders(reads: Sequence[LadderRead]) -> CardField | None:
         if r.needed is None and r.next is not None
     )
     return CardField("ladders", {"rows": rows}, asks)
-
-
-def ladder_row(read: LadderRead) -> Facts:
-    return {
-        "session": read.line.session_id,
-        "line": read.line.exercise,
-        "rung": read.rung,
-        "exercise": read.exercise,
-        "rungs": read.rungs,
-        "exposures": read.exposures,
-        "needed": read.needed,
-        "met": read.met,
-        "held": read.held,
-        "next": read.next,
-        "label": read.label,
-        "next_label": read.next_label,
-    }
 
 
 def readiness(previous: str | None) -> CardField:
@@ -485,6 +570,7 @@ class PhaseRead:
     target_rate: float
     observed_rate: float | None
     until: Facts
+    met: bool
 
 
 def weight_phase(
@@ -496,15 +582,19 @@ def weight_phase(
         "units": units,
     }
     if phase is not None:
-        facts["phase"] = {
-            "id": phase.id,
-            "kind": phase.kind,
-            "target_rate": phase.target_rate,
-            "observed_rate": phase.observed_rate,
-            "rate_units": RATE_UNITS,
-            "until": phase.until,
-        }
+        facts["phase"] = _phase_row(phase)
     return CardField("weight_phase", facts, () if weigh_ins else (Ask("weigh_in"),))
+
+
+def _phase_row(phase: PhaseRead) -> dict[str, object]:
+    return {
+        "id": phase.id,
+        "kind": phase.kind,
+        "target_rate": phase.target_rate,
+        "observed_rate": phase.observed_rate,
+        "rate_units": RATE_UNITS,
+        "until": phase.until,
+    }
 
 
 @dataclass(frozen=True)
@@ -564,25 +654,40 @@ class FollowUpRead:
     id: str
     text: str
     due: datetime.date | None
+    step: NextStep | None = None
 
     def due_by(self, day: datetime.date) -> bool:
         return self.due is not None and self.due <= day
 
 
 def follow_ups(reads: Sequence[FollowUpRead], *, on: datetime.date, deep: bool) -> CardField | None:
-    """Those due; a deep check-in lists every open one and asks a disposition each."""
+    """Those due; a deep check-in lists every open one and asks a disposition each, and whether
+    a condition only the athlete can tell is met."""
     listed = [r for r in reads if deep or r.due_by(on)]
     if not listed:
         return None
-    rows = [
-        {"id": r.id, "text": r.text, "due": None if r.due is None else r.due.isoformat()}
-        for r in listed
-    ]
     return CardField(
         "follow_ups",
-        {"listed": rows},
-        tuple(Ask("disposition", f"follow_up:{r.id}") for r in listed),
+        {"listed": [_follow_up_row(r) for r in listed]},
+        tuple(ask for r in listed for ask in _follow_up_asks(r)),
     )
+
+
+def _follow_up_row(read: FollowUpRead) -> Facts:
+    row: Facts = {
+        "id": read.id,
+        "text": read.text,
+        "due": None if read.due is None else read.due.isoformat(),
+    }
+    return row if read.step is None else {**row, **read.step.describe()}
+
+
+def _follow_up_asks(read: FollowUpRead) -> tuple[Ask, ...]:
+    about = f"follow_up:{read.id}"
+    disposition = Ask("disposition", about)
+    if read.step is None or not read.step.athlete_tells:
+        return (disposition,)
+    return (Ask("condition_met", about), disposition)
 
 
 @dataclass(frozen=True)
@@ -599,18 +704,62 @@ def notes(reads: Sequence[NoteRead]) -> CardField | None:
     return CardField("notes", {"notes": rows})
 
 
+def long_view(
+    steps: Sequence[NextStep],
+    stalls: Mapping[str, StallRead],
+    phase: PhaseRead | None,
+    *,
+    deep: bool,
+) -> CardField | None:
+    """The open next steps, the stalled priority lifts by exercise, each with its state and next
+    stall step, and the open Phase, asking only where there is a decision to make. A deep card asks
+    about each next step under its follow-ups."""
+    facts: dict[str, object] = {}
+    asks: list[Ask] = []
+    if steps:
+        facts["next_steps"] = [step.describe() for step in steps]
+    if not deep:
+        asks += [Ask("disposition", f"follow_up:{s.id}") for s in steps if s.read.met is not None]
+    if stalls:
+        facts["stalls"] = [
+            {
+                "exercise": exercise,
+                "stall_streak": len(read.stall.streak),
+                **read.describe(),
+            }
+            for exercise, read in stalls.items()
+        ]
+    if phase is not None:
+        facts["phase"] = {**_phase_row(phase), "met": phase.met}
+        if phase.met or (deep and phase.until["kind"] == "coachs_call"):
+            asks.append(Ask("keep_or_close", f"phase:{phase.id}"))
+    return CardField("long_view", facts, tuple(asks)) if facts else None
+
+
 @dataclass(frozen=True)
 class DeepRead:
+    """`report` is `coach progress` on the card's date; a recorded check-in carries none."""
+
     misses_by_tag: Mapping[str, int] = field(default_factory=dict[str, int])
     observations: tuple[str, ...] = ()
+    report: Progress | None = None
 
 
 def deep_tier(read: DeepRead, *, tier: str) -> CardField | None:
     if tier != "deep":
         return None
+    facts: dict[str, object] = {
+        "misses_by_tag": dict(read.misses_by_tag),
+        "observations": list(read.observations),
+    }
+    if read.report is not None:
+        facts["progress"] = progress_facts(read.report)
+        facts["signals"] = [
+            {"exercise": s.scope.exercise_id, "signal": s.code} for s in read.report.signals
+        ]
     return CardField(
         "deep_tier",
-        {"misses_by_tag": dict(read.misses_by_tag), "observations": list(read.observations)},
+        facts,
         tuple(Ask("confirm_or_retire", f"observation:{o}") for o in read.observations),
     )
 

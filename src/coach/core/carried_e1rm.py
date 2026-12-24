@@ -42,6 +42,7 @@ def carried_e1rm(
     exercise_id: str,
     session_id: str,
     on: datetime.date,
+    scheduled_gap: int = 0,
 ) -> CarriedE1rm | None:
     """None in a return week itself, with no return exposure in the last 42 days, or with no
     qualifying point in the 42 days ending on the last exposure before the return."""
@@ -49,7 +50,12 @@ def carried_e1rm(
 
     def days_off_on(day: datetime.date) -> int:
         return line_days_off(
-            exposures, trained, exercise_id=exercise_id, session_id=session_id, on=day
+            exposures,
+            trained,
+            exercise_id=exercise_id,
+            session_id=session_id,
+            on=day,
+            scheduled_gap=scheduled_gap,
         ).days
 
     if return_band(days_off_on(on)) is not None:

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from coach.core.closed_week.match import PlannedRef
+from coach.core.condition import stored_condition
 from coach.core.config import Config, PlatePoolLocation, Units
 from coach.core.exercise_ladder import OPENING_RUNG, LineRef, RungShape, rung_shapes
 from coach.core.kit import SHORT_HASH_LENGTH, KitFiles, parse_kit_tables
@@ -78,7 +79,7 @@ def page_facts(
         athlete=_athlete(conn, config, profile, records),
         progress=progress(
             conn,
-            on=newest_day(conn, units) or _ANY_DAY,
+            on=newest_day(conn, units, zone) or _ANY_DAY,
             units=units,
             bodyweight_units=bodyweight_units,
             zone=zone,
@@ -310,8 +311,23 @@ def _record(
         readiness=row.readiness,
         read=check_ins.read_of(conn, row.id),
         card=record_card(conn, row, units=units, bodyweight_units=bodyweight_units, zone=zone),
-        decisions=tuple(_decision(d) for d in every_decision if d["check_in"] == row.id),
+        decisions=tuple(_decision(d) for d in _sourced(conn, row, every_decision)),
     )
+
+
+def _sourced(
+    conn: Connection, row: check_ins.StoredCheckIn, every_decision: Sequence[Row]
+) -> list[Row]:
+    """The Decisions of the check-in and of those it superseded, since a carried one keeps its
+    first stamp; without the earlier ones a corrected file replaced."""
+    versions = {version.id for version in check_ins.versions_on(conn, row.date)}
+    recorded = [d for d in every_decision if d["check_in"] in versions]
+    ids = {d["id"] for d in recorded}
+    return [
+        d
+        for d in recorded
+        if d["check_in"] == row.id or not {d["superseded_by"], d["retired_by"]} & ids
+    ]
 
 
 def _decision(row: Row) -> DecisionRead:
@@ -345,9 +361,13 @@ def _athlete(
             if n["status"] != "resolved"
         ),
         follow_ups=tuple(
-            FollowUpRead(str(f["id"]), str(f["text"]), cast(str | None, f["due"]))
-            for f in follow_ups.every(conn)
-            if f["kind"] in ("kept", "deferred")
+            FollowUpRead(
+                str(f["id"]),
+                str(f["text"]),
+                cast(str | None, f["due"]),
+                None if f["condition"] is None else stored_condition(cast(Json, f["condition"])),
+            )
+            for f in follow_ups.still_open(conn)
         ),
         observations=tuple(
             str(o["text"]) for o in observations.every(conn) if o["retired_at"] is None

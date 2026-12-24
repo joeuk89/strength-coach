@@ -8,6 +8,7 @@ from typing import Literal
 from coach.core.exposure import Exposure
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.load import Load, LoadMode
+from coach.core.load_order import BAND_RESISTS
 from coach.core.program.form import RACK_MODES
 from coach.core.rack import Rack, round_to_rack
 
@@ -86,7 +87,7 @@ def _search(
 
 
 def _usable(exposure: Exposure) -> bool:
-    top = exposure.top_load
+    top = exposure.top_load(BAND_RESISTS)
     return top is not None and top.amount > 0
 
 
@@ -94,7 +95,7 @@ def anchor_load_unusable(found: AnchorExposure | StartLoad, scope: Scope) -> Fla
     skipped = found.skipped
     if skipped is None:
         return None
-    top = skipped.top_load
+    top = skipped.top_load(BAND_RESISTS)
     logged = None if top is None else top.amount
     return raise_flag(
         "anchor_load_unusable",
@@ -124,7 +125,7 @@ def anchor_load(
     """The anchor's top working load, replaced by the rack row at or below it when it is not a
     row: a historical load never defines the grid. A bodyweight anchor carries no load. With
     `mode` the logged load is read in the line's load mode first."""
-    logged = exposure.top_load
+    logged = exposure.top_load(BAND_RESISTS)
     if logged is None:
         return None, None
     if mode is not None:

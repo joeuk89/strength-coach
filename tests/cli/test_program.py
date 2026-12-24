@@ -362,6 +362,40 @@ def test_program_show_draft_writes_a_draft_that_re_adopts_as_an_amend_with_an_em
     assert adopted.envelope["result"]["version"] == "pv-2"
 
 
+def a_draft_with_a_line_in_week_d() -> bytes:
+    rotation = ["A", "B", "C", "D"]
+    pull_up = a_line(
+        "pull_up",
+        sets=[{"count": 1, "reps": 1, "rpe": 10}],
+        scheme={"name": "hold"},
+        start_load=None,
+        weeks=["D"],
+    )
+    schedule = {"rotation": rotation, **{week: {"mon": "pull"} for week in rotation}}
+    return toml(a_draft(a_session("pull", pull_up, a_line()), schedule=schedule))
+
+
+def test_program_show_names_the_lines_that_run_in_only_some_rotation_weeks(instance: Path) -> None:
+    adopted = coach("program", "adopt", a_draft_file(instance, a_draft_with_a_line_in_week_d()))
+
+    codes = {flag["code"] for flag in adopted.envelope["warnings"]}
+    assert "priority_lift_absent" not in codes
+    assert coach("program", "show").envelope["result"]["line_weeks"] == [
+        {"session": "pull", "exercise": "pull_up", "weeks": ["D"]}
+    ]
+
+
+def test_program_show_draft_keeps_a_lines_weeks_and_adopts_unchanged(instance: Path) -> None:
+    coach("program", "adopt", a_draft_file(instance, a_draft_with_a_line_in_week_d()))
+
+    path = coach("program", "show", "--draft").envelope["result"]["path"]
+    dry = coach("program", "adopt", path, "--dry-run")
+
+    [session] = tomllib.loads((instance / path).read_text())["session"]
+    assert [line.get("weeks") for line in session["line"]] == [["D"], None]
+    assert dry.envelope["result"]["diff"]["empty"] is True
+
+
 def test_program_show_draft_after_a_scheme_change_dry_adopts_without_the_change_acknowledgement(
     instance: Path,
 ) -> None:

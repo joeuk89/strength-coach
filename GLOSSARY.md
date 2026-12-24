@@ -76,7 +76,8 @@ _Avoid_: frequency, schedule type
 
 **Line**:
 One exercise in a session: the exercise, its load mode, set groups, rest, cues, progression
-scheme and start load. One exercise appears at most once per session.
+scheme and start load. One exercise appears at most once per session. It runs in every rotation
+week its session does, unless it names the weeks it runs in; in any other week it is off.
 _Avoid_: entry, item, session exercise
 
 **Scheme**:
@@ -257,8 +258,9 @@ days off; a whole-week layoff over 10 days makes the closed week `return`.
 _Avoid_: break (which is a week kind), absence, hiatus
 
 **Usual interval**:
-The median of a lift's last four gaps between exposures, clamped to 7 to 14 days. Exposure age
-beyond it counts as days off for that lift.
+The median of a lift's last four gaps between exposures, clamped to 7 to 14 days, and never less
+than the longest gap the schedule leaves a line that names its rotation weeks. Exposure age beyond
+it counts as days off for that lift.
 _Avoid_: frequency, cadence (which is a slot's)
 
 **Return band**:
@@ -379,6 +381,12 @@ A planned session whose week has ended with no match, no move and no cancellatio
 athlete said did not count (a near-empty session given a miss tag). Derived, never stored.
 _Avoid_: skipped session (an optional session skipped is not a miss)
 
+**Skipped line**:
+A prescribed line of a matched session with no working set logged for it.
+The check-in asks why, once per line, and the answer is an athlete note about the exercise.
+_Avoid_: missed line (a miss is a session, or a set short of its target), dropped line (which the
+plan took out)
+
 **Activity**:
 A logged non-lifting bout (a run, a class, a conditioning session's workout) with date, duration,
 RPE and whether it was quality work.
@@ -418,6 +426,11 @@ A block-boundary reading, per exercise, of whether its progression is moving too
 fast: resets taken, stall streak and the e1RM trend over the block. A warning, never a level; it
 names the moves the next program version may and may not make on that exercise.
 _Avoid_: level, training age, experience, graduation
+
+**Stall step**:
+One move in the fixed order a stalled priority lift is worked through: check, sets, variation, last
+resort. Each one taken is a Decision; which comes next, and from what day, is derived.
+_Avoid_: next step (which is a follow-up with a condition), stage, escalation
 
 **Hard set**:
 A working set at RPE above 5. Counted as one for the muscle it targets directly and a half for a
@@ -475,6 +488,11 @@ questions it leaves for the athlete, in a fixed order. A pure function of the st
 stored; the `check-in` skill carries none of it.
 _Avoid_: form (which is a Draft), questionnaire, check-in (which is the event)
 
+**Long view**:
+The part of the Card that looks past the week: the open next steps, the stalled priority lifts
+with their stall steps, and the Phase. Shown at every check-in, for noticing.
+_Avoid_: big picture, roadmap, outlook
+
 **Coach's read**:
 The coach's own prose in a check-in: voice, never data. Shown verbatim beside the generated
 facts and never parsed.
@@ -501,6 +519,11 @@ Something the athlete said at a check-in, kept verbatim with the date and, when 
 thing, a pointer to it. Surfaced where it is next useful, never classified by code.
 _Avoid_: free text, comment, feedback
 
+**Hevy note**:
+What the athlete typed in Hevy on an exercise or on a workout, shown verbatim and never
+interpreted by code. The text the plan pushed is not one until the athlete adds to it.
+_Avoid_: set note, athlete note (which is said at a check-in), routine note (which the plan writes)
+
 **Block**:
 A run of weeks under one hard-week ceiling, opened at a redesign or the week after one closed,
 and closed by a light, return or missed week or by a redesign.
@@ -515,9 +538,9 @@ _Avoid_: block (a run of hard weeks), cut, bulk (fine in prose), diet, strategy
 **Decision**:
 A coaching choice recorded with its reason at the moment it is made; its kind is the outcome.
 An override with an until date, a parked session, a training max, a safety ceiling, an activity
-cap, a declined ceiling, a deferred deep review, a warning left until a date, or going against a
-research claim. Superseded by a later one on the same subject or retired with a reason, never
-deleted.
+cap, a declined ceiling, a deferred deep review, a warning left until a date, a stall step, or
+going against a research claim. Superseded by a later one on the same subject or retired with a
+reason, never deleted.
 _Avoid_: note, rationale, flag, proposal (which is on the card, not in the ledger)
 
 **Niggle**:

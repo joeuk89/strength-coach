@@ -13,12 +13,14 @@ from coach.core.errors import Invalid
 from coach.core.exposure import Exposure
 from coach.core.flag import grouped
 from coach.core.frozen_prescription import dose, frozen_groups
+from coach.core.load_order import LoadOrder
 from coach.core.muscles import read_muscles
 from coach.core.plan_check import CheckedPlan
 from coach.core.planned_week import week_monday
 from coach.core.registries.agent import RECORD_KINDS
 from coach.core.registries.flags import Severity
 from coach.services.closed_weeks import WeekLog
+from coach.services.hevy_notes import read_hevy_notes
 from coach.services.history import read_history
 from coach.store import (
     annotations,
@@ -27,6 +29,7 @@ from coach.store import (
     niggles,
     notes,
     observations,
+    programs,
     routine_map,
     week_plans,
     workouts,
@@ -81,7 +84,20 @@ def exposures(
     ]
     found.sort(key=lambda e: e.exercise_id)
     found.sort(key=lambda e: (e.date, e.workout_id), reverse=True)
-    return _newest([_exposure(e) for e in found], last)
+    notes = read_hevy_notes(conn, units)
+    version = programs.latest(conn)
+    form = None if version is None else version.form
+    return _newest(
+        [
+            _exposure(
+                e,
+                LoadOrder.of_lift(form, e.exercise_id),
+                notes.on_exercise(e.workout_id, e.exercise_id),
+            )
+            for e in found
+        ],
+        last,
+    )
 
 
 EXERCISE_FIELDS = (
@@ -125,8 +141,8 @@ def _named_muscles(exercise: Row) -> set[str]:
     return {name for names in named.values() for name in names}
 
 
-def _exposure(exposure: Exposure) -> Row:
-    top = exposure.top_load
+def _exposure(exposure: Exposure, order: LoadOrder, note: str | None) -> Row:
+    top = exposure.top_load(order)
     best = max(
         (p for s in exposure.working if (p := point(exposure, s)) is not None),
         key=lambda p: p.load.amount,
@@ -147,6 +163,8 @@ def _exposure(exposure: Exposure) -> Row:
         row["duration_s"] = [s.duration_s for s in working]
     if any(s.distance_m is not None for s in working):
         row["distance_m"] = [s.distance_m for s in working]
+    if note is not None:
+        row["note"] = note
     return row | {
         "e1rm": None if best is None else best.load.amount,
         "e1rm_lower_bound": None if best is None else best.lower_bound,

@@ -10,20 +10,22 @@ from typing import cast
 from coach.core.closed_week.against import TargetSet
 from coach.core.closed_week.block import Block, blocks
 from coach.core.closed_week.close import WeekFacts, close_week, week_matches
-from coach.core.closed_week.dose import MuscleMap
+from coach.core.closed_week.dose import MuscleMap, off_week_dose
 from coach.core.closed_week.kind import is_return_week
 from coach.core.closed_week.match import PlannedRef, WeekWorkout, workout_class
 from coach.core.closed_week.sessions import PlannedWork
-from coach.core.closed_week.week import ClosedWeek
+from coach.core.closed_week.week import ClosedWeek, OffWeekDose
 from coach.core.config import Units
 from coach.core.days_off import SessionTrained
 from coach.core.exposure import Annotation, Exposure, LoggedWorkout, Matched, lifting_reads, resolve
+from coach.core.load_order import LoadOrder
 from coach.core.log import WorkoutVersion
 from coach.core.muscles import read_muscles
 from coach.core.planned_week import DAYS_IN_WEEK, choose_sessions, planned_sessions, week_monday
 from coach.core.prescription import PlannedSession, PlanOverride, StatusSpan
 from coach.core.program.form import ProgramForm
 from coach.core.ref import Ref
+from coach.core.routine_projection import authored_exercise
 from coach.store import (
     annotations,
     check_ins,
@@ -289,6 +291,15 @@ class WeekLog:
             else {},
             dose_target=form.dose.per_muscle if form and form.dose else None,
             lift_dose=form.dose.lift if form and form.dose else {},
+            off=off_week_dose(
+                form,
+                plan.week.sessions,
+                self.muscles,
+                per_muscle=form.dose.per_muscle,
+                lifts=form.dose.lift,
+            )
+            if form and form.dose
+            else OffWeekDose(),
         )
 
     def _matched(self, monday: datetime.date) -> dict[str, PlannedSession]:
@@ -338,6 +349,7 @@ class WeekLog:
         targets = _targets(frozen)
         returned = _returned(frozen)
         lines = _lines(frozen)
+        orders = _orders(frozen, week.sessions)
         return tuple(
             PlannedWork(
                 s,
@@ -349,6 +361,7 @@ class WeekLog:
                 ),
                 lines=lines.get((s.date, s.session_id))
                 or frozenset(line.exercise for line in s.lines),
+                orders=orders.get((s.date, s.session_id), {}),
             )
             for s in week.sessions
         )
@@ -377,6 +390,7 @@ def plan_sessions(
         ),
         [o for o in overrides if o.kind != "drop_session"],
         form=form,
+        position=str(plan["position"]),
         monday=monday,
         rehab=open_rehab,
     )
@@ -438,6 +452,23 @@ def _lines(rows: Sequence[Row]) -> dict[PlannedRef, frozenset[str]]:
         ref = (_day(str(row["date"])), str(row["session_id"]))
         found.setdefault(ref, set()).add(str(row["exercise_id"]))
     return {ref: frozenset(lines) for ref, lines in found.items()}
+
+
+def _orders(
+    rows: Sequence[Row], sessions: Sequence[PlannedSession]
+) -> dict[PlannedRef, dict[str, LoadOrder]]:
+    """Each frozen line's LoadOrder. A swapped line keeps the scheme of the line it swapped, and
+    a ladder's later rung, authored under no line of its own, is left out."""
+    authored = {(s.session_id, line.exercise): line for s in sessions for line in s.lines}
+    found: dict[PlannedRef, dict[str, LoadOrder]] = {}
+    for row in rows:
+        session_id, exercise_id = str(row["session_id"]), str(row["exercise_id"])
+        steps = cast(list[dict[str, object]], row["steps"])
+        line = authored.get((session_id, authored_exercise(exercise_id, steps)))
+        if line is not None:
+            ref = (_day(str(row["date"])), session_id)
+            found.setdefault(ref, {})[exercise_id] = LoadOrder.of_line(line)
+    return found
 
 
 def _claims(

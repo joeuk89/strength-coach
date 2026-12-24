@@ -62,6 +62,7 @@ CREATE TABLE program_line (
   scheme      TEXT NOT NULL,               -- JSON {name, ...params}, filled
   start_load  REAL,                        -- athlete units, per hand where per hand
   superset    TEXT,
+  weeks       TEXT,                        -- JSON [rotation week name]; NULL means every week
   PRIMARY KEY (version_id, session_id, exercise_id),
   FOREIGN KEY (version_id, session_id) REFERENCES program_session(version_id, session_id),
   UNIQUE (version_id, session_id, position)
@@ -261,7 +262,7 @@ CREATE TABLE athlete_note (
 
 CREATE TABLE decision (
   id            TEXT PRIMARY KEY,
-  kind          TEXT NOT NULL CHECK (kind IN ('override','park_session','resume_session','leave_warning','training_max','safety_ceiling','activity_cap','decline_ceiling','defer_deep_review','against_research','ladder_rung','retire')),
+  kind          TEXT NOT NULL CHECK (kind IN ('override','park_session','resume_session','leave_warning','training_max','safety_ceiling','activity_cap','decline_ceiling','defer_deep_review','against_research','ladder_rung','stall_step','retire')),
   session_id    TEXT REFERENCES session(id),      -- pulled out of params: the supersede rule keys on it
   exercise_id   TEXT REFERENCES exercise(id),     -- likewise
   params        TEXT NOT NULL,             -- JSON, the kind's remaining params
@@ -317,17 +318,21 @@ CREATE TABLE follow_up (
   check_in TEXT REFERENCES check_in(id), draft_hash TEXT NOT NULL, recorded_at TEXT NOT NULL
 );
 
-CREATE TABLE follow_up_event (             -- the raising event is 'kept' with the first due date
+CREATE TABLE follow_up_event (             -- the raising event is 'kept' with the first due date or condition, if any
   id           TEXT PRIMARY KEY,
   follow_up_id TEXT NOT NULL REFERENCES follow_up(id),
   date         TEXT NOT NULL,
   kind         TEXT NOT NULL CHECK (kind IN ('deferred','kept','resolved','dropped')),
   due          TEXT,                       -- kept: the due date set or confirmed; deferred: moved later than the previous due (a record-time check)
+  condition_kind TEXT CHECK (condition_kind IN ('ladder_finished','target_reached','bodyweight_at_or_below','bodyweight_at_or_above','athletes_word')),
+  condition    TEXT,                       -- JSON by kind: {session, exercise}, {exercise, target}, {value} or {text} (goals.md)
   text         TEXT,
   check_in     TEXT REFERENCES check_in(id),
   draft_hash   TEXT NOT NULL,
   recorded_at  TEXT NOT NULL,
-  CHECK (kind NOT IN ('deferred','kept') OR due IS NOT NULL)
+  CHECK (due IS NULL OR condition_kind IS NULL),
+  CHECK ((condition_kind IS NULL) = (condition IS NULL)),
+  CHECK (kind <> 'deferred' OR due IS NOT NULL OR condition_kind IS NOT NULL)
 );
 
 CREATE TABLE goal (
@@ -431,7 +436,7 @@ CREATE VIEW niggle_current AS              -- latest event per niggle
   WHERE e.id = (SELECT id FROM niggle_event WHERE niggle_id = n.id ORDER BY date DESC, id DESC LIMIT 1);
 
 CREATE VIEW follow_up_current AS           -- latest event per follow-up
-  SELECT f.id AS follow_up_id, f.text, f.about, e.kind, e.due
+  SELECT f.id AS follow_up_id, f.text, f.about, e.kind, e.due, e.condition_kind, e.condition
   FROM follow_up f JOIN follow_up_event e ON e.follow_up_id = f.id
   WHERE e.id = (SELECT id FROM follow_up_event WHERE follow_up_id = f.id ORDER BY date DESC, id DESC LIMIT 1);
 

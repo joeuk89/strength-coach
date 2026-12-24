@@ -1,18 +1,10 @@
 from coach.cli.declaration import Declaration, Example, InInstance, InstanceCall, Json, Outcome
 from coach.cli.instance import open_instance_store
 from coach.cli.pull import PULL_SCHEMA
-from coach.core.check_in_card import ladder_row
 from coach.core.phase_trend import RATE_UNITS
-from coach.core.progress import (
-    AdherenceRead,
-    BestSet,
-    DoseWeek,
-    GoalRead,
-    LiftProgress,
-    LineHistory,
-    MilestoneRead,
-    PhaseRead,
-)
+from coach.core.progress import LineHistory
+from coach.core.progress_facts import progress_facts
+from coach.core.registries.ledger import STALL_STEPS
 from coach.services.progress import progress
 
 
@@ -26,90 +18,10 @@ def run(call: InstanceCall) -> Outcome:
             full=call.full,
             zone=call.clock.zone,
         )
-    block = found.block
-    result: Json = {
-        "block": None
-        if block is None
-        else {"id": block.id, "start": block.start.isoformat(), "end": block.end.isoformat()},
-        "priority_lifts": [_lift(lift) for lift in found.lifts],
-        "milestones": [_milestone(m) for m in found.milestones],
-        "ladders": [ladder_row(r) for r in found.ladders],
-        "dose": {"target": dict(found.dose_target), "weeks": [_week(w) for w in found.dose]},
-        "adherence": _adherence(found.adherence),
-        "phase": _phase(found.phase),
-        "goal": _goal(found.goal),
-    }
+    result: Json = progress_facts(found)
     if call.full:
         result["history"] = [_history(h) for h in found.history]
     return Outcome(result, warnings=found.signals)
-
-
-def _lift(lift: LiftProgress) -> Json:
-    return {
-        "exercise": lift.exercise_id,
-        "scheme": lift.scheme,
-        "e1rm_now": lift.e1rm_now,
-        "e1rm_by_block": [{"block": b, "e1rm": e} for b, e in lift.e1rm_by_block],
-        "change_over_block": lift.change_over_block,
-        "change_over_three": lift.change_over_three,
-        "best": _best(lift.best),
-        "stall_streak": lift.stall_streak,
-        "resets": lift.resets,
-        "signal": lift.signal,
-    }
-
-
-def _best(best: BestSet | None) -> Json | None:
-    if best is None:
-        return None
-    return {"date": best.date.isoformat(), "load": best.load, "reps": best.reps}
-
-
-def _milestone(read: MilestoneRead) -> Json:
-    return {
-        "exercise": read.milestone.exercise,
-        "target": read.milestone.target.describe(),
-        "reached": None if read.reached is None else read.reached.isoformat(),
-        "to_go": read.to_go if read.computable else "not computable",
-    }
-
-
-def _week(week: DoseWeek) -> Json:
-    return {
-        "week": week.monday.isoformat(),
-        "kind": week.kind,
-        "muscles": dict(week.muscles),
-        "lifts": dict(week.lifts),
-    }
-
-
-def _adherence(read: AdherenceRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {
-        "core": {"planned": read.core_planned, "trained": read.core_trained},
-        "optional_trained": read.optional_trained,
-        "misses_by_tag": dict(read.misses),
-    }
-
-
-def _phase(read: PhaseRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {
-        "kind": read.kind,
-        "target_rate": read.target_rate,
-        "observed_rate": read.observed_rate,
-        "rate_units": RATE_UNITS,
-        "until": dict(read.until),
-        "met": read.met,
-    }
-
-
-def _goal(read: GoalRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {"kind": read.kind, "adopted": read.adopted, "why": read.why}
 
 
 def _history(line: LineHistory) -> Json:
@@ -123,7 +35,61 @@ def _history(line: LineHistory) -> Json:
     }
 
 
+NEXT_STEP_SCHEMA: Json = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "text": {"type": "string"},
+        "condition": {"type": "object"},
+        "set_on": {"type": "string", "format": "date"},
+        "met": {
+            "description": "the first day the condition held since it was set; a target's is the "
+            "day the lift first reached it",
+            "type": ["string", "null"],
+            "format": "date",
+        },
+        "value": {"description": "what met it", "type": ["object", "null"]},
+        "to_go": {
+            "description": "rungs, load, reps, multiple or bodyweight to go; null once met",
+            "type": ["object", "null"],
+        },
+        "unmeasured": {
+            "description": "why the engine cannot tell; line_gone when a later version took the "
+            "line or its ladder out",
+            "enum": ["athletes_word", "line_gone", "manual_rung", "not_enough_logged", None],
+        },
+    },
+}
 NULLABLE_NUMBER: Json = {"type": ["number", "null"]}
+STALL_PROPERTIES: Json = {
+    "opened": {"type": "string", "format": "date"},
+    "state": {
+        "description": "falling: the streak ends on a lower e1RM than it starts on; holding: not "
+        "falling, in a deficit, so no step is next",
+        "enum": ["flat", "falling", "holding"],
+    },
+    "steps": {
+        "type": "array",
+        "description": "the stall steps taken in this stall, oldest first",
+        "items": {
+            "type": "object",
+            "properties": {
+                "step": {"enum": list(STALL_STEPS.names())},
+                "date": {"type": "string", "format": "date"},
+            },
+        },
+    },
+    "next": {
+        "description": "the stall step that comes next, the day it is due from and whether that "
+        "day has come; null while holding and once the last step is taken",
+        "type": ["object", "null"],
+        "properties": {
+            "step": {"enum": list(STALL_STEPS.names())},
+            "from": {"type": "string", "format": "date"},
+            "due": {"type": "boolean"},
+        },
+    },
+}
 
 DECLARATION = Declaration(
     name="progress",
@@ -131,7 +97,10 @@ DECLARATION = Declaration(
         "The block-boundary report: per priority lift the e1RM now and at the end of each of "
         "the last three closed Blocks, its change over the closed Block and over those three, "
         "the best set, the stall streak and resets under the current scheme and any cadence "
-        "signal; each milestone's reached date or what is to go; each ladder line's standing "
+        "signal, and on a stalled one whether it is flat, falling or holding and the stall step "
+        "that comes next; every stall step taken, with its date and reason; each milestone's "
+        "reached date or what is to go; each open next step with the "
+        "day its condition was first met or what is to go; each ladder line's standing "
         "rung, its exposures toward the criterion and whether it is met; hard sets by muscle and "
         "priority lift for each week of the closed Block against target; core adherence and "
         "misses by tag; the Phase and its 14-day bodyweight trend; the Goal with its `why` "
@@ -175,8 +144,31 @@ DECLARATION = Declaration(
                         "change_over_three": NULLABLE_NUMBER,
                         "best": {"type": ["object", "null"]},
                         "stall_streak": {"type": "integer"},
+                        "stall": {
+                            "description": "the open stall, or null",
+                            "type": ["object", "null"],
+                            "properties": STALL_PROPERTIES,
+                        },
                         "resets": {"type": "integer"},
                         "signal": {"enum": ["cadence_slow", "cadence_fast", None]},
+                    },
+                },
+            },
+            "stall_steps": {
+                "type": "array",
+                "description": "every stall step taken, on any lift and in any stall, oldest first",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "exercise": {"type": "string"},
+                        "step": {"enum": list(STALL_STEPS.names())},
+                        "date": {"type": "string", "format": "date"},
+                        "because": {"type": "string"},
+                        "text": {"type": "string"},
+                        "this_stall": {
+                            "description": "taken in the stall now open on the lift",
+                            "type": "boolean",
+                        },
                     },
                 },
             },
@@ -194,6 +186,11 @@ DECLARATION = Declaration(
                         },
                     },
                 },
+            },
+            "next_steps": {
+                "type": "array",
+                "description": "every open follow-up with a condition",
+                "items": NEXT_STEP_SCHEMA,
             },
             "ladders": {
                 "type": "array",
@@ -262,7 +259,9 @@ DECLARATION = Declaration(
         "required": [
             "block",
             "priority_lifts",
+            "stall_steps",
             "milestones",
+            "next_steps",
             "dose",
             "adherence",
             "phase",

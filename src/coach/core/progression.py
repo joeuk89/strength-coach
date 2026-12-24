@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from coach.core.exposure import Exposure, ExposureSet
 from coach.core.load import Load
+from coach.core.load_order import LoadOrder
 from coach.core.program.form import Line, Number, Reps
 
 RPE_OVER = 2
@@ -38,7 +39,7 @@ def judge(line: Line, anchor: Exposure, load: Load | None = None) -> Verdict:
     """`load` is the anchor load the line moves from; a working set logged lighter than it is
     not at the anchor load, so it reaches no target."""
     authored = [
-        (group.reps, group.rpe) for group in line.working_groups() for _ in range(group.count)
+        (group.reps, group.rpe) for group in line.judged_groups() for _ in range(group.count)
     ]
     logged = anchor.working[: len(authored)]
     if line.scheme.name == "timed_load":
@@ -47,7 +48,8 @@ def judge(line: Line, anchor: Exposure, load: Load | None = None) -> Verdict:
     if len(logged) < len(authored) or any(s.reps is None for s in logged):
         return INCOMPLETE
     pairs = list(zip(authored, logged, strict=True))
-    at_load = all(_at_load(s, load) for s in logged)
+    order = LoadOrder.of_line(line)
+    at_load = all(_at_load(s, load, order) for s in logged)
     match line.scheme.name:
         case "double_progression":
             return _double_progression(pairs, at_load)
@@ -75,8 +77,11 @@ def _timed_load(line: Line, logged: Sequence[ExposureSet], load: Load | None) ->
     authored = [group for group in line.working_groups() for _ in range(group.count)]
     if len(logged) < len(authored):
         return INCOMPLETE
+    order = LoadOrder.of_line(line)
     held = all(
-        s.duration_s is not None and s.duration_s >= (group.duration_s or 0) and _at_load(s, load)
+        s.duration_s is not None
+        and s.duration_s >= (group.duration_s or 0)
+        and _at_load(s, load, order)
         for s, group in zip(logged, authored, strict=True)
     )
     efforts = [s.rpe for s in logged if s.rpe is not None]
@@ -110,15 +115,12 @@ def _all_reached(pairs: list[Pair]) -> bool:
     return all(_reached(logged, reps, rpe) for (reps, rpe), logged in pairs)
 
 
-def _at_load(logged: ExposureSet, load: Load | None) -> bool:
+def _at_load(logged: ExposureSet, load: Load | None, order: LoadOrder) -> bool:
     if load is None:
         return True
     if logged.load is None:
         return False
-    amount = logged.load.as_mode(load.mode).amount
-    if load.mode == "assisted":
-        return amount <= load.amount
-    return amount >= load.amount
+    return not order.harder(load, logged.load.as_mode(load.mode))
 
 
 def _reached(logged: ExposureSet, reps: Reps | None, rpe: Number | None) -> bool:

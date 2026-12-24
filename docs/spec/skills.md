@@ -29,9 +29,13 @@ the plan Draft, and `program` answers `ladder_top` at a block boundary with an `
 the line a new scheme. No skill puts a ladder in `cues`.
 
 No pinned load lifts a line above a recovery ceiling: `plan-week` answers `pin_load_capped` by
-lowering the pin to the prescribed load, removing it, or acknowledging the warning with the reason.
+lowering the pin to the prescribed load, removing it, or acknowledging the warning with the reason,
+and `pin_load_no_effect` by removing the pin.
 It answers `load_too_light` on the athlete's yes with a `pin_load` at the suggested load or the
 load they name, and acknowledges the warning; the agent never invents the load.
+It answers `load_too_heavy` the same way, after asking whether the hard set was a one-off: for a
+one-off it acknowledges the warning and the load repeats. `check-in` asks first, at the card's
+`lift_doubt`.
 
 The illness cap ends on the athlete's word: after an illness, `check-in` and `plan-week` ask the
 athlete how long they need at reduced effort and record the answer as the `ill` span's
@@ -205,14 +209,21 @@ already answers is stated for confirmation, not asked. Logged RPE is trusted: ne
 felt or how many reps were left when its sets carry an RPE. Ask about a lift only for the card's
 `lift_doubt` or a specific point you must settle, and make each such question answerable without
 opening Hevy: name the session and day, quote what was logged (load, reps and RPE per set) and
-state the exact doubt. On `effort_missing` (a timed carry Hevy takes no RPE on), ask the
-effort once for the line, quoting its load, sets and seconds, and record the answer as a
-`repair` of `rpe` on each quoted set at the card's `repair` target. Follow up only for a gap
-that blocks the read or next week's plan. On a deep tier, settle every open niggle and
-follow-up with the athlete rather than carrying them.
+state the exact doubt. On `effort_missing` (a timed carry or hold Hevy takes no RPE on), ask
+the effort once for the exercise, quoting each session's load, sets and seconds; one answer may
+cover them all or differ by day. Record it as a `repair` of `rpe` on each quoted set at its
+exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `load_too_heavy`,
+quote the top set and what was prescribed, ask whether it was a one-off or too heavy, and record
+the answer as an athlete note `about` the exercise; the week's plan offers the lower load. On
+`skipped_line`, ask why the exercise was left out, naming the session, day and prescribed sets;
+when the ask lists an `unprescribed` exercise, ask whether it was the replacement. Record the
+answer as an athlete note `about` the exercise, the session named in its text. Follow up only for
+a gap that blocks the read or next week's plan. On a deep tier, settle every open niggle and
+follow-up with the athlete rather than carrying them. Keep, change or drop each next step (a
+follow-up with a condition); on a `condition_met` ask, ask whether it is met.
 
 ## Judge
-- **Readiness.** The athlete's own words and their Hevy set notes are the signal, and the card's
+- **Readiness.** The athlete's own words and the Hevy notes on the card are the signal, and the card's
   Readiness field records it; an RPE drift trigger on the card's Block line matters on the
   compound lifts, elsewhere a rising RPE is a note.
 - **Misses.** A tag per missed core session. Pattern over blame: a run of `time` misses is a
@@ -221,8 +232,18 @@ follow-up with the athlete rather than carrying them.
   shapes next week's dose; one bad night does not. Record the short nights the card's Sleep ask
   names as `[[sleep_night]]` rows with their hours; a weekly average, when that is all the
   athlete has, goes in verbatim as an athlete note, never as a night.
-- **Phase.** When the card says the until condition is met or the trend is off, propose
-  closing or keeping it with the athlete; a new Phase opens in the record.
+- **Phase.** When the card says the until condition is met or the trend is off, or asks
+  `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
+- **Long view.** At a light check-in it is for noticing, not for changing the program: mention
+  what bears on the week, ask only what it asks and leave the rest for the program review.
+- **Stalls.** A stalled priority lift shows its `next` stall step and when it is due. Once it is,
+  agree it and record it as a `stall_step` Decision; skip or repeat one only with a reason.
+  `check` confirms the trend and asks about sleep, fatigue and food; the others change the
+  program. `falling`: settle recovery first, with a light week if needed. `holding`: say so and
+  offer no step.
+- **Program review.** On a deep tier, say why from the header's `reasons`, then read the deep
+  tier's `progress` against the Goal and its `why`. End in one of two outcomes and state it in the
+  read: keep the program, or name the changes, which the `program` skill then makes.
 - **Niggles.** Reported, aggravated, easing, resolved. Escalate to a professional when pain
   changes gait, sleep or daily tasks; never diagnose.
 - **Block and tier.** When the card's Block line carries a proposal or the derived tier is deep,
@@ -291,8 +312,9 @@ One message; follow up only for a gap that blocks the design.
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
   close. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
-  double progression elsewhere, a ladder while a lift is assisted. A coarse rack, a new lift or
-  a technique lift stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
+  double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
+  back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
+  stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
 - **Dose.** The filled targets open a block, they do not cap it. Raise a muscle the report shows
   behind and under target; leave what is growing alone. A deficit keeps the dose, a surplus can
@@ -302,10 +324,19 @@ One message; follow up only for a gap that blocks the design.
   Decision citing the flag. A stalled double-progression line wants sets, a swap or a new rep
   range, never a new scheme. RPE rising everywhere is fatigue for the deload policy; on one
   line it is technique or a niggle.
+- **Stall steps.** On a stalled priority lift, make the change its current stall step names: the
+  newest taken if the program does not have it yet, or `next` once due. `check` changes nothing,
+  then come `sets`, a `variation`, and only as the `last_resort` a swap, or a new scheme a signal
+  lists. Record it as a `stall_step` Decision with the reason, unless the check-in already did.
+  `falling`: settle recovery first. `holding`: no step.
 - **Emphasis and Phase.** The Goal's kind unless this block serves it better another way
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
+  record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
+  `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a
+  block written ahead.
 - **Kind.** A swap, a scheme change or a session changed inside the same split is an `amend`.
   A new split, emphasis or Phase is a `redesign`; one mid-block is acknowledged with why the
   block cannot finish (`block_open_at_redesign`).
@@ -321,7 +352,7 @@ nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`
 ```
 
 ## Worked example: `kit`

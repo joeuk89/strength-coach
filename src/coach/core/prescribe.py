@@ -3,17 +3,20 @@ move from the anchor exposure, the plan's line overrides and the override Decisi
 the cut, the ceilings and the rack (`bounds`), then the warm-ups. Each step that changed
 something is recorded as `(step, from, to, cause)`."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from typing import cast
 
 from coach.core.anchor import StartLoad, anchor, anchor_load_unusable
+from coach.core.assistance_ladder import back_off_load as assistance_back_off_load
+from coach.core.assistance_ladder import rungs as assistance_rungs
+from coach.core.assistance_ladder import top_met
 from coach.core.bounds import TEST_RPE, Bounded, LineContext, Proposal, Unpinned, bound
 from coach.core.carried_e1rm import E1rmRead, carried_e1rm, e1rm_read
 from coach.core.ceilings import safety_ceiling
 from coach.core.conditioning import conditioning_dose
 from coach.core.cut import close_rep_outs, return_band
-from coach.core.days_off import line_days_off
+from coach.core.days_off import DaysOff, line_days_off
 from coach.core.e1rm import e1rm
 from coach.core.e1rm_checks import over_rep_cap, top_set_above_e1rm
 from coach.core.exercise_ladder import (
@@ -51,8 +54,10 @@ from coach.core.program.form import (
     SchemeRef,
     SetGroup,
 )
+from coach.core.program.line_weeks import longest_scheduled_gap
 from coach.core.rack import Rack, Rounding, next_row_up, round_to_rack
 from coach.core.scheme_moves import Move, SchemeInput, SchemeMoves
+from coach.core.too_heavy import UnprovenTop, too_heavy, unproven_top
 from coach.core.too_light import TooLight, too_light
 from coach.core.top_backoff import back_off_load
 from coach.core.warm_up import warm_up_loads
@@ -74,7 +79,9 @@ def _session_dose(request: PrescribeRequest) -> ConditioningDose | None:
     session = request.version.form.session(request.planned.session_id)
     if session is None or session.scheme is None:
         return None
-    return conditioning_dose(session.scheme, request.activities.get(session.id))
+    running = {line.exercise for line in request.planned.lines}
+    off = {line.exercise for line in session.lines} - running
+    return conditioning_dose(session.scheme, request.activities.get(session.id), off=off)
 
 
 type Applied = tuple[str, PlanOverride]
@@ -89,6 +96,7 @@ class _Derivation:
     standing: StandingRung | None = None
     week_rung: int | None = None
     anchor_exposures: tuple[Exposure, ...] | None = None
+    scheduled_gap: int = 0
 
     @property
     def scope(self) -> Scope:
@@ -105,9 +113,12 @@ class _Derivation:
         if "drop_line" in overrides:
             return None
         ladder = self.line.ladder
+        self.scheduled_gap = self._longest_gap(self.line.exercise)
         authored = self.line if ladder is None else self._week_rung_line(ladder)
+        self._keep(self._assistance_top())
         if "swap_exercise" in overrides:
             authored = self._swap(authored, *overrides["swap_exercise"])
+            self.scheduled_gap = self._longest_gap(authored.exercise)
         exercise = self.request.version.exercises.get(authored.exercise)
         if exercise is None:
             self._raise(
@@ -145,6 +156,14 @@ class _Derivation:
         self._keep(anchor_load_unusable(found, self.scope))
         line = replace(authored, sets=sets)
         read = self._e1rm_read(authored)
+        unproven = unproven_top(
+            authored,
+            self.request.exposures,
+            session_id=self.request.planned.session_id,
+            on=self.request.planned.date,
+            rack=rack,
+            mode=mode,
+        )
         schemes = SchemeMoves(
             SchemeInput(
                 self.request,
@@ -155,6 +174,7 @@ class _Derivation:
                 self.scope,
                 read,
                 standing=self.standing,
+                unproven=unproven,
             ),
             self.steps,
             self.flags,
@@ -173,10 +193,10 @@ class _Derivation:
                 self.scope,
                 e1rm=read.best,
                 rung_exercises=self.line.rung_exercises,
+                scheduled_gap=self.scheduled_gap,
             )
             opening = _first(move.proposal)
-            loaded = mode in LOAD_BEARING_MODES
-            pinned = self._pin(opening, mode, *pin) if pin is not None and loaded else None
+            pinned = None if pin is None else self._pin(opening, authored, mode, *pin)
             unpinned = Unpinned(move.proposal, move.rounding)
             context = replace(context, scheme_load=opening, pin=pinned, unpinned=unpinned)
             proposal = move.proposal if pinned is None else _pinned(move.proposal, pinned)
@@ -192,8 +212,8 @@ class _Derivation:
         line = replace(line, sets=move.sets)
         moved = _first(move.proposal)
         racked = _racked(moved, rack, move.rounding)
-        light = self._too_light(authored, found.exposure, racked, rack, read)
-        pinned = None if pin is None or moved is None else self._pin(moved, moved.mode, *pin)
+        light = self._load_warning(authored, found.exposure, racked, rack, read, unproven)
+        pinned = None if pin is None else self._pin(moved, authored, mode, *pin)
         context = LineContext(
             self.request,
             line,
@@ -208,6 +228,7 @@ class _Derivation:
             unpinned=Unpinned(move.proposal, move.rounding),
             e1rm=read.best,
             rung_exercises=self.line.rung_exercises,
+            scheduled_gap=self.scheduled_gap,
         )
         if pinned is not None:
             bounded = bound(context, _pinned(move.proposal, pinned), "hold", self.steps, self.flags)
@@ -220,6 +241,14 @@ class _Derivation:
         if move.e1rm_source is not None:
             change = f"{change} ({move.e1rm_source})"
         return self._bounded(line, found.derived_from, rack, bounded, change, read)
+
+    def _longest_gap(self, exercise_id: str) -> int:
+        return longest_scheduled_gap(
+            self.request.version.form,
+            self.request.planned.session_id,
+            self.line,
+            (exercise_id, *self.line.rung_exercises),
+        )
 
     def _bounded(
         self,
@@ -249,6 +278,7 @@ class _Derivation:
             exercise_id=line.exercise,
             session_id=planned.session_id,
             on=planned.date,
+            scheduled_gap=self.scheduled_gap,
         )
         return e1rm_read(live, carried)
 
@@ -317,14 +347,7 @@ class _Derivation:
         self.standing = standing
         rungs = self.line.rung_exercises
         standing_exercise = rungs[standing.index - 1]
-        days = line_days_off(
-            request.exposures,
-            request.trained,
-            exercise_id=standing_exercise,
-            session_id=planned.session_id,
-            on=planned.date,
-            rungs=rungs,
-        )
+        days = self._days_off(standing_exercise, rungs)
         week = standing.index
         band = return_band(days.days)
         if band is not None:
@@ -352,6 +375,28 @@ class _Derivation:
             )
         return line
 
+    def _assistance_top(self) -> Flag | None:
+        """`ladder_top` on an `assistance_ladder`, unless a return band steps the line back this
+        week. It reads the line's own exercise, whatever the week swaps in."""
+        request, planned = self.request, self.request.planned
+        found = top_met(self.line, request.exposures, scope=self.scope, on=planned.date)
+        if found is None or len(assistance_rungs(self.line)) == 1:
+            return found
+        days = self._days_off(self.line.exercise)
+        return found if return_band(days.days) is None else None
+
+    def _days_off(self, exercise_id: str, rungs: Collection[str] = ()) -> DaysOff:
+        request, planned = self.request, self.request.planned
+        return line_days_off(
+            request.exposures,
+            request.trained,
+            exercise_id=exercise_id,
+            session_id=planned.session_id,
+            on=planned.date,
+            rungs=rungs,
+            scheduled_gap=self.scheduled_gap,
+        )
+
     def _swap(self, authored: Line, step: str, swap: PlanOverride) -> Line:
         """The other exercise under the line's scheme and sets, with the swap's own start load
         and load mode: nothing of the swapped-out exercise carries."""
@@ -373,8 +418,18 @@ class _Derivation:
         self.steps.append(Step(step, before, after, "restate_sets"))
         return sets
 
-    def _pin(self, working: Load | None, mode: LoadMode, step: str, pin: PlanOverride) -> Load:
-        pinned = Load(cast(float, pin.params["load"]), mode)
+    def _pin(
+        self, working: Load | None, line: Line, mode: LoadMode, step: str, pin: PlanOverride
+    ) -> Load | None:
+        load = cast(float, pin.params["load"])
+        if mode not in LOAD_BEARING_MODES:
+            self._raise(
+                "pin_load_no_effect",
+                {"load": load, "load_mode": mode},
+                f"the pinned {load:g} has no effect: {line.exercise} is {mode} and bears no load",
+            )
+            return None
+        pinned = Load(load, mode if working is None else working.mode)
         self.steps.append(Step(step, _amount(working), pinned.amount, "pin_load"))
         return pinned
 
@@ -406,40 +461,49 @@ class _Derivation:
             f"{before.amount:g}",
         )
 
-    def _too_light(
+    def _load_warning(
         self,
         line: Line,
         exposure: Exposure,
         prescribed: Load | None,
         rack: Rack | None,
         read: E1rmRead,
+        unproven: UnprovenTop | None,
     ) -> TooLight | None:
-        """Not on a line a return band cuts: a pin over the band is `return_band_disagrees`."""
+        """`load_too_heavy`, else `load_too_light`, never both. Neither on a line a return band
+        cuts: a pin over the band is `return_band_disagrees`."""
         if rack is None or prescribed is None:
             return None
-        request, planned = self.request, self.request.planned
-        days = line_days_off(
-            request.exposures,
-            request.trained,
-            exercise_id=line.exercise,
-            session_id=planned.session_id,
-            on=planned.date,
-        )
-        if return_band(days.days) is not None:
+        if return_band(self._days_off(line.exercise).days) is not None:
             return None
-        found = too_light(
+        request = self.request
+        ceiling = safety_ceiling(request.decisions, line.exercise)
+        if unproven is not None:
+            heavy = too_heavy(
+                unproven,
+                exposure,
+                prescribed,
+                rack=rack,
+                safety_ceiling=ceiling,
+                scope=self.scope,
+            )
+            if heavy is not None:
+                self.flags.append(heavy)
+                return None
+        light = too_light(
             line,
             exposure,
             prescribed,
             e1rm=read.best,
             exposures=request.exposures,
             rack=rack,
-            safety_ceiling=safety_ceiling(request.decisions, line.exercise),
+            safety_ceiling=ceiling,
+            unproven=None if unproven is None else unproven.load,
             scope=self.scope,
         )
-        if found is not None:
-            self.flags.append(found.flag)
-        return found
+        if light is not None:
+            self.flags.append(light.flag)
+        return light
 
     def _rack(self, exercise: ExerciseFacts, mode: LoadMode) -> Rack | None:
         if mode not in RACK_MODES:
@@ -494,13 +558,20 @@ class _Derivation:
                 groups.extend(_per_set(group, bounded))
                 continue
             load = working if top else self._back_off(line, rack, working)
+            prescribed = _group(group, load, rpe_cap=bounded.rpe_cap)
+            assisted_back_off = not top and self.line.has_unjudged_back_offs
+            groups.append(replace(prescribed, back_off=assisted_back_off))
             top = False
-            groups.append(_group(group, load, rpe_cap=bounded.rpe_cap))
         return tuple(groups)
 
     def _back_off(self, line: Line, rack: Rack | None, top: Load | None) -> Load | None:
-        """Under `top_backoff` every working group after the first follows the bounded top."""
-        if top is None or line.scheme.name != "top_backoff":
+        """A working group after the first follows the bounded top under `top_backoff`, and on an
+        `assistance_ladder` authored with back-offs."""
+        if top is None:
+            return None
+        if self.line.has_unjudged_back_offs:
+            return assistance_back_off_load(top, line)
+        if line.scheme.name != "top_backoff":
             return top
         return back_off_load(top, line, rack)
 
@@ -559,8 +630,10 @@ def _change(
     if shaped == authored and named is not None and after == proposed:
         return named
     if shaped == authored:
-        if before is None or after is None or after == before:
+        if after is None or after == before:
             return "held"
+        if before is None:
+            return f"{authored}: {after.amount:g}"
         return f"{authored}: {before.amount:g} → {after.amount:g}"
     if before is None or after is None:
         return f"{authored} → {shaped}"

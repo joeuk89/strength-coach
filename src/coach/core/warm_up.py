@@ -21,9 +21,10 @@ def ramp(count: int) -> tuple[float, ...]:
 def warm_up_loads(
     first_working: Load, count: int, rack: Rack | None
 ) -> tuple[tuple[float, ...], tuple[Load, ...]]:
-    """The ramp's targets and the loads they ladder to; with no rack the targets stand."""
+    """The ramp's targets and the loads they ladder to; with no rack the targets stand.
+    `first_working` is a row of `rack`: the pipeline rounds it first."""
     targets = tuple(round(first_working.amount * pct / 100, PRECISION) for pct in ramp(count))
-    amounts: Sequence[float] = (
-        targets if rack is None else [row.load for row in warm_up_ladder(rack, targets)]
-    )
+    amounts: Sequence[float] = targets
+    if rack is not None:
+        amounts = [row.load for row in warm_up_ladder(rack, targets, first_working.amount)]
     return targets, tuple(Load(amount, first_working.mode) for amount in amounts)

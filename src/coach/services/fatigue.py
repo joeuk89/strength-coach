@@ -19,6 +19,7 @@ from coach.core.fatigue import (
     rpe_drift,
     short_sleep_week,
 )
+from coach.core.load_order import BAND_RESISTS
 from coach.core.planned_week import week_monday
 from coach.core.program.form import Deload
 from coach.core.registries.program import COMPOUND_PATTERNS
@@ -148,6 +149,7 @@ class Fatigue:
                             exposure.ref,
                             tuple(zip(exposure.working, targets, strict=False)),
                             extra=len(exposure.working) > len(targets),
+                            order=work.orders.get(exposure.exercise_id, BAND_RESISTS),
                         )
                     )
         return found

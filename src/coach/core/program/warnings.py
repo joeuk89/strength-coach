@@ -6,6 +6,7 @@ from typing import cast
 
 from coach.core.closed_week.dose import is_hard
 from coach.core.config import WEEKDAYS
+from coach.core.exposure import line_top_load
 from coach.core.flag import Acknowledgement, Flag, FlagKey, Scope, leave, raise_flag
 from coach.core.muscles import read_muscles
 from coach.core.program.bands import (
@@ -16,7 +17,7 @@ from coach.core.program.bands import (
     scheme_fits,
 )
 from coach.core.program.checks import AdoptContext
-from coach.core.program.estimate import session_estimate
+from coach.core.program.estimate import longest_estimate
 from coach.core.program.form import WEEKDAYS as SCHEDULE_DAYS
 from coach.core.program.form import AcknowledgeEntry, Line, ProgramForm, Session
 from coach.core.registries.ledger import Reason
@@ -306,7 +307,7 @@ class _Warnings:
                 return
 
     def _minutes(self, session: Session, scope: Scope) -> None:
-        estimate = session_estimate(session)
+        estimate = longest_estimate(self.form, session)
         if session.minutes is None or estimate is None:
             return
         if estimate > session.minutes:
@@ -318,26 +319,27 @@ class _Warnings:
             )
 
     def _superset_rests(self, session: Session, scope: Scope) -> None:
-        supersets: dict[str, list[int]] = {}
-        for line in session.lines:
-            if line.superset is not None:
-                supersets.setdefault(line.superset, []).append(line.rest_s)
-        for label, rests in supersets.items():
-            # A 0 rest is a line performed straight into its partner.
-            if len({rest for rest in rests if rest}) > 1:
-                self.raise_(
-                    "superset_rest_differs",
-                    scope,
-                    {"superset": label, "rest_values": rests},
-                    f"superset {label} in {session.id} rests {rests} seconds",
-                )
-                return
+        for lines in self.form.lines_by_week(session):
+            supersets: dict[str, list[int]] = {}
+            for line in lines:
+                if line.superset is not None:
+                    supersets.setdefault(line.superset, []).append(line.rest_s)
+            for label, rests in supersets.items():
+                # A 0 rest is a line performed straight into its partner.
+                if len({rest for rest in rests if rest}) > 1:
+                    self.raise_(
+                        "superset_rest_differs",
+                        scope,
+                        {"superset": label, "rest_values": rests},
+                        f"superset {label} in {session.id} rests {rests} seconds",
+                    )
+                    return
 
     def _start_load(self, session: Session, line: Line) -> None:
         exposure = self.context.last_exposures.get(line.exercise)
-        if line.start_load is None or exposure is None or exposure.top_load is None:
+        load = None if exposure is None else line_top_load(line, exposure)
+        if line.start_load is None or exposure is None or load is None:
             return
-        load = exposure.top_load
         if load.amount != line.start_load:
             self.raise_(
                 "start_load_ignored",
@@ -351,18 +353,19 @@ class _Warnings:
             )
 
     def _priority_first(self, session: Session, scope: Scope) -> None:
-        working = [line.exercise for line in session.lines if line.working_groups()]
-        for position, exercise in enumerate(working, start=1):
-            if exercise not in self.priority_lifts:
-                continue
-            if any(ahead not in self.priority_lifts for ahead in working[: position - 1]):
-                self.raise_(
-                    "priority_lift_not_first",
-                    scope,
-                    {"exercise_id": exercise, "position": position},
-                    f"priority lift {exercise} is working line {position} of {session.id}",
-                )
-                return
+        for lines in self.form.lines_by_week(session):
+            working = [line.exercise for line in lines if line.working_groups()]
+            for position, exercise in enumerate(working, start=1):
+                if exercise not in self.priority_lifts:
+                    continue
+                if any(ahead not in self.priority_lifts for ahead in working[: position - 1]):
+                    self.raise_(
+                        "priority_lift_not_first",
+                        scope,
+                        {"exercise_id": exercise, "position": position},
+                        f"priority lift {exercise} is working line {position} of {session.id}",
+                    )
+                    return
 
     def _scheme(self, session: Session, line: Line) -> None:
         priority = line.exercise in self.priority_lifts

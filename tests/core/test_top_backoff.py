@@ -100,15 +100,14 @@ def test_with_no_e1rm_in_42_days_the_top_holds_and_warns_no_e1rm() -> None:
     assert dict(line.flags[0].params) == {"exercise_id": "bb_bench_press", "scheme": "top_backoff"}
 
 
-def test_one_bad_day_never_lowers_the_top_set() -> None:
-    good = derive(bench_on("2026-10-26", top_rpe=6))
-
-    after_a_bad_day = derive(
+def test_a_top_set_far_over_its_rpe_holds_its_load_whatever_an_older_day_supports() -> None:
+    line = derive(
         bench_on("2026-10-19", top_rpe=6),
         an_exposure("2026-10-26", (100, 3, 9.5), *[(85, 4, 9)] * 3, session_id="lower"),
     )
 
-    assert working_loads(after_a_bad_day) == working_loads(good)
+    assert working_loads(line) == [(1, Load(100, "total")), (3, Load(85, "total"))]
+    assert line.change == "held"
 
 
 def test_a_bad_day_at_a_lighter_top_never_lowers_the_top_set() -> None:
@@ -116,7 +115,7 @@ def test_a_bad_day_at_a_lighter_top_never_lowers_the_top_set() -> None:
 
     after_a_bad_day = derive(
         bench_on("2026-10-19", top_rpe=8, top=110),
-        an_exposure("2026-10-26", (100, 3, 9.5), *[(85, 4, 9)] * 3, session_id="lower"),
+        an_exposure("2026-10-26", (100, 3, 9), *[(85, 4, 9)] * 3, session_id="lower"),
     )
 
     assert working_loads(good)[0] == (1, Load(110, "total"))
@@ -156,7 +155,7 @@ def test_a_heavier_top_in_another_session_never_lifts_the_cap_past_one_row() -> 
 
 def test_the_cap_counts_from_the_heaviest_top_in_the_window_not_the_anchors() -> None:
     older = bench_on("2026-10-19", top_rpe=8, top=130)
-    bad_day = an_exposure("2026-10-26", (110, 3, 9.5), *[(95, 4, 9)] * 3, session_id="lower")
+    bad_day = an_exposure("2026-10-26", (110, 3, 9), *[(95, 4, 9)] * 3, session_id="lower")
 
     line = derive(older, bad_day)
 

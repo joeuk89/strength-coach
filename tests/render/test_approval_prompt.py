@@ -2,6 +2,7 @@ import datetime
 
 from support.worked_week import a_dry_run, the_worked_week
 
+from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.hevy_actions import HevyActions
 from coach.core.plan_summary import PlanSummary, SummaryLine, SummarySession
 from coach.core.planned_week import RotationPosition
@@ -56,6 +57,22 @@ def a_pin(exercise_id: str) -> PlanOverride:
     )
 
 
+def a_capped_pin(exercise_id: str, outcome: str) -> Flag:
+    return raise_flag(
+        "pin_load_capped",
+        Scope("line", datetime.date(2026, 11, 2), session_id="lower", exercise_id=exercise_id),
+        {
+            "load": 50,
+            "prescribed": 40,
+            "ceiling_kind": "illness",
+            "rpe_cap": 7,
+            "ref": None,
+            "outcome": outcome,
+        },
+        "m",
+    )
+
+
 def test_the_overrides_mark_each_pin_a_recovery_ceiling_reduced_or_cancelled() -> None:
     groups = [{"type": "normal", "count": 3, "load": 40.0, "load_kg": 18.14, "reps": 10}]
     session = SummarySession(
@@ -63,8 +80,8 @@ def test_the_overrides_mark_each_pin_a_recovery_ceiling_reduced_or_cancelled() -
         datetime.date(2026, 11, 2),
         "home",
         (
-            SummaryLine("db_farmers_walk", groups, "held", pin_outcome="no_effect"),
-            SummaryLine("bb_hip_thrust", groups, "held", pin_outcome="reduced"),
+            SummaryLine("db_farmers_walk", groups, "held"),
+            SummaryLine("bb_hip_thrust", groups, "held"),
             SummaryLine("bb_back_squat", groups, "held"),
         ),
     )
@@ -74,7 +91,10 @@ def test_the_overrides_mark_each_pin_a_recovery_ceiling_reduced_or_cancelled() -
         supersedes=None,
         sessions=(session,),
         overrides=(a_pin("db_farmers_walk"), a_pin("bb_hip_thrust"), a_pin("bb_back_squat")),
-        flags=(),
+        flags=(
+            a_capped_pin("db_farmers_walk", "no_effect"),
+            a_capped_pin("bb_hip_thrust", "reduced"),
+        ),
     )
 
     lines = approval_prompt(summary, HevyActions(), "sha256:w", units="lb").splitlines()

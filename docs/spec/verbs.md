@@ -169,23 +169,23 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 
 | Leaf | Default `result` |
 | --- | --- |
-| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due and its derived tier; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
+| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due, its derived tier and the `reasons` it is deep; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
 | `schema` | the declaration(s), or the registry rows. A Draft verb's declaration carries `draft`: the Draft `kind` (`program`, `plan`, `ledger`, `check-in`, `goal`, `report`), a JSON Schema 2020-12 `schema` of the TOML file recorded from the verb's own parser, and one minimal `example` the parser accepts. The verb-less listing keeps only the Draft `kind` in each Draft verb's row, never the schema or example. `query --draft` reads a plan Draft too and points to `schema plan apply` for its shape. With `--registry`, a registry whose rows need a pointer carries a `note`: `errors` names `--registry flags` for the codes a Draft violation is refused with |
 | `import` | whether the store was rebuilt from the export first (`rebuilt`, with the manifest's schema version); workouts new, versioned, gone, back, window |
 | `checkin open` | the card (`check-in.md`), derived tier, window, `pull`; the outside-plan codes it reports in `warnings[]` (`week.md`) |
-| `checkin record` | row id, window, tier, ids written by record kind, superseded row id if any. The file may carry `window_start` on the instance's first row only (`week.md`) |
+| `checkin record` | row id, window, tier, ids written by record kind, ids carried by record kind (`check-in.md`, "Correcting"), superseded row id if any. The file may carry `window_start` on the instance's first row only (`week.md`) |
 | `checkin record --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `record` | ids written by record kind, withdrawn or superseded ids if any |
 | `record --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `plan draft` | path, hash, week, superseded plan id if any, line count, every flag code with its count and keys (each key with the params hash an acknowledgement copies), rotation position and its source, `notes[]` (the Athlete notes since the last approved WeekPlan, verbatim with `about`; `check-in.md`), `pull` |
 | `plan apply --dry-run` | ADR 0006's prompt summary: week, folders to create, routine changes (update, create, retire), templates to create, every flag in validation order, whole: `{key, code, severity, scope, params, params_hash, rn, message, left}` (`left` the acknowledgement that leaves it, or null) with `flag_count`, the hash |
 | `plan apply` | WeekPlan id, hash, per-routine outcome (written, verified, unverified), audit lines appended |
-| `program show` | version number, kind, emphasis, adopted date, `because`, sessions with line counts; with `--draft`: path and hash |
+| `program show` | version number, kind, emphasis, adopted date, `because`, sessions with line counts, the lines that state `weeks`; with `--draft`: path and hash |
 | `program adopt --dry-run` | the diff against the previous version with filled defaults, violations, warnings (`program.md`), `pull`; `plan_behind_program` in `warnings[]` when the version would leave this week's plan in force behind |
 | `program adopt` | version number, kind, Block reset or kept, acknowledgements frozen, `pull`; `plan_behind_program` in `warnings[]` when the version leaves this week's plan in force behind, so the week is redrafted and applied again |
 | `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed |
 | `goal adopt --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
-| `progress` | `goals.md`'s view: per priority lift e1RM trend and cadence signal, milestones, Phase status, Block, `pull` |
+| `progress` | `goals.md`'s view: per priority lift e1RM trend, cadence signal and open stall, the stall steps taken, milestones, open next steps, Phase status, Block, `pull` |
 | `query` | `rows[]`, `count`, `truncated` |
 | `publish` | commit hash, files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
 | `upgrade`, `init` | ADR 0007 and `instance.md`, and `init`'s `pull`; with `--dry-run`, the migrations and files `upgrade` would touch, the tree `init` would write |
@@ -228,8 +228,8 @@ check-in file adds its own header (`date`, `tier`, `read`; `check-in.md`).
 | Kind | Table | Writes | Reserved to the check-in |
 | --- | --- | --- | --- |
 | niggle | `[[niggle]]` | a Niggle status event, with its load constraint and rehab session link (ADR 0010) | |
-| follow_up | `[[follow_up]]` | a Follow-up event: deferred, kept, resolved, dropped | |
-| decision | `[[decision]]` | a Decision of any of the eleven kinds in `overrides.md` (`override`, `park_session`, `resume_session`, `leave_warning`, `training_max`, `safety_ceiling`, `activity_cap`, `decline_ceiling`, `defer_deep_review`, `against_research`, `ladder_rung`), or a `retire` of one | |
+| follow_up | `[[follow_up]]` | a Follow-up event: deferred, kept, resolved, dropped; a `due` date, a `condition` or neither (`goals.md`, **Next steps**) | |
+| decision | `[[decision]]` | a Decision of any of the twelve kinds in `overrides.md` (`override`, `park_session`, `resume_session`, `leave_warning`, `training_max`, `safety_ceiling`, `activity_cap`, `decline_ceiling`, `defer_deep_review`, `against_research`, `ladder_rung`, `stall_step`), or a `retire` of one | |
 | annotation | `[[annotation]]` | an Annotation, or the withdrawal of one | |
 | note | `[[note]]` | an Athlete note with its optional `about` ref | |
 | workout | `[[workout]]` | a workout Hevy never saw: Hevy off (ADR 0006, `instance.md`), or a session the athlete reports and did not log (`cutover.md`); never sent to Hevy | |
@@ -251,7 +251,7 @@ Eight parametrised reads under `query`, each a row list; `exposures`, `readings`
 
 | View | Params | Rows |
 | --- | --- | --- |
-| `exposures` | `--exercise <id>` (repeatable), `--since <date>` or `--last <n>` | exercise, date, session (the workout's matched planned session, for every workout, `null` when unmatched; rows matched to a conditioning session are shown, not hidden), load, reps, RPE, the seconds of each set where the sets carry a duration (`duration_s`) and the metres where they carry a distance (`distance_m`), e1RM, annotations applied |
+| `exposures` | `--exercise <id>` (repeatable), `--since <date>` or `--last <n>` | exercise, date, session (the workout's matched planned session, for every workout, `null` when unmatched; rows matched to a conditioning session are shown, not hidden), load, reps, RPE, the seconds of each set where the sets carry a duration (`duration_s`) and the metres where they carry a distance (`distance_m`), the Hevy note on the exercise where there is one (`note`, `check-in.md`), e1RM, annotations applied |
 | `readings` | `--kind weigh_in\|sleep_night\|activity`, `--last <n>` | the record's fields with source |
 | `flags` | `--code`, `--severity`, `--scope`, `--summary`, `--draft <path>` | flags frozen on the plan in force, or, with `--draft`, on that plan Draft re-validated now (the same validation `plan apply --dry-run` runs, read-only). With no filter, one row per flag code: `code`, `severity`, `count`, `keys[]` (each key with its params hash, in the Draft's order); the message is the registry's (`schema --registry flags`). A filter (`--code`, `--severity`, `--scope`) or `--full` gives one row per flag with its message; `--summary` gives counts by (code, severity) |
 | `lines` | `--exercise`, `--session`, `--date`, `--changed`, `--draft <path>` | lines of the plan in force, or of the named Draft: date, session, exercise, prescription, change from last week, flags |
@@ -275,7 +275,7 @@ pull ("The pull"). A differing hash does what the record's spec says:
 
 | Leaf | Identical hash | Different hash, same subject |
 | --- | --- | --- |
-| `checkin record` | no-op, same row id | the new row supersedes the earlier one for that date (`check-in.md`) |
+| `checkin record` | no-op, same row id | the new row supersedes the earlier one for that date and carries its unchanged records (`check-in.md`) |
 | `record` | no-op, same ids | appends new rows; a withdrawing annotation or later event supersedes as its spec says |
 | `program adopt` | no-op, same version number | a new version; a redesign resets the Block once per version, never per call |
 | `goal adopt` | no-op, same goal id | a new Goal row; the earlier is superseded |

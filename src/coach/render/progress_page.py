@@ -5,13 +5,13 @@ from collections.abc import Mapping
 
 from coach.core.config import Units
 from coach.core.flag import Flag
-from coach.core.goal import Target
 from coach.core.pages import PageNames
 from coach.core.progress import Progress
-from coach.core.registries.ledger import MILESTONE_TARGET_KINDS
+from coach.core.registries.ledger import STALL_STEPS
 from coach.core.registries.program import MUSCLES
 from coach.core.registries.registry import title_of
 from coach.core.registries.schemes import CADENCE_SIGNALS, SCHEMES
+from coach.core.stall_steps import StallRead, StallState
 from coach.render.markdown import (
     MANUAL_CLIMB,
     bullets,
@@ -22,8 +22,14 @@ from coach.render.markdown import (
     section,
     table,
 )
+from coach.render.next_steps import condition_text, target_text, to_go_text
 
 PER_MUSCLE = "per_muscle"
+STALL_STATES: Mapping[StallState, str] = {
+    "flat": "flat",
+    "falling": "falling",
+    "holding": "holding in a deficit",
+}
 SCHEME_CODE = re.compile(r"\b(?:" + "|".join(SCHEMES.names()) + r")\b")
 
 
@@ -71,6 +77,7 @@ def progress_page(
                 ],
             ),
         ),
+        section("Stall steps", _stall_steps(report, names)),
         section(
             "Milestones",
             table(
@@ -78,11 +85,26 @@ def progress_page(
                 [
                     [
                         names.exercise(m.milestone.exercise),
-                        _target(m.milestone.target),
+                        target_text(m.milestone.target),
                         m.reached.isoformat() if m.reached else None,
                         m.to_go if m.computable else "not computable",
                     ]
                     for m in report.milestones
+                ],
+            ),
+        ),
+        section(
+            f"Next steps ({units}, bodyweight {bodyweight_units})",
+            table(
+                ["next step", "waits for", "met", "to go"],
+                [
+                    [
+                        step.text,
+                        condition_text(step.condition, names),
+                        step.read.met.isoformat() if step.read.met else None,
+                        to_go_text(step.describe()),
+                    ]
+                    for step in report.next_steps
                 ],
             ),
         ),
@@ -172,6 +194,37 @@ def progress_page(
     )
 
 
+def _stall_steps(report: Progress, names: PageNames) -> str:
+    stalled = [
+        _stall(names.exercise(lift.exercise_id), lift.stall)
+        for lift in report.lifts
+        if lift.stall is not None
+    ]
+    taken = table(
+        ["lift", "step", "date", "because", "text", "this stall"],
+        [
+            [
+                names.exercise(s.exercise_id),
+                title_of(STALL_STEPS, s.step),
+                s.on.isoformat(),
+                s.because,
+                s.text,
+                report.in_open_stall(s),
+            ]
+            for s in report.stall_steps
+        ],
+    )
+    return "\n\n".join(part for part in (bullets(stalled), taken) if part)
+
+
+def _stall(lift: str, read: StallRead) -> str:
+    text = f"{lift}: {STALL_STATES[read.state]}, stalled since {read.stall.opened.isoformat()}"
+    if read.next is None:
+        return f"{text}; no step is next"
+    step = title_of(STALL_STEPS, read.next.step)
+    return f"{text}; next, from {read.next.due_from.isoformat()}: {step}"
+
+
 def _named(by_exercise: Mapping[str, int], names: PageNames) -> str:
     """Pairs, not a renamed mapping: two exercises can share a name and each keeps its figure."""
     return ", ".join(f"{names.exercise(id_)} {cell(n)}" for id_, n in by_exercise.items())
@@ -190,13 +243,6 @@ def _dose_target(target: Mapping[str, int], names: PageNames) -> str:
     if lifts:
         parts.append(_named(lifts, names))
     return f"Target: {', '.join(parts)}."
-
-
-def _target(target: Target) -> str:
-    title = title_of(MILESTONE_TARGET_KINDS, target.kind)
-    if target.kind == "load_x_reps":
-        return f"{title}: {cell(target.load)} × {cell(target.reps)}"
-    return f"{title}: {cell(target.value)}"
 
 
 def _signal(flag: Flag, names: PageNames, pin: str) -> str:

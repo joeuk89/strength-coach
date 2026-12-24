@@ -2,7 +2,7 @@
 
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
@@ -27,15 +27,11 @@ class RackRow:
     positions: tuple[Position, ...] | None = None
     hardware: str | None = None
 
-    @property
-    def plates_per_side(self) -> int:
-        return max((len(position.plates) for position in self.positions or ()), default=0)
-
-    def keeps_plates_of(self, earlier: "RackRow") -> bool:
-        """Every plate on each of `earlier`'s positions is still on this row's same position."""
+    def plates_off_from(self, earlier: "RackRow") -> int:
+        """How many of `earlier`'s plates come off, position by position, to load this row."""
         mine = {position.name: Counter(position.plates) for position in self.positions or ()}
-        return all(
-            Counter(position.plates) <= mine.get(position.name, Counter())
+        return sum(
+            (Counter(position.plates) - mine.get(position.name, Counter())).total()
             for position in earlier.positions or ()
         )
 
@@ -208,28 +204,56 @@ def _at(load: Load, row: RackRow) -> Load:
 
 
 WARM_UP_BAND = 0.9
+FIRST_WARM_UP_MAX = 0.65
+WARM_UP_MAX = 0.85
 
 
-def warm_up_ladder(rack: Rack, targets: Sequence[float]) -> tuple[RackRow, ...]:
-    """Each target's row: fewest plates per side from 10 % under it up to it (ADR 0008)."""
-    ladder: list[RackRow] = []
-    for target in targets:
-        previous = ladder[-1] if ladder else None
-        ladder.append(_warm_up_row(rack, target, previous))
-    return tuple(ladder)
+@dataclass(frozen=True)
+class _Ladder:
+    rows: tuple[RackRow, ...] = ()
+    plates_off: int = 0
+    off_target: float = 0
+
+    @property
+    def rank(self) -> tuple[int, float, tuple[float, ...]]:
+        return self.plates_off, self.off_target, tuple(row.load for row in self.rows)
+
+    def reaches(self, row: RackRow) -> bool:
+        return not self.rows or self.rows[-1].load <= row.load
+
+    def then(self, row: RackRow, target: float) -> "_Ladder":
+        return _Ladder(
+            (*self.rows, row),
+            self.plates_off + (row.plates_off_from(self.rows[-1]) if self.rows else 0),
+            round(self.off_target + abs(row.load - target), PRECISION),
+        )
 
 
-def _warm_up_row(rack: Rack, target: float, previous: RackRow | None) -> RackRow:
-    band = rack.rows_within(target * WARM_UP_BAND, target)
-    if not band:
-        return _row_on_or_below(rack, target) or rack.bottom
-    if any(row.positions is None for row in band):
-        return band[-1]
-    return min(
-        band,
-        key=lambda row: (
-            row.plates_per_side,
-            previous is not None and not row.keeps_plates_of(previous),
-            row.load,
-        ),
-    )
+def warm_up_ladder(
+    rack: Rack, targets: Sequence[float], working_load: float
+) -> tuple[RackRow, ...]:
+    """One row per target, chosen as a sequence that ends at the working row (ADR 0008): fewest
+    plates taken off, then closest to the targets, then lighter. Fewest off is also fewest put on:
+    every plate put on is either on the working row or was taken off before it."""
+    working = _row_or_bottom(rack, working_load)
+    if working.positions is None:
+        return tuple(_row_or_bottom(rack, target) for target in targets)
+    ladders: list[_Ladder] = [_Ladder()]
+    for index, target in enumerate(targets):
+        first_of_several = index == 0 and len(targets) > 1
+        top = working.load * (FIRST_WARM_UP_MAX if first_of_several else WARM_UP_MAX)
+        rows = rack.rows_within(target * WARM_UP_BAND, top) or (_row_or_bottom(rack, target),)
+        ladders = [
+            _best(ladder.then(row, target) for ladder in reaching)
+            for row in rows
+            if (reaching := [ladder for ladder in ladders if ladder.reaches(row)])
+        ]
+    return _best(ladder.then(working, working.load) for ladder in ladders).rows[:-1]
+
+
+def _best(ladders: Iterable[_Ladder]) -> _Ladder:
+    return min(ladders, key=lambda ladder: ladder.rank)
+
+
+def _row_or_bottom(rack: Rack, amount: float) -> RackRow:
+    return _row_on_or_below(rack, amount) or rack.bottom

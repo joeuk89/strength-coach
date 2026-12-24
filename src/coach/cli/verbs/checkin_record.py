@@ -30,6 +30,7 @@ def run(call: InstanceCall) -> Outcome:
             "end": result.window_end.isoformat(),
         },
         "ids": result.ids,
+        "carried": result.carried,
         "withdrawn": result.withdrawn,
         "superseded": result.superseded,
         "phase": {"opened": result.phase_opened, "closed": result.phase_closed},
@@ -44,7 +45,8 @@ DECLARATION = Declaration(
         "the file carries stamped with it, in one transaction. The header is date, tier, read, "
         "readiness, and window_start on the instance's first check-in only; [phase] opens or "
         "closes the Phase; [[observation]] is reserved to this file. The same file again "
-        "writes nothing; a changed file for the same date supersedes the row."
+        "writes nothing; a changed file for the same date supersedes the row "
+        "and carries its unchanged records."
     ),
     writes="store",
     arguments=(Argument("draft", "path of the TOML check-in file", required=True), DRY_RUN),
@@ -65,6 +67,14 @@ DECLARATION = Declaration(
             "ids": {
                 "type": "object",
                 "description": "ids written, by record kind; a retired Observation's id too",
+                "additionalProperties": {"type": "array", "items": {"type": "string"}},
+            },
+            "carried": {
+                "type": "object",
+                "description": (
+                    "ids of the unchanged records a superseding file carries, by record kind, "
+                    "and of an unchanged phase: nothing is written for them"
+                ),
                 "additionalProperties": {"type": "array", "items": {"type": "string"}},
             },
             "withdrawn": {"type": "array", "items": {"type": "string"}},
@@ -88,6 +98,7 @@ DECLARATION = Declaration(
             "tier",
             "window",
             "ids",
+            "carried",
             "withdrawn",
             "superseded",
             "phase",

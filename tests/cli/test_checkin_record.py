@@ -65,6 +65,7 @@ def test_status_shows_the_check_in_due_and_the_ledger_counts(instance: Path) -> 
         "due": False,
         "due_on": "2026-11-06",
         "tier": "light",
+        "reasons": [],
         "catch_up": False,
         "window": None,
     }
@@ -72,3 +73,19 @@ def test_status_shows_the_check_in_due_and_the_ledger_counts(instance: Path) -> 
     assert result["niggles"] == {"count": 0, "ids": []}
     assert result["follow_ups_due"] == {"count": 0, "ids": []}
     assert result["decisions"] == {}
+
+
+def test_a_changed_file_lists_what_it_carried_apart_from_what_it_wrote(instance: Path) -> None:
+    (instance / "ci.toml").write_text(FILE, encoding="utf-8")
+    first = coach("checkin", "record", "ci.toml").envelope["result"]
+    note = '\n[[note]]\ndate = 2026-10-30\ntext = "tired"\n'
+    (instance / "ci.toml").write_text(FILE + note, encoding="utf-8")
+
+    result = coach("checkin", "record", "ci.toml").envelope["result"]
+
+    assert (first["ids"], first["carried"]) == ({"observation": ["o-0001"]}, {})
+    assert result["superseded"] == "ci-2026-10-30"
+    assert (result["ids"], result["carried"]) == (
+        {"note": ["an-0001"]},
+        {"observation": ["o-0001"]},
+    )

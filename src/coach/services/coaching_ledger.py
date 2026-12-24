@@ -10,16 +10,20 @@ from coach.core.coaching_records import (
     NiggleRecord,
     supersede_subject,
 )
+from coach.core.condition import Condition
 from coach.core.draft_fields import required
 from coach.core.errors import Invalid
 from coach.core.exercise_ladder import ladder_of
+from coach.core.next_step import on_a_ladder
 from coach.core.ref import Ref
 from coach.core.withdrawal import withdrawable
+from coach.services import record_columns
 from coach.store import (
     annotations,
     decisions,
     exercises,
     follow_ups,
+    goals,
     niggles,
     programs,
     refs,
@@ -27,6 +31,7 @@ from coach.store import (
 )
 from coach.store.connection import Connection
 from coach.store.ids import next_ids
+from coach.store.rows import Row
 
 # overrides.md, "Decision kinds": an override Decision lasts at most eight weeks.
 OVERRIDE_DECISION_DAYS = 56
@@ -73,18 +78,10 @@ def write_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         w.row(
             id=event_id,
             niggle_id=niggle_id,
-            date=record.date.isoformat(),
-            status=record.status,
-            text=record.text,
+            **record_columns.niggle_event(record),
         ),
         [
-            {
-                "id": id_,
-                "kind": c.kind,
-                "exercise_id": c.exercise,
-                "pattern": c.pattern,
-                "value": c.value,
-            }
+            {"id": id_, **record_columns.niggle_constraint(c)}
             for id_, c in zip(constraint_ids, record.constraints, strict=True)
         ],
     )
@@ -105,9 +102,7 @@ def _raise_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         w.conn,
         {
             "id": niggle_id,
-            "opened": (record.opened or record.date).isoformat(),
-            "site": record.site,
-            "rehab_session_id": rehab.session if rehab else None,
+            **record_columns.niggle(record),
             "draft_hash": w.stamp["draft_hash"],
             "recorded_at": w.stamp["recorded_at"],
         },
@@ -116,13 +111,8 @@ def _raise_niggle(w: Writing, record: NiggleRecord, niggle_id: str) -> None:
         niggles.insert_rehab_session(
             w.conn,
             {
-                "session_id": rehab.session,
                 "niggle_id": niggle_id,
-                "title": rehab.title,
-                "tier": rehab.tier,
-                "cadence": rehab.cadence,
-                "location": rehab.location,
-                "lines": list(rehab.lines),
+                **record_columns.rehab_session(rehab),
                 "draft_hash": w.stamp["draft_hash"],
                 "recorded_at": w.stamp["recorded_at"],
             },
@@ -139,44 +129,81 @@ def _library_exercise(conn: Connection, exercise_id: str, where: str) -> None:
 
 def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> None:
     if record.follow_up is None:
-        about = w.stored_ref(record.about, "[[follow_up]] about") if record.about else None
+        if record.about:
+            w.stored_ref(record.about, "[[follow_up]] about")
+        if record.condition:
+            _check_condition(w.conn, record.condition)
         follow_ups.insert_follow_up(
-            w.conn,
-            w.row(
-                id=follow_up_id,
-                raised=record.date.isoformat(),
-                text=record.raised_text,
-                about=str(about) if about else None,
-            ),
+            w.conn, w.row(id=follow_up_id, **record_columns.follow_up(record, w.resolve))
         )
     elif not follow_ups.exists(w.conn, follow_up_id):
         raise Invalid(
             "draft_ref_unresolved", f"[[follow_up]] names {follow_up_id}, which is not stored"
         )
-    elif record.kind == "deferred":
-        _check_deferred(w.conn, follow_up_id, record)
+    elif record.kind in ("kept", "deferred"):
+        _check_kept_open(w.conn, follow_up_id, record)
     (event_id,) = next_ids(w.conn, "follow_up_event", "fe-", 1)
     follow_ups.insert_event(
         w.conn,
         w.row(
             id=event_id,
             follow_up_id=follow_up_id,
-            date=record.date.isoformat(),
-            kind=record.kind,
-            due=record.due.isoformat() if record.due else None,
-            text=record.text,
+            **record_columns.follow_up_event(record),
         ),
     )
 
 
-def _check_deferred(conn: Connection, follow_up_id: str, record: FollowUpRecord) -> None:
-    previous = follow_ups.last_due(conn, follow_up_id)
+def _check_kept_open(conn: Connection, follow_up_id: str, record: FollowUpRecord) -> None:
+    """The event against what the follow-up waits for so far. An unchanged condition may name a
+    line a later version removed: the step stays open."""
+    previous = follow_ups.last_kept(conn, follow_up_id)
+    condition = None if record.condition is None else record.condition.describe()
+    if record.condition is not None and condition != previous["condition"]:
+        _check_condition(conn, record.condition)
+    if record.kind == "deferred":
+        _check_deferred(follow_up_id, record, previous)
+    elif record.due is None and condition is None and (previous["due"] or previous["condition"]):
+        raise Invalid(
+            "state_conflict",
+            f"[[follow_up]] kept {follow_up_id} names neither its due date nor its condition; "
+            "restate the one that stands or give its replacement",
+        )
+
+
+def _check_deferred(follow_up_id: str, record: FollowUpRecord, previous: Row) -> None:
+    if record.condition is not None:
+        if record.condition.describe() == previous["condition"]:
+            raise Invalid(
+                "state_conflict",
+                f"[[follow_up]] deferred {follow_up_id} to the condition it already has; a "
+                "deferral gives a later due date or a different condition",
+            )
+        return
     due = record.due.isoformat() if record.due else ""
-    if previous is not None and due <= previous:
+    earliest = str(previous["due"] or record.date.isoformat())
+    if due <= earliest:
+        named = "due date" if previous["due"] else "deferral on"
         raise Invalid(
             "state_conflict",
             f"[[follow_up]] deferred {follow_up_id} to {due}, which is not later than its "
-            f"due date {previous}; a deferral moves the due date later",
+            f"{named} {earliest}; a deferral moves the due date later",
+        )
+
+
+def _check_condition(conn: Connection, condition: Condition) -> None:
+    exercise = condition.exercise
+    if condition.kind == "target_reached":
+        _library_exercise(conn, str(exercise), "[[follow_up]] condition")
+    if condition.kind != "ladder_finished":
+        return
+    version = programs.latest(conn)
+    session = str(condition.session)
+    line = None if version is None else version.form.line(session, str(exercise))
+    if not on_a_ladder(line):
+        raise Invalid(
+            "state_conflict",
+            f"[[follow_up]] condition names {session}/{exercise}, which is no ladder line of the "
+            "version in force; a ladder line is named by its first rung's exercise",
         )
 
 
@@ -191,22 +218,14 @@ def write_decision(w: Writing, record: DecisionRecord, decision_id: str) -> None
         _library_exercise(w.conn, record.exercise, "[[decision]]")
     if record.kind == "ladder_rung":
         _check_rung(w.conn, record)
-    evidence = [str(w.stored_ref(ref, "[[decision]] evidence")) for ref in record.evidence]
-    until = _until(w.today, record)
+    if record.kind == "stall_step":
+        _check_priority_lift(w.conn, required(record.exercise))
+    for ref in record.evidence:
+        w.stored_ref(ref, "[[decision]] evidence")
+    _check_until(w.today, record)
     target = _retired_target(w.conn, record) if record.kind == "retire" else None
     decisions.insert_decision(
-        w.conn,
-        w.row(
-            id=decision_id,
-            kind=record.kind,
-            session_id=record.session,
-            exercise_id=record.exercise,
-            params=dict(record.params),
-            until=until.isoformat() if until else None,
-            because=record.because,
-            text=record.text,
-            evidence=evidence,
-        ),
+        w.conn, w.row(id=decision_id, **record_columns.decision(record, w.resolve, w.today))
     )
     if target is not None:
         decisions.retire(w.conn, target, decision_id)
@@ -248,7 +267,17 @@ def _check_rung(conn: Connection, record: DecisionRecord) -> None:
         )
 
 
-def _until(today: datetime.date, record: DecisionRecord) -> datetime.date | None:
+def _check_priority_lift(conn: Connection, exercise: str) -> None:
+    stored = goals.current(conn)
+    if stored is None or exercise not in stored.goal.priority_lifts:
+        raise Invalid(
+            "state_conflict",
+            f"[[decision]] stall_step names {exercise}, which is no priority lift of the current "
+            "Goal; only a priority lift is given stall steps",
+        )
+
+
+def _check_until(today: datetime.date, record: DecisionRecord) -> None:
     if record.kind == "override":
         latest = today + datetime.timedelta(days=OVERRIDE_DECISION_DAYS)
         if record.until and record.until > latest:
@@ -258,15 +287,13 @@ def _until(today: datetime.date, record: DecisionRecord) -> datetime.date | None
                 f"the latest is {latest}",
             )
     if record.kind == "decline_ceiling":
-        sunday = today + datetime.timedelta(days=6 - today.weekday())
+        sunday = record_columns.sunday_of(today)
         if record.until and record.until != sunday:
             raise Invalid(
                 "state_conflict",
                 f"[[decision]] decline_ceiling lasts to the Sunday of the week it is made in, "
                 f"{sunday}; drop until or give that date",
             )
-        return sunday
-    return record.until
 
 
 def _retired_target(conn: Connection, record: DecisionRecord) -> str:
@@ -291,22 +318,12 @@ def write_annotation(w: Writing, record: AnnotationRecord, annotation_id: str) -
     if record.withdraws is not None:
         _withdraw_annotation(w, annotation_id, record.withdraws)
         return record.withdraws
-    target = w.stored_ref(required(record.target), "[[annotation]] target")
-    params = dict(record.params) if record.params else None
-    if params and record.kind == "match":
-        planned = Ref.parse(str(params["planned_session"]))
-        params["planned_session"] = str(w.stored_ref(planned, "[[annotation]] match"))
+    w.stored_ref(required(record.target), "[[annotation]] target")
+    if record.params and record.kind == "match":
+        planned = Ref.parse(str(record.params["planned_session"]))
+        w.stored_ref(planned, "[[annotation]] match")
     annotations.insert_annotation(
-        w.conn,
-        w.row(
-            id=annotation_id,
-            kind=record.kind,
-            target=str(target),
-            params=params,
-            because=record.because,
-            text=record.text,
-            withdraws=None,
-        ),
+        w.conn, w.row(id=annotation_id, **record_columns.annotation(record, w.resolve))
     )
     return None
 

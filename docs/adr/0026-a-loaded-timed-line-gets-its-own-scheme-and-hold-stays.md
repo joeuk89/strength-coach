@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-11-27
+amended: 2026-12-24 by #374 (Hevy notes are shown at the check-in; code still never interprets one)
 ---
 
 # A loaded timed line gets its own scheme, `timed_load`, and `hold` stays as it is
@@ -22,7 +23,7 @@ the scheme on any other template (`template_untimed`).
 - **A progression option on `hold`.** Rejected: a param that turns `hold` into a progressing
   scheme gives one name two rules, and every reader of `hold` (the stall table, the cadence
   table, the check-in's `rpe_missing`, conditioning lines) would have to ask which one it is.
-- **Read the effort from Hevy's set note.** Rejected: set notes stay unread by code
+- **Read the effort from the Hevy note.** Rejected: code shows a Hevy note and never interprets it
   (`docs/spec/check-in.md`), and a number typed into free text is not a typed field.
 
 ## Consequences

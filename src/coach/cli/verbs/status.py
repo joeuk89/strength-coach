@@ -1,6 +1,7 @@
 import datetime
 
 from coach.cli.declaration import Declaration, Example, InInstance, InstanceCall, Json, Outcome
+from coach.cli.deep_reasons import DEEP_REASONS_SCHEMA
 from coach.cli.generated import drifted
 from coach.cli.instance import open_instance_store
 from coach.cli.kit import read_kit_files
@@ -79,6 +80,7 @@ def _check_in(due: CheckInDue) -> Json:
         "due": due.due,
         "due_on": due.due_on.isoformat() if due.due_on else None,
         "tier": due.tier,
+        "reasons": [r.describe() for r in due.reasons],
         "catch_up": due.catch_up,
         "window": (
             None
@@ -199,6 +201,7 @@ OUTPUT: Json = {
             due=BOOLEAN,
             due_on=_nullable("string"),
             tier={"enum": ["light", "deep"]},
+            reasons=DEEP_REASONS_SCHEMA,
             catch_up=BOOLEAN,
             window=_object(True, start=DATE, end=DATE),
         ),

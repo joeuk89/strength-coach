@@ -10,10 +10,9 @@ from coach.core.closed_week.week import ClosedWeek
 from coach.core.config import Units
 from coach.core.e1rm import e1rm
 from coach.core.exposure import Exposure
-from coach.core.line_history import newest_first, ordinary, since_redesign
 from coach.core.linear import resets
+from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.phase_trend import observed_rate, phase_condition_met
-from coach.core.prescription import DecisionInForce
 from coach.core.program.form import Line, ProgramForm
 from coach.core.progress import (
     PRECISION,
@@ -27,11 +26,12 @@ from coach.core.progress import (
     best_set,
     milestone_read,
 )
-from coach.core.stall import JudgedLine, judged_line, stall_streak
 from coach.services.cadence import cadence_signals, closed_spans
-from coach.services.closed_weeks import ClosedWeeks, closed_weeks
+from coach.services.closed_weeks import ClosedWeeks, WeekLog
 from coach.services.history import read_history
-from coach.services.ladders import RUNG_DECISIONS, ladder_reads, standing_line
+from coach.services.ladders import ladder_reads
+from coach.services.lift_stalls import JudgedLift, judged_priority_lifts, stall_steps_taken
+from coach.services.next_steps import next_steps
 from coach.store import annotations, check_ins, decisions, goals, phases, programs, readings
 from coach.store.connection import Connection
 
@@ -47,46 +47,34 @@ def progress(
     bodyweight_units: Units,
     zone: datetime.tzinfo,
     full: bool = False,
+    log: WeekLog | None = None,
 ) -> Progress:
-    closed = closed_weeks(conn, units)
+    """`log` is the closed-week log already built for the same store, if any."""
+    log = log or WeekLog(conn, units)
+    closed = log.closed_by(check_ins.current_windows(conn))
     spans = closed_spans(closed)
     block = spans[-1] if spans else None
     dosed = _weeks_in(closed, block)
-    exposures = read_history(conn, units).lifting
-    versions = programs.newest_first(conn)
-    form = versions[0].form if versions else None
-    adopted = versions[0].adopted_on if versions else None
-    stored = _goal(conn)
-    priority = stored.goal.priority_lifts if stored else ()
+    exposures = read_history(conn, units, log).lifting
+    version = programs.latest(conn)
+    form = version.form if version else None
+    stored = goals.current(conn)
     signals = cadence_signals(conn, closed, units=units, on=on, zone=zone)
     by_exercise = {str(s.scope.exercise_id): s.code for s in signals}
-    rungs = decisions.in_force_dated(conn, on, RUNG_DECISIONS, zone)
-    opened = programs.block_opened(conn)
-    redesigned = None if opened is None else datetime.date.fromisoformat(opened)
-    weigh_ins = {
-        datetime.date.fromisoformat(str(r["date"])): float(str(r["kg"]))
-        for r in readings.live(conn, "weigh_in")
-    }
+    weigh_ins = readings.weigh_ins(conn)
     return Progress(
         block=block,
         lifts=tuple(
-            _lift(
-                exercise,
-                form,
-                exposures,
-                spans,
-                _scheme_since(versions, exercise),
-                redesigned,
-                on,
-                by_exercise.get(exercise),
-                rungs,
-                adopted,
-            )
-            for exercise in priority
+            _lift(lift, form, exposures, spans, on, by_exercise.get(lift.exercise_id))
+            for lift in judged_priority_lifts(conn, on=on, units=units, zone=zone, log=log)
         ),
+        stall_steps=stall_steps_taken(conn, on=on, zone=zone),
         milestones=tuple(
-            milestone_read(m, exposures, weigh_ins, units)
+            milestone_read(m, exposures, weigh_ins, units, LoadOrder.of_lift(form, m.exercise))
             for m in (stored.goal.milestones if stored else ())
+        ),
+        next_steps=next_steps(
+            conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
         ),
         ladders=ladder_reads(conn, units=units, on=on, zone=zone),
         dose=_dose(dosed),
@@ -99,97 +87,44 @@ def progress(
     )
 
 
-def newest_day(conn: Connection, units: Units) -> datetime.date | None:
+def newest_day(conn: Connection, units: Units, zone: datetime.tzinfo) -> datetime.date | None:
     """The newest day the store records a logged exposure, a live weigh-in, a current
-    Check-in's window end or the open Phase's start."""
+    Check-in's window end, a stall step or the open Phase's start."""
     phase = phases.in_force(conn)
     days = [
         *(e.date for e in read_history(conn, units).exposures),
-        *(datetime.date.fromisoformat(str(r["date"])) for r in readings.live(conn, "weigh_in")),
+        *readings.weigh_ins(conn),
         *(end for _, end in check_ins.current_windows(conn)),
+        *(step.on for step in decisions.stall_steps(conn, zone)),
         *((phase.opened,) if phase else ()),
     ]
     return max(days, default=None)
 
 
-def _goal(conn: Connection) -> goals.StoredGoal | None:
-    goal_id = goals.current_id(conn)
-    return goals.get(conn, goal_id) if goal_id else None
-
-
 def _lift(
-    exercise: str,
+    lift: JudgedLift,
     form: ProgramForm | None,
     exposures: Sequence[Exposure],
     spans: Sequence[BlockSpan],
-    since: datetime.date | None,
-    redesigned: datetime.date | None,
     today: datetime.date,
     signal: str | None,
-    rungs: Sequence[DecisionInForce],
-    adopted: datetime.date | None,
 ) -> LiftProgress:
-    judged = judged_line(form, exercise)
+    exercise = lift.exercise_id
+    line = lift.judged.line if lift.judged else None
     read = spans[-BLOCKS_READ:]
-    at_end = tuple((s.id, _e1rm(exposures, exercise, s.end + _DAY)) for s in read)
-    judged_history = (
-        ordinary(
-            newest_first(
-                e
-                for e in exposures
-                if e.session_id in (None, judged.session_id)
-                and (since is None or since <= e.date)
-                and e.date <= today
-            )
-        )
-        if judged
-        else ()
-    )
     return LiftProgress(
         exercise_id=exercise,
-        scheme=judged.line.scheme.name if judged else None,
+        scheme=line.scheme.name if line else None,
         e1rm_now=_e1rm(exposures, exercise, today + _DAY),
-        e1rm_by_block=at_end,
+        e1rm_by_block=tuple((s.id, _e1rm(exposures, exercise, s.end + _DAY)) for s in read),
         change_over_block=_change(exposures, exercise, read[-1:]),
         change_over_three=_change(exposures, exercise, read),
-        best=best_set(exposures, exercise),
-        stall_streak=_stall_streak(
-            judged, since_redesign(judged_history, redesigned), rungs, adopted
-        ),
-        resets=_resets(judged.line if judged else None, judged_history),
+        best=best_set(exposures, exercise, LoadOrder.of_lift(form, exercise)),
+        stall_streak=len(lift.stall.stall.streak) if lift.stall else 0,
+        resets=_resets(line, lift.history),
         signal=signal,
+        stall=lift.stall,
     )
-
-
-def _stall_streak(
-    judged: JudgedLine | None,
-    history: Sequence[Exposure],
-    rungs: Sequence[DecisionInForce],
-    adopted: datetime.date | None,
-) -> int:
-    """Read on the judged line, a ladder's from its standing rung's exercise's exposures that
-    count on that rung; 0 when it has none."""
-    if judged is None:
-        return 0
-    standing, counted = standing_line(
-        judged.line, judged.session_id, rungs, history, adopted=adopted
-    )
-    return len(stall_streak(standing, [e for e in counted if e.exercise_id == standing.exercise]))
-
-
-def _scheme_since(versions: Sequence[programs.VersionRow], exercise: str) -> datetime.date | None:
-    """The adoption date of the oldest version in the unbroken run giving the exercise's judged
-    line its current scheme."""
-    current = judged_line(versions[0].form, exercise) if versions else None
-    if current is None:
-        return None
-    since: datetime.date | None = None
-    for version in versions:
-        judged = judged_line(version.form, exercise)
-        if judged is None or judged.line.scheme.name != current.line.scheme.name:
-            break
-        since = version.adopted_on
-    return since
 
 
 def _e1rm(exposures: Sequence[Exposure], exercise: str, on: datetime.date) -> float | None:
@@ -211,7 +146,7 @@ def _resets(line: Line | None, history: Sequence[Exposure]) -> int:
     if line is None or line.scheme.name != "linear":
         return 0
     on_line = [e for e in history if e.exercise_id == line.exercise]
-    loads = [e.top_load for e in on_line if e.top_load is not None]
+    loads = [top for e in on_line if (top := e.top_load(BAND_RESISTS)) is not None]
     return len(resets(line, on_line, None, loads[0].mode)) if loads else 0
 
 

@@ -27,8 +27,10 @@ or delete it; after adding overrides, `coach plan draft --refresh <path>` adds t
 warning recurring unchanged takes a standing `leave_warning` Decision, its key undated.
 - **Stalls.** `stall_streak` wants `hold`, `restate_sets` or `swap_exercise`, chosen by the
   emphasis. Under hypertrophy, read dose against target: a flat line early in a block wants sets,
-  late it wants the deload. On a priority lift, read the e1RM trend, not the week; a flat block
-  is normal, not a crisis, and a new scheme is the program version's question, not this week's.
+  late it wants the deload. On a priority lift, answer with its current stall step, not a choice of
+  the three. `stall` in `coach progress` gives it: the newest taken, or `next` once due. `check`
+  holds the line, `sets` restates them, and the later ones are the program version's. `falling`:
+  settle recovery first. `holding`: hold.
 - **Rungs.** `rung_met`: the standing rung met its criterion and the next is offered. Ask the
   athlete in training terms; on their yes record a `ladder_rung` Decision naming the next rung,
   reason `progress`, or acknowledge the warning with the reason to hold. Never move a rung by
@@ -62,10 +64,17 @@ warning recurring unchanged takes a standing `leave_warning` Decision, its key u
   A changed answer midweek is recorded again and the week replanned.
 - **Pins.** `pin_load_capped`: a recovery ceiling lowered a pin or left it with no effect.
   Lower the pin to the prescribed load, remove it, or acknowledge the warning with the reason.
+  `pin_load_no_effect`: the line bears no load. Remove the pin.
   `load_too_light`: offer its suggested load; on the athlete's yes pin it, or the load they name,
   and acknowledge the warning. Never invent the load.
+  `load_too_heavy`: the last top set was too heavy, so the load holds. Ask whether it was a one-off,
+  unless the check-in's notes say. If not, pin the suggested load and acknowledge the warning; if
+  so, only acknowledge it and the load repeats.
 - **Rack.** `frozen_load_off_rack`: a load in the plan in force is gone from the location's
   rack. Say which planned loads move and to what, each load from the Draft.
+- **Next steps.** `followup_condition_met`: a move agreed for later is ready. It takes no
+  acknowledgement. Ask the athlete; on their yes make the move, in the program version when it
+  changes the program, and record the follow-up `resolved`, or `deferred` or `dropped` on a no.
 - **Drift.** `routine_drift`: the athlete changed a routine in Hevy. Its changes name the
   session, the exercise, the set and the planned and found values. Keep the change with the
   athlete's reason, or let this week's plan replace it; ask them which, in those words, when
@@ -82,4 +91,5 @@ Run the verb's dry run and tell the athlete what it will record, every load quot
 nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
-`coach status`, `coach plan draft`, `coach plan apply`, `coach query`, `coach record`
+`coach status`, `coach plan draft`, `coach plan apply`, `coach progress`, `coach query`,
+`coach record`

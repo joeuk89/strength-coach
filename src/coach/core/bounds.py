@@ -10,9 +10,7 @@ from coach.core.ceilings import (
     ILLNESS,
     ILLNESS_RPE_CAP,
     constraints_on,
-    easier,
     fewest_reps,
-    harder,
     illness_cap,
     niggle_load_caps,
     reps_within_model,
@@ -33,6 +31,7 @@ from coach.core.e1rm import E1rm, model_load
 from coach.core.exposure import Exposure
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.load import Load, LoadMode
+from coach.core.load_order import LoadOrder
 from coach.core.prescription import (
     ExerciseFacts,
     NiggleConstraint,
@@ -83,6 +82,7 @@ class LineContext:
     unpinned: Unpinned | None = None
     e1rm: E1rm | None = None
     rung_exercises: tuple[str, ...] = ()
+    scheduled_gap: int = 0
 
 
 @dataclass(frozen=True)
@@ -157,6 +157,10 @@ class _Bounding:
         return Bounded(self.sets, first, cap, self._test(), set_loads=set_loads)
 
     @property
+    def order(self) -> LoadOrder:
+        return LoadOrder.of_line(self.context.line)
+
+    @property
     def load(self) -> Load | None:
         """The single load of a line that carries one."""
         return self.loads[0] if self.loads and not self.per_set else None
@@ -170,6 +174,7 @@ class _Bounding:
             session_id=request.planned.session_id,
             on=request.planned.date,
             rungs=self.context.rung_exercises,
+            scheduled_gap=self.context.scheduled_gap,
         )
         band = return_band(days.days)
         if band is not None:
@@ -193,15 +198,15 @@ class _Bounding:
     def _return_band_load(self, band: Band, days: int, cause: str) -> None:
         base = self.context.scheme_load
         if base is not None and self.context.anchor_top is not None:
-            base = easier(base, self.context.anchor_top)
+            base = self.order.easier(base, self.context.anchor_top)
         if base is not None:
             target = self._band_load(band, base)
             pin = self._pin()
-            if pin is not None and not harder(pin, target):
+            if pin is not None and not self.order.harder(pin, target):
                 target = pin
             if target != self.load:
                 self._lower("cut", (target,), cause)
-            if pin is not None and harder(pin, target):
+            if pin is not None and self.order.harder(pin, target):
                 self._raise(
                     "return_band_disagrees",
                     {
@@ -220,13 +225,14 @@ class _Bounding:
             rungs = cast(Sequence[float], self.context.line.scheme.params.get("rungs", ()))
             if rungs:
                 return rungs_back(rungs, base, band.rungs_back)
-        if base.mode == "assisted":
+        if self.order.assists(base.mode):
             return base
         return replace(base, amount=round(base.amount * band.load_factor, 4))
 
     def _light_cut(self, light_week: PlanOverride) -> None:
         shape = light_shape(self.context.request.version.form.deload, light_week.params)
-        if self.loads and shape.load_cut_pct and self.loads[0].mode != "assisted":
+        assisted = bool(self.loads) and self.order.assists(self.loads[0].mode)
+        if self.loads and shape.load_cut_pct and not assisted:
             factor = 1 - shape.load_cut_pct / 100
             cut = tuple(replace(load, amount=round(load.amount * factor, 4)) for load in self.loads)
             self._lower("cut", cut, "light")
@@ -251,11 +257,11 @@ class _Bounding:
             return
         strictest, by = caps[0]
         for cap, constraint in caps[1:]:
-            if harder(strictest, cap):
+            if self.order.harder(strictest, cap):
                 strictest, by = cap, constraint
         self.load_ceilings.append(strictest)
         pin = self._pin()
-        if pin is not None and harder(pin, strictest):
+        if pin is not None and self.order.harder(pin, strictest):
             self._raise(
                 "recovery_ceiling_exceeded",
                 {
@@ -317,7 +323,7 @@ class _Bounding:
         if not self.loads:
             return False
         found = self.context.e1rm
-        if found is None or self.loads[0].mode == "assisted":
+        if found is None or self.order.assists(self.loads[0].mode):
             return self._clip_to_anchor(cap)
         self.sets = reps_within_model(self.sets, cap)
         reps = self._limiting_reps()
@@ -400,7 +406,7 @@ class _Bounding:
         if rack is not None:
             limit = round_to_rack(rack, limit, "cut").load
         self.load_ceilings.append(limit)
-        if pin is not None and harder(pin, limit):
+        if pin is not None and self.order.harder(pin, limit):
             self._off_grid(
                 pin,
                 [limit.amount],
@@ -456,15 +462,15 @@ class _Bounding:
             return None
         single = model_load(found.load, 1, TEST_RPE).as_mode(self.context.mode)
         for ceiling in self.load_ceilings:
-            single = easier(single, ceiling)
+            single = self.order.easier(single, ceiling)
         rack = self.context.rack
         return single if rack is None else round_to_rack(rack, single, "cut").load
 
     def _limit(self, step: str, ceiling: Load, cause: str, *, lowers_rounding: bool = True) -> bool:
         """Every load over `ceiling` lowered to it; whether any was."""
-        if not any(harder(load, ceiling) for load in self.loads):
+        if not any(self.order.harder(load, ceiling) for load in self.loads):
             return False
-        limited = tuple(easier(load, ceiling) for load in self.loads)
+        limited = tuple(self.order.easier(load, ceiling) for load in self.loads)
         if lowers_rounding:
             self._lower(step, limited, cause)
         else:

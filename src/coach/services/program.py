@@ -19,7 +19,7 @@ from coach.core.load import Load, LoadMode
 from coach.core.program.checks import AdoptContext, OpenBlock, violations
 from coach.core.program.defaults import Filled, fill
 from coach.core.program.diff import ProgramDiff, diff
-from coach.core.program.estimate import session_estimate
+from coach.core.program.estimate import longest_estimate
 from coach.core.program.fold import Folded, fold_overrides
 from coach.core.program.form import AcknowledgeEntry, Line, ProgramForm
 from coach.core.program.parse import parse_program_draft
@@ -73,6 +73,7 @@ class ShowResult:
     because: str
     sessions: tuple[tuple[str, int], ...]
     ladders: tuple[ShownLadder, ...] = ()
+    line_weeks: tuple[tuple[LineRef, tuple[str, ...]], ...] = ()
 
 
 def adopt(
@@ -231,6 +232,12 @@ def show(conn: Connection, *, units: Units, zone: datetime.tzinfo) -> ShowResult
             for line in session.lines
             if (ladder := line.ladder) is not None
         ),
+        line_weeks=tuple(
+            (LineRef(session.id, line.exercise), line.weeks)
+            for session in version.form.sessions
+            for line in session.lines
+            if line.weeks is not None
+        ),
     )
 
 
@@ -303,8 +310,7 @@ def _carried(entry: AcknowledgeEntry, next_id: str) -> AcknowledgeEntry:
 
 
 def _current_goal(conn: Connection) -> Goal | None:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     return stored.goal if stored else None
 
 
@@ -420,7 +426,7 @@ def _session_estimates(form: ProgramForm) -> tuple[Mapping[str, object], ...]:
         {
             "id": session.id,
             "minutes": session.minutes,
-            "estimate": session_estimate(session),
+            "estimate": longest_estimate(form, session),
         }
         for session in form.sessions
     )

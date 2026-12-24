@@ -32,15 +32,20 @@ show. One message; follow up only for a gap that blocks the design.
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
   close. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
-  double progression elsewhere, a ladder while a lift is assisted. A coarse rack, a new lift or
-  a technique lift stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
+  double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
+  back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
+  stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
+- **Line weeks.** `weeks = ["D"]` runs a line only in those rotation weeks: a heavy single once a
+  rotation, or accessories that alternate. The rest of the session stays weekly and keeps its
+  history, so never copy a session to vary one line.
 - **Ladders.** A line with no load to add whose next step is a different exercise or a harder
   way of doing the same one gets an `exercise_ladder`; a loaded lift moves through its scheme and
-  the cadence signals. Rungs may share an exercise when they differ in `sets` or `cues`: tempo is
-  prose in the cues, a longer hold is its own rung. A timed line meant to progress goes on an
-  `exercise_ladder` with duration rungs; a loaded carry meant to progress goes on `timed_load`,
-  on a custom `weight_duration` exercise with a `start_load` (a built-in carry logs distance).
+  the cadence signals. Rungs may share an exercise when they differ in `sets`, `cues` or
+  `start_load`, so one ladder can go from bands to harder variants: tempo is prose in the cues, a
+  longer hold is its own rung. A timed line meant to progress goes on an `exercise_ladder` with
+  duration rungs; a loaded carry meant to progress goes on `timed_load`, on a custom `weight_duration`
+  exercise with a `start_load` (a built-in carry logs distance).
   A stance gets its own exercise only when the athlete wants it as its own history.
   Never a whole ladder in one rung's `cues`. The line opens on rung 1, and the rung it stands on
   is a `ladder_rung` Decision, never an edit to the version. Answer `ladder_top` at a block
@@ -60,10 +65,19 @@ show. One message; follow up only for a gap that blocks the design.
   Decision citing the flag. A stalled double-progression line wants sets, a swap or a new rep
   range, never a new scheme. RPE rising everywhere is fatigue for the deload policy; on one
   line it is technique or a niggle.
+- **Stall steps.** On a stalled priority lift, make the change its current stall step names: the
+  newest taken if the program does not have it yet, or `next` once due. `check` changes nothing,
+  then come `sets`, a `variation`, and only as the `last_resort` a swap, or a new scheme a signal
+  lists. Record it as a `stall_step` Decision with the reason, unless the check-in already did.
+  `falling`: settle recovery first. `holding`: no step.
 - **Emphasis and Phase.** The Goal's kind unless this block serves it better another way
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
+  record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
+  `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a
+  block written ahead.
 - **Kind.** A swap, a scheme change or a session changed inside the same split is an `amend`.
   A new split, emphasis or Phase is a `redesign`; one mid-block is acknowledged with why the
   block cannot finish (`block_open_at_redesign`).
@@ -79,4 +93,4 @@ nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`

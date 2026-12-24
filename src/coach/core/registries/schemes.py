@@ -16,18 +16,27 @@ type ParamType = Literal[
     "rungs",
     "criterion",
 ]
-type SetGroupShape = Literal["any", "one_working", "one_timed", "top_then_backoffs", "count_only"]
+type SetGroupShape = Literal[
+    "any",
+    "one_working",
+    "one_timed",
+    "one_or_top_then_backoff",
+    "top_then_backoffs",
+    "count_only",
+]
 type RpeOn = Literal["every_working", "top", "none"]
 
 
 @dataclass(frozen=True)
 class Param:
-    """`default` is `None` when the form must state the param; `keys` are a table param's."""
+    """`default` is `None` when the form must state the param; `keys` are a table param's.
+    `needs_back_off` allows the param only on a line with a back-off group."""
 
     name: str
     type: ParamType
     default: int | float | Mapping[str, object] | None = None
     keys: tuple[str, ...] = ()
+    needs_back_off: bool = False
 
     @property
     def required(self) -> bool:
@@ -42,6 +51,8 @@ class Param:
             row["default"] = dict(default) if isinstance(default, Mapping) else default
         if self.keys:
             row["keys"] = list(self.keys)
+        if self.needs_back_off:
+            row["needs_back_off"] = True
         return row
 
 
@@ -146,12 +157,15 @@ SCHEMES = Registry(
             "assistance_ladder",
             "line",
             title="assistance ladder",
-            reads="reps at RPE on the current rung",
-            params=(Param("rungs", "loads"),),
+            reads="the top group's reps at RPE on the current rung",
+            params=(
+                Param("rungs", "loads"),
+                Param("back_off_rungs", "integer", 1, needs_back_off=True),
+            ),
             set_types=("working",),
-            set_groups="one_working",
+            set_groups="one_or_top_then_backoff",
             rpe_on="every_working",
-            opening="the first rung",
+            opening="the first rung, the back-offs with it",
             cadence_signals=("cadence_slow",),
         ),
         Scheme(

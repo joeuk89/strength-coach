@@ -128,7 +128,83 @@ def m0006(conn: sqlite3.Connection) -> None:
     rebuild_table(conn, "status_span", STATUS_SPAN_V7)
 
 
-MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006)
+PROGRAM_LINE_V8 = """CREATE TABLE program_line (
+  version_id  TEXT NOT NULL,
+  session_id  TEXT NOT NULL,
+  exercise_id TEXT NOT NULL REFERENCES exercise(id),
+  position    INTEGER NOT NULL,            -- order within the session
+  load_mode   TEXT,                        -- NULL means the exercise's
+  set_groups  TEXT NOT NULL,               -- JSON [{count, type, reps|duration_s, rpe}]
+  rest_s      INTEGER,
+  cues        TEXT,
+  scheme      TEXT NOT NULL,               -- JSON {name, ...params}, filled
+  start_load  REAL,                        -- athlete units, per hand where per hand
+  superset    TEXT,
+  weeks       TEXT,                        -- JSON [rotation week name]; NULL means every week
+  PRIMARY KEY (version_id, session_id, exercise_id),
+  FOREIGN KEY (version_id, session_id) REFERENCES program_session(version_id, session_id),
+  UNIQUE (version_id, session_id, position)
+)"""
+
+
+def m0007(conn: sqlite3.Connection) -> None:
+    """The rotation weeks a program line runs in. Every line already held names none, so it runs in
+    every week, as it did."""
+    rebuild_table(conn, "program_line", PROGRAM_LINE_V8)
+
+
+FOLLOW_UP_EVENT_V9 = """CREATE TABLE follow_up_event (             -- the raising event is 'kept' with the first due date or condition, if any
+  id           TEXT PRIMARY KEY,
+  follow_up_id TEXT NOT NULL REFERENCES follow_up(id),
+  date         TEXT NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('deferred','kept','resolved','dropped')),
+  due          TEXT,                       -- kept: the due date set or confirmed; deferred: moved later than the previous due (a record-time check)
+  condition_kind TEXT CHECK (condition_kind IN ('ladder_finished','target_reached','bodyweight_at_or_below','bodyweight_at_or_above','athletes_word')),
+  condition    TEXT,                       -- JSON by kind: {session, exercise}, {exercise, target}, {value} or {text} (goals.md)
+  text         TEXT,
+  check_in     TEXT REFERENCES check_in(id),
+  draft_hash   TEXT NOT NULL,
+  recorded_at  TEXT NOT NULL,
+  CHECK (due IS NULL OR condition_kind IS NULL),
+  CHECK ((condition_kind IS NULL) = (condition IS NULL)),
+  CHECK (kind <> 'deferred' OR due IS NOT NULL OR condition_kind IS NOT NULL)
+)"""  # noqa: E501
+
+
+FOLLOW_UP_CURRENT_V9 = """CREATE VIEW follow_up_current AS           -- latest event per follow-up
+  SELECT f.id AS follow_up_id, f.text, f.about, e.kind, e.due, e.condition_kind, e.condition
+  FROM follow_up f JOIN follow_up_event e ON e.follow_up_id = f.id
+  WHERE e.id = (SELECT id FROM follow_up_event WHERE follow_up_id = f.id ORDER BY date DESC, id DESC LIMIT 1)"""  # noqa: E501
+
+
+def m0008(conn: sqlite3.Connection) -> None:
+    """A follow-up event with a due date, a condition or neither. Every event already held keeps
+    its due date and carries no condition."""
+    conn.execute("DROP VIEW follow_up_current")
+    rebuild_table(conn, "follow_up_event", FOLLOW_UP_EVENT_V9)
+    conn.execute(FOLLOW_UP_CURRENT_V9)
+
+
+DECISION_KINDS_V9 = "'against_research','ladder_rung','retire')"
+DECISION_KINDS_V10 = "'against_research','ladder_rung','stall_step','retire')"
+
+
+def m0009(conn: sqlite3.Connection) -> None:
+    """The Decision kind `stall_step`."""
+    widen_checks(conn, "decision", ((DECISION_KINDS_V9, DECISION_KINDS_V10),))
+
+
+MIGRATIONS: tuple[Migration, ...] = (
+    m0001,
+    m0002,
+    m0003,
+    m0004,
+    m0005,
+    m0006,
+    m0007,
+    m0008,
+    m0009,
+)
 
 
 def widen_checks(

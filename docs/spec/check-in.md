@@ -45,7 +45,7 @@ answer lands:
 | Sleep | Sleep night rows, source `check_in`: every night under 7 hours with its hours, the other nights optional. A period mean is not a night and is stored nowhere; the read may quote it, and when it is all the athlete has it is kept verbatim as an athlete note |
 | Weight | Weigh-in, source `check_in` |
 | Niggle reported, aggravated, easing, resolved | Niggle status event |
-| Follow-up disposition | Follow-up event: `kept` (the due date stands, or is set for the first time: the raising event is a `kept`), `deferred` (the due date moves later), `resolved` or `dropped`. A deep check-in gives every open one a disposition |
+| Follow-up disposition | Follow-up event: `kept` (the due date or condition stands, or is set for the first time: the raising event is a `kept`), `deferred` (the due date moves later, or a different condition takes its place), `resolved` or `dropped`. A deep check-in gives every open one a disposition |
 | Free note from the athlete | Athlete note: date, text verbatim, optional `about` reference (planned session, exercise, niggle, follow-up). Never classified by code |
 | A pattern the coach has noticed, or one that stopped holding | Observation raised or retired (ADR 0009) |
 | Phase opened, or the open one closed | Phase row (`goals.md`): the file's `[phase]` table, `kind`, `rate_pct_bw_per_week`, `until` and the reason, or `[phase] close = true` with the reason; the Check-in row is the `opened` or `closed` reference |
@@ -73,8 +73,20 @@ A note is surfaced by rule in three places and nowhere else:
 A note has no lifecycle of its own. Once its window has closed it lives only on the rendered
 record, unless its `about` reference is an open niggle or follow-up, in which case it rides with
 that record until it closes. A note that turns out to be a niggle or a follow-up is cited as
-evidence when the coach raises one; the note is never reclassified. Hevy's own set notes stay on
-the workout and are surfaced from there.
+evidence when the coach raises one; the note is never reclassified. Hevy's own notes stay on
+the workout and are surfaced from there ("Hevy notes").
+
+### Hevy notes
+
+What the athlete typed in Hevy is shown word for word and never interpreted: no code reads a
+number, a reason or a load out of it. An exercise's note sits on its lift's row, with the date and
+session of the exposure, and in `query exposures`; a workout's note sits on its session's row. A
+note with no such row (an optional or unmatched workout, a conditioning exercise, an exercise with
+only warm-ups or none in the library) is listed in the Sessions field's `other_notes`.
+
+An exercise note equal to one a WeekPlan pushed, the superseded plans' included, is not the
+athlete's and is left out. The comparison is of the whole note, white space at its ends aside, so
+a pushed note the athlete added to is shown whole.
 
 ## The record file
 
@@ -94,6 +106,25 @@ follow-up events by a later event, a weigh-in, sleep night or status span by a r
 the same file; a second live reading for one date and source is the violation
 `reading_duplicate`. No edit in place, no delete.
 
+A record in the new file identical to one the superseded check-in wrote, or one an earlier
+check-in it superseded wrote, is **carried** while the stored one is still live: nothing is
+written, its id stands and it keeps its original check-in stamp.
+
+- **What is carried**: every record kind, a withdrawal, an Observation's retirement and the Phase
+  opened or closed. The library does not say who edited it, so an `[[exercise]]` is carried when
+  the library already holds every value it gives.
+- **Identical** is equal after parsing: comments, key order and formatting do not matter. Two
+  identical records in one file match two stored ones, never one twice.
+- **Live** is not withdrawn, superseded, retired or closed; a niggle or follow-up event is live
+  until a later version of the check-in records another for the same date; a Phase's close is
+  live until a later version of the check-in opens another. A record replaced, withdrawn or
+  retired by one the new file also holds is carried with it, unless the file enters it after the
+  withdrawal or retirement: then it is a new record.
+- A `key` on a carried record resolves to its stored id, so a new record can cite it.
+- Changed and new records are written. The result, and the dry run, list carried ids apart from
+  written ones. The same file again lists the same, except an `[[exercise]]` edit it made, which
+  the library now holds and which is listed as carried.
+
 ## Views
 
 All of these are pure functions of the store at a date and are never stored:
@@ -103,29 +134,34 @@ All of these are pure functions of the store at a date and are never stored:
 
   | # | Field | Prefill and ask |
   | --- | --- | --- |
-  | 1 | Header | window, derived tier, catch-up or not, plan in force |
-  | 2 | Sessions | every planned core session in the window: matched (every matched workout, minutes summed over them, session RPE), trained-unlogged, cancelled or missed, a matched session carrying a `miss_tag` read as missed; working sets logged against working sets prescribed and the session's gate result; asks a miss tag per untagged miss and session RPE only where the sets carry none; a near-empty session (`week.md`) has no session RPE and raises `session_near_empty`, and its session RPE is asked only once the athlete says it counted; the against-the-prescription read per session; optional sessions as a done streak |
+  | 1 | Header | window, derived tier, `reasons` (why it is deep, `week.md`, "When a check-in is due"; `asked_for` where only `--tier deep` made it so), catch-up or not, plan in force |
+  | 2 | Sessions | every planned core session in the window: matched (every matched workout, minutes summed over them, session RPE), trained-unlogged, cancelled or missed, a matched session carrying a `miss_tag` read as missed; working sets logged against working sets prescribed and the session's gate result; asks a miss tag per untagged miss and session RPE only where the sets carry none; a near-empty session (`week.md`) has no session RPE and raises `session_near_empty`, and its session RPE is asked only once the athlete says it counted; the against-the-prescription read per session; the Hevy notes on its workouts (`notes`), and in `other_notes` those with no row to sit beside ("Hevy notes"); optional sessions as a done streak. A skipped line of a matched session, core or optional, is its own ask (`skipped_line`, about the exercise): its session, date and prescribed sets, and in `unprescribed` every exercise that session logged and no line prescribed, by its Hevy title where the library has none, since one may be the replacement. The lines are the frozen prescription's, so one the plan dropped is never asked about; nor is any line of a near-empty session, a practice session or a workout that logged no exercise. The answer is an athlete note about the exercise, the session named in its text |
   | 3 | Week kind | the closed week's kind, trained fraction, gate passes (`week.md`) |
   | 4 | Block | hard weeks against the ceiling, triggers fired with evidence refs, the proposal: a light week with the proposed shape (`week.md`), `none` or `skipped (<n> hard weeks)` |
   | 5 | Adherence | figure, weeks counted, state (`ok`, `watch`, `low`, `insufficient`) |
   | 6 | Dose | per muscle and per priority lift (its counted variants included, `week.md`), delivered against the version's target, trailing four-ordinary-week mean |
-  | 7 | Lifts | every lift trained in the window, priority lifts first (`goals.md`), then compounds: the last top set's load, reps and RPE with its exposure's date and session, the e1RM now and before the window, the number of exposures of the lift in the window and `e1rm_from`, the exposure, date and session the e1RM now was read from, which may lie before the window; the rendered record names that source on a row only where it is not the top set's exposure. A timed lift's row adds the logged seconds of each working set and the seconds its line prescribed. A logged RPE is the athlete's answer, on every emphasis: a lift is asked about (`lift_doubt`) only where its log cannot answer or does not add up, read line by line from the against-the-prescription read, and each ask carries its `reason` and, per exposure it rests on, the session, date, logged sets (load, reps, RPE) and prescribed sets: `rpe_missing`, a working set with no RPE where the line's scheme reads one (`program.md`, the line schemes' `rpe` column; never a `hold` line); `reps_short_at_low_rpe`, a set short of the range's bottom at an RPE 1.5 or more under the prescribed; `exposures_disagree`, two exposures of the lift in the window whose best RPE-rated e1RMs are more than 20% apart, both quoted with their e1RM; `effort_missing`, a line on a scheme whose template takes no RPE (`timed_load`, ADR 0026) whose working sets carry none, quoted with each set's position and seconds, the prescribed seconds and the `repair` target `workout:<id>/<exercise>`: the athlete's effort is recorded as a `repair` annotation of `rpe` on each working set, and such a line is never also asked `rpe_missing`. Set notes stay unread. A line whose sets average 1.5 or more under the prescribed RPE is stated on the lift's row (`under_authored_rpe`: session, date, gap), never asked. A line a return band took reads no RPE gap. One ask for soreness and niggles stands on every card with lifts |
+  | 7 | Lifts | every lift trained in the window, priority lifts first (`goals.md`), then compounds: the last top set's load, reps and RPE with its exposure's date and session, the e1RM now and before the window, the number of exposures of the lift in the window and `e1rm_from`, the exposure, date and session the e1RM now was read from, which may lie before the window; the rendered record names that source on a row only where it is not the top set's exposure. A timed lift's row adds the logged seconds of each working set and the seconds its line prescribed. A logged RPE is the athlete's answer, on every emphasis: a lift is asked about (`lift_doubt`) only where its log cannot answer or does not add up, read line by line from the against-the-prescription read, and each ask carries its `reason` and, per exposure it rests on, the session, date, logged sets (load, reps, RPE) and prescribed sets: `rpe_missing`, a working set with no RPE where the line's scheme reads one (`program.md`, the line schemes' `rpe` column; never a `hold` line), quoted as `effort_missing` is, the athlete's answer recorded as a `repair` of `rpe` on the set missing it; `reps_short_at_low_rpe`, a set short of the range's bottom at an RPE 1.5 or more under the prescribed; `exposures_disagree`, two exposures of the lift in the window whose best RPE-rated e1RMs are more than 20% apart, both quoted with their e1RM; `load_too_heavy`, a `top_backoff` line whose top set was too heavy against the authored reps and RPE (`prescription.md`, **A line too heavy**), read on each session's newest exposure in the window with light-week and return-band ones left out, and quoting the top set alone beside the one prescribed for it; `effort_missing`, a line whose template takes no RPE (`timed_load`, ADR 0026, or an `exercise_ladder` line on a duration rung) and whose working sets carry none, one ask per exercise listing every session it was logged in, quoted per workout with each set's position and seconds, the prescribed seconds and the `repair` target `workout:<id>/<exercise>`: the athlete's effort, one answer for every session or one each, is recorded as a `repair` annotation of `rpe` on each working set, and such a line is never also asked `rpe_missing`. The Hevy notes on the lift's exposures in the window are shown on its row (`notes`: date, session, note) and never read by a rule. A line whose sets average 1.5 or more under the prescribed RPE is stated on the lift's row (`under_authored_rpe`: session, date, gap), never asked. A line a return band took reads no RPE gap. One ask for soreness and niggles stands on every card with lifts |
   | 7b | Ladders | every `exercise_ladder` line (ADR 0023): its session, the standing rung (index and exercise), the run of exposures toward the rung's criterion, of those that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), out of those it needs, `met` where `rung_met` or `ladder_top` stands, `held` where that flag is left as the approval prompt leaves it (an acknowledgement on the newest WeekPlan up to this week, or a `leave_warning` Decision in force), the next rung's exercise, and the labels of the standing and next rungs (`rung <n> · [<exercise name> · ]<dose>[ · <load>][ · <cues>]`, ADR 0025; the name only when the rung's exercise differs from the standing rung's); asks only on a `manual` rung with a rung above it, "ready for the next rung?". A yes is a `ladder_rung` Decision in the check-in's record file |
   | 8 | Readiness | asked: `poor`, `ok`, `good` |
   | 9 | Sleep | over the 7 nights the Short-sleep week reads (`week.md`), whatever the window's length: nights stored, short nights under the same 7 hours, Short-sleep week or not; asks only where none of those nights is stored, and the ask names them, the 7 hours and the answer it wants: night and hours for every night under 7 hours, the other nights optional |
   | 10 | Weight and Phase | weigh-ins in the window, the 14-day average; asks when none stored. With an open Phase, the Phase line: kind, target rate, the 14-day trend against it, `rate_units` naming their unit (`pct_bw_per_week`) and the `until` condition; `phase_trend_off` and `phase_condition_met` are raised here, not at the block boundary (`goals.md`, **What the Phase changes**) |
   | 11 | Activities | runs and conditioning in the window, quality count against the cap, any run spike |
   | 12 | Niggles | each open one with status and constraints; asks a status |
-  | 13 | Follow-ups | those due; the deep tier lists every open one and asks a disposition each |
+  | 13 | Follow-ups | those due; the deep tier lists every open one and asks a disposition each. A next step's row adds its condition, the day it was met or what is to go (`goals.md`, **Next steps**), and `condition_met` is asked where only the athlete can tell |
   | 14 | Notes | athlete notes in the window, verbatim |
-  | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire |
+  | 14b | Long view | what outlasts the week: `next_steps`, each open next step as `coach progress` lists it, with what is to go where it can be measured; `stalls`, each priority lift with an open `stall_streak`, with the streak, the day it opened, whether it is flat, falling or holding in a deficit, the stall steps taken in it and the one that comes next with the day it is due from (`goals.md`, **Stall steps**); `phase`, the open Phase's kind, observed rate against target, `until` and whether that is met. A part with nothing to say is left out. It asks only where there is a decision: `disposition` on a met next step (a deep card asks that under Follow-ups), and `keep_or_close` on a Phase whose `until` is met, or on a `coachs_call` one at every deep check-in |
+  | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire; `progress`, the whole `coach progress` report on the card's date (`goals.md`), and `signals`, the cadence signals it raises |
 
   The outside-plan codes `checkin open` reports are `week.md`'s list.
+- **The program review** is a deep check-in's reading of the whole program. It ends in one of two
+  outcomes, stated in the coach's read: keep the program, or name the changes, which go through the
+  `program` skill. The long view on a light card is for noticing and changes nothing.
 - **Week closure**, **due** (light and deep), **catch-up**: `week.md`. No stored flag, no title.
 - **The rendered record**: rendered on demand from the row, its sourced records and the store as it
   stands now, so later annotations and imports improve an old page rather than being hidden from
-  it. The read is the only frozen text. The page is committed and regenerated at every publish
-  (ADR 0012).
+  it. The long view and the progress report are left out: they say what is open now, which an old
+  page would get wrong, and `pages/progress.md` holds them. The read is the only frozen text. The
+  page is committed and regenerated at every publish (ADR 0012).
 
 ## The prose rule
 

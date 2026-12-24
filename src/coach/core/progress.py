@@ -6,17 +6,20 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from coach.core.cadence import BlockSpan
+from coach.core.condition import NextStep
 from coach.core.config import Units
 from coach.core.e1rm import point
 from coach.core.exercise_ladder import LadderRead
 from coach.core.exposure import Exposure, ExposureSet
 from coach.core.flag import Flag
 from coach.core.goal import Milestone
+from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.phase_trend import AVERAGE_DAYS, WeighIns, fourteen_day_average
+from coach.core.stall_steps import StallRead, StallStep
 from coach.core.units import from_kg
 
 # Two weigh-ins in the 14 days is the engine's opinion (goals.md, "Milestone").
-WEIGH_INS_FOR_A_MULTIPLE = 2
+WEIGH_INS_FOR_AN_AVERAGE = 2
 PRECISION = 2
 
 type Measure = Callable[[Exposure], float | None]
@@ -24,12 +27,14 @@ type Measure = Callable[[Exposure], float | None]
 
 @dataclass(frozen=True)
 class MilestoneRead:
-    """`to_go` is what remains (load, reps or multiple) while unreached and computable."""
+    """`to_go` is what remains (load, reps or multiple) while unreached and computable; `value`
+    is what reached it, in the same terms."""
 
     milestone: Milestone
     reached: datetime.date | None
     to_go: dict[str, float] | None = None
     computable: bool = True
+    value: dict[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -40,7 +45,11 @@ class BestSet:
 
 
 def milestone_read(
-    milestone: Milestone, exposures: Iterable[Exposure], weigh_ins: WeighIns, units: Units
+    milestone: Milestone,
+    exposures: Iterable[Exposure],
+    weigh_ins: WeighIns,
+    units: Units,
+    order: LoadOrder = BAND_RESISTS,
 ) -> MilestoneRead:
     """Reached by the first Exposure meeting the target; never stored."""
     history = sorted(
@@ -49,14 +58,14 @@ def milestone_read(
     target = milestone.target
     if target.kind == "load_x_reps":
         assert target.load is not None and target.reps is not None
-        return _load_x_reps(milestone, history, target.load, target.reps)
+        return _load_x_reps(milestone, history, target.load, target.reps, order)
     assert target.value is not None
     if target.kind == "e1rm":
         return _reached_by(milestone, history, target.value, best_e1rm, "load")
     return _bodyweight_multiple(milestone, history, target.value, weigh_ins, units)
 
 
-def best_set(exposures: Iterable[Exposure], exercise_id: str) -> BestSet | None:
+def best_set(exposures: Iterable[Exposure], exercise_id: str, order: LoadOrder) -> BestSet | None:
     """The heaviest working set, then the most reps at it, first logged; under assistance, the
     least assistance."""
     found = [
@@ -68,7 +77,7 @@ def best_set(exposures: Iterable[Exposure], exercise_id: str) -> BestSet | None:
     ]
     if not found:
         return None
-    day, logged = max(found, key=lambda pair: (_load(pair[1]), pair[1].reps or 0))
+    day, logged = max(found, key=lambda pair: (_load(pair[1], order), pair[1].reps or 0))
     return BestSet(day, None if logged.load is None else logged.load.amount, logged.reps or 0)
 
 
@@ -78,16 +87,18 @@ def best_e1rm(exposure: Exposure) -> float | None:
 
 
 def _load_x_reps(
-    milestone: Milestone, history: Sequence[Exposure], load: float, reps: int
+    milestone: Milestone, history: Sequence[Exposure], load: float, reps: int, order: LoadOrder
 ) -> MilestoneRead:
     sets = [(e.date, s) for e in history for s in e.working if s.reps is not None]
     for day, logged in sets:
-        if _load(logged) >= load and (logged.reps or 0) >= reps:
-            return MilestoneRead(milestone, day)
-    at_load = [s.reps or 0 for _, s in sets if _load(s) >= load]
+        if _load(logged, order) >= load and (logged.reps or 0) >= reps:
+            lifted = 0 if logged.load is None else logged.load.amount
+            met_by = {"load": round(lifted, PRECISION), "reps": logged.reps or 0}
+            return MilestoneRead(milestone, day, value=met_by)
+    at_load = [s.reps or 0 for _, s in sets if _load(s, order) >= load]
     if at_load:
         return MilestoneRead(milestone, None, {"reps": reps - max(at_load)})
-    at_reps = [_load(s) for _, s in sets if (s.reps or 0) >= reps]
+    at_reps = [_load(s, order) for _, s in sets if (s.reps or 0) >= reps]
     return MilestoneRead(
         milestone, None, {"load": round(load - max(at_reps, default=0), PRECISION)}
     )
@@ -101,9 +112,10 @@ def _reached_by(
     unit: str,
 ) -> MilestoneRead:
     measured = [(e.date, m) for e in history if (m := measure(e)) is not None]
-    reached = next((day for day, m in measured if m >= target), None)
+    reached = next(((day, m) for day, m in measured if m >= target), None)
     if reached is not None:
-        return MilestoneRead(milestone, reached)
+        day, met_by = reached
+        return MilestoneRead(milestone, day, value={unit: round(met_by, PRECISION)})
     best = max((m for _, m in measured), default=0)
     return MilestoneRead(milestone, None, {unit: round(target - best, PRECISION)})
 
@@ -117,7 +129,7 @@ def _bodyweight_multiple(
 ) -> MilestoneRead:
     def multiple(exposure: Exposure) -> float | None:
         e1rm = best_e1rm(exposure)
-        if e1rm is None or _weigh_ins_before(weigh_ins, exposure.date) < WEIGH_INS_FOR_A_MULTIPLE:
+        if e1rm is None or not enough_weigh_ins(weigh_ins, exposure.date):
             return None
         average = fourteen_day_average(weigh_ins, exposure.date)
         assert average is not None
@@ -129,16 +141,15 @@ def _bodyweight_multiple(
     return read
 
 
-def _weigh_ins_before(weigh_ins: WeighIns, on: datetime.date) -> int:
+def enough_weigh_ins(weigh_ins: WeighIns, on: datetime.date) -> bool:
+    """Whether the 14-day average on `on` rests on more than one weigh-in."""
     start = on - datetime.timedelta(days=AVERAGE_DAYS - 1)
-    return sum(1 for day in weigh_ins if start <= day <= on)
+    return sum(1 for day in weigh_ins if start <= day <= on) >= WEIGH_INS_FOR_AN_AVERAGE
 
 
-def _load(logged: ExposureSet) -> float:
+def _load(logged: ExposureSet, order: LoadOrder) -> float:
     """An unloaded bodyweight set counts as load 0, an assisted one as minus its assistance."""
-    if logged.load is None:
-        return 0
-    return -logged.load.amount if logged.load.mode == "assisted" else logged.load.amount
+    return 0 if logged.load is None else order.hardness(logged.load)
 
 
 @dataclass(frozen=True)
@@ -156,6 +167,7 @@ class LiftProgress:
     stall_streak: int
     resets: int
     signal: str | None
+    stall: StallRead | None = None
 
 
 @dataclass(frozen=True)
@@ -204,9 +216,13 @@ class LineHistory:
 
 @dataclass(frozen=True)
 class Progress:
+    """`stall_steps` is every one taken, whatever became of its lift or its stall."""
+
     block: BlockSpan | None
     lifts: tuple[LiftProgress, ...] = ()
+    stall_steps: tuple[StallStep, ...] = ()
     milestones: tuple[MilestoneRead, ...] = ()
+    next_steps: tuple[NextStep, ...] = ()
     ladders: tuple[LadderRead, ...] = ()
     dose: tuple[DoseWeek, ...] = ()
     dose_target: Mapping[str, int] = field(default_factory=dict[str, int])
@@ -215,3 +231,6 @@ class Progress:
     goal: GoalRead | None = None
     history: tuple[LineHistory, ...] = ()
     signals: tuple[Flag, ...] = ()
+
+    def in_open_stall(self, step: StallStep) -> bool:
+        return any(step in lift.stall.taken for lift in self.lifts if lift.stall is not None)

@@ -5,23 +5,28 @@ from dataclasses import dataclass
 from coach.core.check_in import (
     DAY,
     CheckInDue,
+    DeepReason,
     LastCheckIn,
     Window,
     check_in_due,
     check_in_window,
 )
 from coach.core.clock import Clock
+from coach.core.condition import NextStep
 from coach.core.config import DEFAULT_CHECKIN_CADENCE_DAYS, Location, Units
 from coach.core.flag import Flag
 from coach.core.instant import utc_instant
 from coach.core.kit import KitFiles, TablesState, tables_state
 from coach.core.planned_week import RotationPosition, week_monday
 from coach.core.routine_projection import row_in_routine
+from coach.core.stall_steps import StallRead
 from coach.services.cadence import cadence_signals
 from coach.services.check_in_warnings import check_in_warnings
 from coach.services.closed_weeks import ClosedWeeks, WeekLog
 from coach.services.fatigue import Fatigue
 from coach.services.hevy_import import standing_warnings
+from coach.services.lift_stalls import open_stalls
+from coach.services.next_steps import next_steps
 from coach.services.plan_behind import plan_behind
 from coach.services.previous_plans import frozen_loads_off_rack
 from coach.services.racks import current_racks
@@ -148,6 +153,13 @@ def status(
     fatigue = Fatigue(conn, log)
     pending = fatigue.standing() is not None
     closed = log.closed_by(check_ins.current_windows(conn))
+    weighed_in: Units = bodyweight_units or units
+    steps = next_steps(
+        conn, on=today, units=units, bodyweight_units=weighed_in, zone=clock.zone, log=log
+    )
+    since_deep = deep_events(
+        steps, open_stalls(conn, on=today, units=units, zone=clock.zone, log=log)
+    )
     return StatusResult(
         engine_version=engine_version,
         pin=pin,
@@ -161,7 +173,7 @@ def status(
         program=_program(conn),
         goal=_current_goal(conn),
         phase=phases.open_phase(conn),
-        check_in=_check_in_due(conn, fatigue, today, cadence_days),
+        check_in=_check_in_due(conn, fatigue, today, cadence_days, since_deep),
         niggles=tuple(str(n["id"]) for n in open_niggles),
         follow_ups_due=_follow_ups_due(conn, today),
         decisions=_decisions_in_force(conn, today),
@@ -178,7 +190,8 @@ def status(
                 log,
                 _open_window(conn, today),
                 on=today,
-                bodyweight_units=bodyweight_units or units,
+                bodyweight_units=weighed_in,
+                steps=steps,
             ),
             *cadence_signals(conn, closed, units=units, on=today, zone=clock.zone),
             *plan_behind(conn, today),
@@ -199,18 +212,41 @@ def _open_window(conn: Connection, today: datetime.date) -> Window:
 
 
 def _check_in_due(
-    conn: Connection, fatigue: Fatigue, today: datetime.date, cadence_days: int
+    conn: Connection,
+    fatigue: Fatigue,
+    today: datetime.date,
+    cadence_days: int,
+    since_deep: Sequence[DeepReason],
 ) -> CheckInDue:
-    due = check_in_due_on(conn, today, cadence_days)
+    due = check_in_due_on(conn, today, cadence_days, since_deep)
     if due.window is None or fatigue.opened_on(due.window, today).proposal.state != "propose":
         return due
-    return check_in_due_on(conn, today, cadence_days, light_week_proposed=True)
+    return check_in_due_on(conn, today, cadence_days, since_deep, light_week_proposed=True)
+
+
+def deep_events(
+    steps: Sequence[NextStep], stalls: Mapping[str, StallRead]
+) -> tuple[DeepReason, ...]:
+    """What can bring a deep check-in forward: every met next step and stalled priority lift,
+    with the day it happened."""
+    return (
+        *(
+            DeepReason("next_step_met", f"follow_up:{step.id}", step.met_from)
+            for step in steps
+            if step.met_from is not None
+        ),
+        *(
+            DeepReason("stall_opened", f"exercise:{exercise}", read.stall.opened)
+            for exercise, read in stalls.items()
+        ),
+    )
 
 
 def check_in_due_on(
     conn: Connection,
     today: datetime.date,
     cadence_days: int,
+    since_deep: Sequence[DeepReason],
     *,
     light_week_proposed: bool = False,
 ) -> CheckInDue:
@@ -233,14 +269,15 @@ def check_in_due_on(
         ),
         light_week_proposed=light_week_proposed,
         deep_deferred_until=datetime.date.fromisoformat(max(deferrals)) if deferrals else None,
+        since_deep=since_deep,
     )
 
 
 def _follow_ups_due(conn: Connection, today: datetime.date) -> tuple[str, ...]:
     return tuple(
         str(f["id"])
-        for f in follow_ups.every(conn)
-        if f["kind"] in ("kept", "deferred") and str(f["due"]) <= today.isoformat()
+        for f in follow_ups.still_open(conn)
+        if f["due"] and str(f["due"]) <= today.isoformat()
     )
 
 
@@ -262,8 +299,7 @@ def _export_state(
 
 
 def _current_goal(conn: Connection) -> CurrentGoal | None:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     if stored is None:
         return None
     return CurrentGoal(stored.id, stored.goal.kind, stored.goal.priority_lifts)

@@ -14,6 +14,7 @@ from coach.core.load import Load
 from coach.core.program.form import Line
 from coach.core.registries.schemes import SCHEMES, RpeOn, Scheme
 from coach.core.rpe_gap import RPE_GAP
+from coach.core.too_heavy import TopSet, top_set
 
 type Reason = str
 
@@ -21,6 +22,8 @@ RPE_MISSING: Reason = "rpe_missing"
 REPS_SHORT_AT_LOW_RPE: Reason = "reps_short_at_low_rpe"
 EXPOSURES_DISAGREE: Reason = "exposures_disagree"
 EFFORT_MISSING: Reason = "effort_missing"
+LOAD_TOO_HEAVY: Reason = "load_too_heavy"
+ANSWERED_BY_REPAIR = (RPE_MISSING, EFFORT_MISSING)
 # Opinion: e1RMs from two exposures of a lift more than a fifth apart cannot both be right,
 # beyond the day-to-day swing a rated RPE carries.
 DISAGREE_SHARE = 0.2
@@ -31,8 +34,9 @@ class LoggedLine:
     """One lift's sets in one session of the window beside the prescription, from the
     plan-against-log read. `rpe_on` is where the line's scheme reads RPE; a `capped` line took a
     return band, whose RPE cap sits under the prescribed RPE, so no RPE gap is read on it. An
-    `effort_asked` line's template takes no RPE, so its effort is asked of the athlete and
-    stored on `workout_id`'s sets."""
+    `effort_asked` line's template takes no RPE, so its effort is asked of the athlete.
+    `exposures` are what the line's sets were logged in, one per workout in workout order. `top`
+    is the logged top set of a `top_backoff` line; `light_week` says its week was a light one."""
 
     session_id: str | None
     date: datetime.date
@@ -40,7 +44,13 @@ class LoggedLine:
     rpe_on: RpeOn
     capped: bool = False
     effort_asked: bool = False
-    workout_id: str | None = None
+    exposures: tuple[Exposure, ...] = ()
+    top: TopSet | None = None
+    light_week: bool = False
+
+    @property
+    def ordinary(self) -> bool:
+        return not self.capped and not self.light_week
 
     @property
     def exercise(self) -> str:
@@ -95,31 +105,29 @@ class LiftDoubt:
     lines: tuple[LoggedLine, ...]
 
 
-def logged_lines(outcome: SessionOutcome) -> tuple[LoggedLine, ...]:
+def logged_lines(outcome: SessionOutcome, *, light_week: bool = False) -> tuple[LoggedLine, ...]:
     """Every line of a matched session that logged sets, dated by the first workout logging it."""
     session = outcome.session
     found: list[LoggedLine] = []
     for line in outcome.lines:
         if not line.logged:
             continue
-        first = next(
-            (
-                w
-                for w in outcome.workouts
-                if any(e.exercise_id == line.exercise for e in w.exposures)
-            ),
-            None,
+        exposures = tuple(
+            e for w in outcome.workouts for e in w.exposures if e.exercise_id == line.exercise
         )
-        scheme = _scheme(session.lines, line.exercise)
+        authored = _authored(session.lines, line.exercise)
+        scheme = _scheme(authored)
         found.append(
             LoggedLine(
                 session.session_id,
-                session.date if first is None else first.date,
+                exposures[0].date,
                 line,
                 "every_working" if scheme is None else scheme.rpe_on,
                 line.exercise in outcome.work.returned,
-                scheme is not None and scheme.effort_asked,
-                None if first is None else first.id,
+                scheme is not None and _effort_asked(scheme, line),
+                exposures,
+                None if authored is None else top_set(authored, line.logged),
+                light_week,
             )
         )
     return tuple(found)
@@ -147,10 +155,24 @@ def lift_doubts(lines: Iterable[LoggedLine]) -> tuple[LiftDoubt, ...]:
         short = tuple(line for line in mine if line.short_at_low_rpe)
         if short:
             found.append(LiftDoubt(exercise, REPS_SHORT_AT_LOW_RPE, short))
+        heavy = _too_heavy(mine)
+        if heavy:
+            found.append(LiftDoubt(exercise, LOAD_TOO_HEAVY, heavy))
         apart = _far_apart(mine)
         if apart:
             found.append(LiftDoubt(exercise, EXPOSURES_DISAGREE, apart))
     return tuple(found)
+
+
+def _too_heavy(lines: Iterable[LoggedLine]) -> tuple[LoggedLine, ...]:
+    """Each session's newest top set where it was too heavy, light and return weeks left out: the
+    exposure the plan's own `load_too_heavy` reads."""
+    newest = {
+        line.session_id: line
+        for line in sorted(lines, key=lambda line: line.date)
+        if line.top is not None and line.ordinary
+    }
+    return tuple(line for line in newest.values() if line.top is not None and line.top.too_heavy)
 
 
 def _far_apart(lines: Sequence[LoggedLine]) -> tuple[LoggedLine, ...]:
@@ -169,11 +191,20 @@ def _well_under(off: float) -> bool:
     return off <= -RPE_GAP + ROUNDING
 
 
-def _scheme(lines: Sequence[Line], exercise: str) -> Scheme | None:
+def _effort_asked(scheme: Scheme, line: LineAgainst) -> bool:
+    """`timed_load`, and an `exercise_ladder` line prescribed on a duration rung."""
+    on_duration_rung = scheme.name == "exercise_ladder" and any(
+        t.seconds is not None for t in line.targets
+    )
+    return scheme.effort_asked or on_duration_rung
+
+
+def _authored(lines: Sequence[Line], exercise: str) -> Line | None:
     """A line swapped to another exercise froze under that exercise; its scheme is unknown here,
     so the prescription's own authored RPE says where it is read."""
-    for line in lines:
-        if exercise == line.exercise or exercise in line.rung_exercises:
-            name = line.scheme.name
-            return SCHEMES.get(name) if name in SCHEMES else None
-    return None
+    return next((e for e in lines if exercise == e.exercise or exercise in e.rung_exercises), None)
+
+
+def _scheme(line: Line | None) -> Scheme | None:
+    name = None if line is None else line.scheme.name
+    return SCHEMES.get(name) if name is not None and name in SCHEMES else None

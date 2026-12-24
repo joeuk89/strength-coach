@@ -1,6 +1,6 @@
 import datetime
 import tomllib
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from support.clock import FixedClock
@@ -72,10 +72,10 @@ def adopted(conn: Connection, draft: bytes, *, dry: bool = False) -> AdoptResult
     )
 
 
-def climbed_to_rung_2(conn: Connection, line_key: str) -> None:
+def climbed_to_rung_2(conn: Connection, line_key: str, *, session: str = "pull") -> None:
     record(
         conn,
-        f'[[decision]]\nkind = "ladder_rung"\nsession = "pull"\nexercise = "{line_key}"\n'
+        f'[[decision]]\nkind = "ladder_rung"\nsession = "{session}"\nexercise = "{line_key}"\n'
         'rung = 2\nbecause = "progress"\ntext = "Clean sets; the athlete said yes."\n'.encode(),
         file="decision.toml",
         clock=FixedClock(),
@@ -240,3 +240,60 @@ def test_a_loaded_rung_reads_its_load_in_the_athletes_units_on_its_label() -> No
     assert [rung.label for rung in ladder.rungs][1] == (
         "rung 2 · Weighted Negative · 3×4 @8 · 5 lb · vest on"
     )
+
+
+BAND_DIP = {
+    "name": "Band Dip",
+    "load_mode": "band",
+    "equipment_kind": "band",
+    "pattern": "horizontal_push",
+    "muscles": {"primary": ["chest", "triceps"], "secondary": ["front_delts"]},
+}
+BAND_CUES = "knees in the band"
+
+
+def a_dip_path(first_rung: dict[str, Any], **line: Any) -> bytes:
+    """A 20 lb band, a 10 lb band, negatives at 4 s and 6 s, then full dips."""
+    ladder = a_ladder_line(
+        "custom_band_dip",
+        first_rung,
+        a_rung("custom_band_dip", sets=REPS, cues=BAND_CUES, start_load=10),
+        a_rung("custom_dip_negatives", sets=REPS, cues="lower for 4 s"),
+        a_rung("custom_dip_negatives", sets=REPS, cues="lower for 6 s"),
+        a_rung("chest_dip", sets=REPS, cues="full depth"),
+    )
+    session = a_session("sat-bench", ladder | line)
+    return toml(a_draft(session, exercise={"custom_band_dip": BAND_DIP}))
+
+
+def test_a_band_load_on_the_first_rung_is_refused_naming_the_lines_start_load() -> None:
+    draft = a_dip_path(a_rung(sets=REPS, cues=BAND_CUES, start_load=20))
+
+    with pytest.raises(Invalid) as refused:
+        adopted(the_worked_store(), draft, dry=True)
+
+    violations = cast(list[dict[str, Any]], refused.value.details["violations"])
+    assert [v["key"] for v in violations] == [
+        "start_load_missing@line:sat-bench/custom_band_dip",
+        "unknown_key@version:pv-1",
+    ]
+    assert "session.sat-bench.line.custom_band_dip.start_load" in violations[1]["message"]
+
+
+def test_one_ladder_goes_from_bands_to_harder_variants_on_the_same_band_cues() -> None:
+    conn = the_worked_store()
+    adopted(conn, a_dip_path(a_rung(sets=REPS, cues=BAND_CUES), start_load=20))
+
+    [ladder] = show(conn, units="lb", zone=datetime.UTC).ladders
+    assert [rung.label for rung in ladder.rungs] == [
+        "rung 1 · 3×4 @8 · 20 lb · knees in the band",
+        "rung 2 · 3×4 @8 · 10 lb · knees in the band",
+        "rung 3 · custom dip negatives · 3×4 @8 · lower for 4 s",
+        "rung 4 · custom dip negatives · 3×4 @8 · lower for 6 s",
+        "rung 5 · Chest Dip · 3×4 @8 · full depth",
+    ]
+    assert working_load(the_line(conn)) == 20
+
+    climbed_to_rung_2(conn, "custom_band_dip", session="sat-bench")
+
+    assert working_load(the_line(conn)) == 10

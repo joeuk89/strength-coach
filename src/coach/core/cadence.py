@@ -12,6 +12,7 @@ from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.line_history import newest_first, ordinary
 from coach.core.linear import resets
 from coach.core.load import LoadMode
+from coach.core.load_order import BAND_RESISTS
 from coach.core.program.form import Line
 from coach.core.progression import judge
 from coach.core.registries.schemes import CadenceSignal
@@ -78,7 +79,7 @@ def cadence_signal(read: CadenceRead) -> Flag | None:
 def _two_resets(read: CadenceRead) -> Metric | None:
     before, closed = read.blocks
     history = _inside(read, before.start, closed.end)
-    loads = [e.top_load for e in history if e.top_load is not None]
+    loads = [top for e in history if (top := e.top_load(BAND_RESISTS)) is not None]
     mode: LoadMode = loads[0].mode if loads else "total"
     found = resets(read.line, history, None, mode)
     return {"resets": len(found)} if len(found) >= RESETS_SLOW else None

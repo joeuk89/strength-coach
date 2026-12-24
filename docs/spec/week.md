@@ -208,6 +208,11 @@ per-lift target. The card carries it beside the muscle rows; `plan draft` raises
 `lift_dose_under_target` on the same three-of-four rule. The disrupted-week floor
 (`minimum_week_floor`) counts a variant's planned hard sets toward the lift's two.
 
+In a rotation week that leaves a line out (`program.md`, **Line weeks**), these three warnings
+count the line's authored hard sets as delivered, up to what the week's other authored sets leave
+short of the target (for the floor, of the lift's two). Sets missed on the lines that did run
+still count against it. The figures shown stay the delivered ones.
+
 ## Activity rules
 
 Three rules, each a code; the rest of the old activity layer is gone (ADR 0004 amended).
@@ -236,7 +241,25 @@ same way.
 | Tier | Due when |
 | --- | --- |
 | light | today minus the newest `current` Check-in's `date` is at least `[athlete].checkin_cadence_days` (default 7). With no row, from the first approved WeekPlan's Monday plus the cadence minus one day |
-| deep | 42 days since the newest `current` row with `tier = deep` (rn:deloads.12), or a light week newly proposed, or a `redesign` version adopted since that row, or the previous check-in was a catch-up; suppressed by a `defer_deep_review` Decision until its date |
+| deep | 42 days since the newest `current` row with `tier = deep` (rn:deloads.12), or a light week newly proposed, or a `redesign` version adopted since that row, or the previous check-in was a catch-up, or a next step newly met or a `stall_streak` newly open on a priority lift since that row; suppressed by a `defer_deep_review` Decision until its date |
+
+The 42 days are the longest gap: the last two rules bring the deep check-in forward (ADR 0014).
+
+- A next step is **newly met** when the day its condition was met (`goals.md`, **Next steps**), or
+  the day the step was set if that is later, is after the last deep row's date.
+- A stall is **newly open** when the day it opened is after that date: the day of the third flat
+  exposure (`prescription.md`, **Stalls**). It stays that day while the streak goes on, so one
+  streak brings one deep check-in forward. A gain ends it, and the next stall opens on its own day.
+- With no deep row yet, both count from the first approved WeekPlan's Monday, as the 42 days do.
+
+`checkin open` and `status` give every reason that holds as `reasons`:
+
+| `reason` | `about`, `on` |
+| --- | --- |
+| `longest_gap`, `light_week_proposed`, `redesign`, `after_catch_up` | none |
+| `next_step_met` | the follow-up, the day it was newly met |
+| `stall_opened` | the lift, the day the stall opened |
+| `asked_for` | none; on the card only, where `--tier deep` raised a light check-in |
 
 A **catch-up** is a check-in whose window is longer than 10 days; its deep tier is deferred to
 the next check-in by the same test. `checkin open --tier deep` is honoured on a catch-up, since
@@ -253,8 +276,8 @@ A week is **closed** when a `current` Check-in's window covers its Sunday.
 
 | Verb | Codes |
 | --- | --- |
-| `checkin open` | `phase_trend_off`, `phase_condition_met`, `followup_due`, `niggle_unconstrained`, `cadence_slow`, `cadence_fast`, `training_max_unused`, `activity_cap_exceeded`, `run_spike`, `session_near_empty` |
+| `checkin open` | `phase_trend_off`, `phase_condition_met`, `followup_due`, `followup_condition_met`, `niggle_unconstrained`, `cadence_slow`, `cadence_fast`, `training_max_unused`, `activity_cap_exceeded`, `run_spike`, `session_near_empty` |
 | `import`, and every verb that pulls first (`verbs.md`, "The pull") | `routine_drift`, `workout_reappeared`, `exercise_unmapped` |
 | `status` | `engine_pin_dev`, `generated_file_drift`, `plan_behind_program`, and every code standing |
 | `program adopt` | `plan_behind_program`, when the version it records leaves this week's plan in force behind |
-| `plan draft` | `frozen_load_off_rack` (ADR 0021), and any of the above that bears on a line (`validation.md`) |
+| `plan draft` | `frozen_load_off_rack` (ADR 0021), `followup_condition_met`, and any of the above that bears on a line (`validation.md`) |

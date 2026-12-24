@@ -206,6 +206,8 @@ VIOLATIONS = (
     ),
     violation("session_unscheduled", ("session",), ("session_id",), ("program adopt",)),
     violation("cadence_on_scheduled", ("session",), ("session_id", "cadence"), ("program adopt",)),
+    violation("line_weeks_unscheduled", ("line",), ("week", "scheduled_weeks"), ("program adopt",)),
+    violation("session_week_empty", ("session",), ("session_id", "week"), ("program adopt",)),
     violation("location_unknown", ("version", "session"), ("location",), ("program adopt",)),
     violation(
         "equipment_unsupplied", ("line",), ("equipment_kind", "location"), ("program adopt",)
@@ -305,6 +307,18 @@ PLAN_WARNINGS = (
         ),
     ),
     acknowledgeable_warning(
+        "load_too_heavy",
+        ("line",),
+        (
+            "exposure",
+            "logged_set",
+            "authored_reps",
+            "authored_rpe",
+            "rpe_gap",
+            "suggested_load",
+        ),
+    ),
+    acknowledgeable_warning(
         "offgrid_anchor_ignored", ("line",), ("exposure", "logged_load", "anchor_used")
     ),
     acknowledgeable_warning(
@@ -357,6 +371,7 @@ PLAN_WARNINGS = (
         ("load", "prescribed", "ceiling_kind", "rpe_cap", "ref", "outcome"),
         hashed=("load", "ceiling_kind", "rpe_cap", "ref", "outcome"),
     ),
+    acknowledgeable_warning("pin_load_no_effect", ("line",), ("load", "load_mode")),
     acknowledgeable_warning(
         "unexplained_drift", ("line",), ("last_prescription", "this_prescription", "delta")
     ),
@@ -481,6 +496,9 @@ OUTSIDE_WARNINGS = (
     ),
     outside_warning("workout_reappeared", ("workout",), ("noticed_at", "updated_at")),
     outside_warning("followup_due", ("instance",), ("follow_up_id", "due")),
+    outside_warning(
+        "followup_condition_met", ("instance",), ("follow_up_id", "condition", "value", "met")
+    ),
     outside_warning("niggle_unconstrained", ("instance",), ("niggle_id", "opened")),
     outside_warning("engine_pin_dev", ("instance",), ("pinned_version", "running_version")),
     outside_warning("generated_file_drift", ("instance",), ("file", "engine_version")),

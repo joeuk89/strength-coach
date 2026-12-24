@@ -5,11 +5,13 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from coach.core.check_in_card import CardField
+from coach.core.condition import stored_condition
 from coach.core.pages import CheckInRecord, PageNames
 from coach.core.registries.program import MUSCLES
 from coach.core.registries.registry import title_of
 from coach.render.facts import Shown, facts_text
 from coach.render.markdown import MANUAL_CLIMB, page, section, table
+from coach.render.next_steps import condition_text, to_go_text
 
 TITLES = {
     "sessions": "Sessions",
@@ -64,11 +66,17 @@ def _field_text(field: CardField, names: PageNames) -> str:
     if field.name == "ladders":
         return _ladders(cast(Sequence[Mapping[str, object]], field.facts["rows"]), names)
     facts = field.facts
+    if field.name == "follow_ups":
+        listed = cast(Sequence[Mapping[str, object]], facts["listed"])
+        if any(row.get("condition") for row in listed):
+            return _with_conditions(listed, names)
     if field.name == "block":
         facts = {key: value for key, value in facts.items() if key != "block"}
     if field.name == "lifts":
         rows = cast(Sequence[Mapping[str, object]], facts["rows"])
         facts = {**facts, "rows": [_lift_row(r, names) for r in rows]}
+    if field.name == "sessions" and "other_notes" in facts:
+        facts = {**facts, "other_notes": _notes(facts["other_notes"], names)}
     return facts_text(facts, _shown(names))
 
 
@@ -78,10 +86,17 @@ def _lift_row(row: Mapping[str, object], names: PageNames) -> Mapping[str, objec
     top = cast(Mapping[str, object], row["top_set"])
     shown = {key: value for key, value in row.items() if key != "e1rm_from"}
     shown["top_set"] = {**top, "session": _session_name(top["session"], names)}
+    if "notes" in shown:
+        shown["notes"] = _notes(shown["notes"], names)
     if source is None or (source["date"], source["session"]) == (top["date"], top["session"]):
         return shown
     where = _session_name(source["session"], names) or "workout"
     return {**shown, "e1rm_from": f"{where} on {source['date']}"}
+
+
+def _notes(rows: object, names: PageNames) -> Sequence[Mapping[str, object]]:
+    notes = cast(Sequence[Mapping[str, object]], rows)
+    return [{**n, "session": _session_name(n["session"], names)} for n in notes]
 
 
 def _session_name(session: object, names: PageNames) -> str | None:
@@ -102,6 +117,27 @@ def _shown(names: PageNames) -> Shown:
         return value
 
     return shown
+
+
+def _with_conditions(rows: Sequence[Mapping[str, object]], names: PageNames) -> str:
+    return table(
+        ["id", "text", "due", "waits for", "met", "to go"],
+        [
+            [
+                row["id"],
+                row["text"],
+                row["due"],
+                condition_text(
+                    stored_condition(cast(Mapping[str, object], row["condition"])), names
+                ),
+                row["met"],
+                to_go_text(row),
+            ]
+            if row.get("condition")
+            else [row["id"], row["text"], row["due"], None, None, None]
+            for row in rows
+        ],
+    )
 
 
 def _ladders(rows: Sequence[Mapping[str, object]], names: PageNames) -> str:

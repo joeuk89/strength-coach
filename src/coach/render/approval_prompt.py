@@ -2,7 +2,7 @@
 says yes to. Each list past its cap ends with a count of the rest; `full` lifts the caps."""
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from coach.core.ceilings import ILLNESS
 from coach.core.config import Units
@@ -18,6 +18,7 @@ DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 PIN_OUTCOMES: dict[PinOutcome, str] = {
     "reduced": "reduced by a recovery ceiling",
     "no_effect": "no effect: a recovery ceiling holds the line",
+    "unloaded": "no effect: the line bears no load",
 }
 
 
@@ -44,7 +45,7 @@ def approval_prompt(
         lines.extend(_session(group, units))
     left = [f for f in summary.flags if f.left is not None]
     standing = [f for f in summary.flags if f.left is None]
-    outcomes = _pin_outcomes(summary.sessions)
+    outcomes = summary.pin_outcomes
     lines += _section("Overrides", [_override(o, outcomes) for o in summary.overrides], full)
     lines += _section("Left warnings", [_left(f) for f in left], full)
     lines += _section("Warnings not left", [f"  {f.key}: {f.message}" for f in standing], full)
@@ -83,17 +84,7 @@ def _line(line: SummaryLine, units: Units) -> str:
     return f"{shown} · {labels.own}" + ("" if labels.next is None else f" · Next: {labels.next}")
 
 
-def _pin_outcomes(sessions: Sequence[SummarySession]) -> dict[tuple[str, str], PinOutcome]:
-    """Each capped pin's outcome by its line; a session on several days keeps its first."""
-    found: dict[tuple[str, str], PinOutcome] = {}
-    for session in sessions:
-        for line in session.lines:
-            if line.pin_outcome is not None:
-                found.setdefault((session.session_id, line.exercise_id), line.pin_outcome)
-    return found
-
-
-def _override(override: PlanOverride, outcomes: dict[tuple[str, str], PinOutcome]) -> str:
+def _override(override: PlanOverride, outcomes: Mapping[tuple[str, str], PinOutcome]) -> str:
     scope = "/".join(
         str(ref)
         for ref in (override.session_id, override.date, override.exercise_id)

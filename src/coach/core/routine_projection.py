@@ -9,6 +9,7 @@ from typing import Literal, cast
 from coach.core.config import Units
 from coach.core.exercise_ladder import rung_label, rung_line
 from coach.core.exposure import LibraryEntry
+from coach.core.frozen_prescription import named_load
 from coach.core.load import PRECISION, Load, LoadMode
 from coach.core.mirror import Routine, RoutineExercise, RoutineSet
 from coach.core.note_dose import working_rpe, working_shape
@@ -155,16 +156,23 @@ def rung_labels(lines: Sequence[Line], naming: RungNaming) -> dict[RungKey, Rung
     }
 
 
-def project_routine(session: SessionRoutine, template_ids: Mapping[str, str], units: Units) -> Json:
-    """The routine body: no null keys and no routine-level note, since Hevy drops it on PUT."""
+@dataclass(frozen=True)
+class _Projected:
+    """A frozen line in routine order with its authored line and the note it is pushed with."""
+
+    frozen: FrozenLine
+    line: Line | None
+    note: str
+
+
+def _projected(session: SessionRoutine, units: Units) -> list[_Projected]:
     authored = _authored(session.authored, RungNaming(units, session.names))
     last = len(session.authored)
     lines = sorted(
         session.lines,
         key=lambda f: a.position if (a := _origin(authored, f)) else last,
     )
-    supersets: dict[str, int] = {}
-    exercises: list[Json] = []
+    projected: list[_Projected] = []
     for position, frozen in enumerate(lines):
         found = _origin(authored, frozen)
         line = None if found is None else found.line
@@ -173,9 +181,24 @@ def project_routine(session: SessionRoutine, template_ids: Mapping[str, str], un
             notes += _rung_notes(found.labels, frozen.steps)
         if position == 0:
             notes = [session.week_line, *notes]
+        projected.append(_Projected(frozen, line, "\n".join(notes)))
+    return projected
+
+
+def exercise_notes(session: SessionRoutine, units: Units) -> tuple[str, ...]:
+    """The note each exercise of the routine is pushed with, in routine order."""
+    return tuple(p.note for p in _projected(session, units))
+
+
+def project_routine(session: SessionRoutine, template_ids: Mapping[str, str], units: Units) -> Json:
+    """The routine body: no null keys and no routine-level note, since Hevy drops it on PUT."""
+    supersets: dict[str, int] = {}
+    exercises: list[Json] = []
+    for projected in _projected(session, units):
+        frozen, line = projected.frozen, projected.line
         exercise: Json = {
             "exercise_template_id": template_ids[frozen.exercise_id],
-            "notes": "\n".join(notes),
+            "notes": projected.note,
             "sets": [s for group in frozen.set_groups for s in _sets(group)],
         }
         if line is not None:
@@ -404,11 +427,11 @@ def _target(groups: Sequence[Mapping[str, object]], units: Units) -> str:
     `choose the load` once."""
     working = [g for g in groups if g.get("type") != "warm_up"]
     target = working_shape(working)
-    loads = [float(str(g["load"])) for g in working if g.get("load") is not None]
-    if loads:
-        target += f" at {max(loads):g} {units}"
+    load = named_load(working)
+    if load is not None:
+        target += f" at {load:g} {units}"
     target += working_rpe(working)
-    if not loads and any(g.get("reps") is not None or g.get("range") for g in working):
+    if load is None and any(g.get("reps") is not None or g.get("range") for g in working):
         target += ", choose the load"
     return target
 

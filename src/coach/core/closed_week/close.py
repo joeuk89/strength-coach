@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 
 from coach.core.closed_week.dose import (
     HARD_SET_RPE,
+    NO_DOSE_KINDS,
     MuscleMap,
     delivered_dose,
     delivered_lift_dose,
@@ -14,14 +15,10 @@ from coach.core.closed_week.dose import (
 from coach.core.closed_week.kind import week_kind
 from coach.core.closed_week.match import PlannedRef, WeekWorkout, match_week
 from coach.core.closed_week.sessions import PlannedWork, session_outcome
-from coach.core.closed_week.week import ClosedWeek
+from coach.core.closed_week.week import ClosedWeek, OffWeekDose
 from coach.core.exposure import Exposure
 from coach.core.prescription import PlannedSession, StatusSpan
 from coach.core.program.form import LiftDose
-
-# A matched workout of these kinds yields no Exposures for the dose; coach-led counts its
-# estimated sets instead.
-NO_DOSE_KINDS = ("conditioning", "practice", "coach_led")
 
 
 @dataclass(frozen=True)
@@ -29,7 +26,8 @@ class WeekFacts:
     """`claims` maps a workout to the planned session a `match` Annotation or a manual
     coach-led workout names; `carried` the week overrides of the plan in force; `estimated`
     each coach-led session's estimated sets per muscle; `lift_dose` the per-lift targets and
-    counted variants of the version in force."""
+    counted variants of the version in force; `off` the sets only a line off this week would
+    have filled."""
 
     monday: datetime.date
     planned: tuple[PlannedWork, ...] = ()
@@ -46,6 +44,7 @@ class WeekFacts:
     estimated: Mapping[str, Mapping[str, int]] = field(default_factory=dict[str, Mapping[str, int]])
     dose_target: int | None = None
     lift_dose: Mapping[str, LiftDose] = field(default_factory=dict[str, LiftDose])
+    off: OffWeekDose = field(default_factory=OffWeekDose)
 
 
 def close_week(facts: WeekFacts) -> ClosedWeek:
@@ -82,6 +81,7 @@ def close_week(facts: WeekFacts) -> ClosedWeek:
         facts.dose_target,
         delivered_lift_dose(exposures, facts.lift_dose),
         {lift: target.sets for lift, target in facts.lift_dose.items()},
+        facts.off,
     )
 
 

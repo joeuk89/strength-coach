@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import NoReturn, cast
 
+from coach.core.condition import Condition, parse_condition
 from coach.core.draft_fields import Fields, required
 from coach.core.errors import Invalid
 from coach.core.flag import FlagKey
@@ -16,6 +17,7 @@ from coach.core.registries.ledger import (
     FOLLOW_UP_EVENTS,
     NIGGLE_STATUSES,
     REASONS,
+    STALL_STEPS,
 )
 from coach.core.registries.log import ANNOTATION_KINDS, REPAIRABLE
 from coach.core.registries.program import LOAD_MODES, SET_TYPES
@@ -72,6 +74,7 @@ class FollowUpRecord:
     kind: str
     date: datetime.date
     due: datetime.date | None = None
+    condition: Condition | None = None
     follow_up: str | None = None
     raised_text: str | None = None
     about: Ref | None = None
@@ -238,27 +241,45 @@ def parse_follow_up(f: Fields) -> FollowUpRecord:
             FollowUpRecord(
                 kind="kept",
                 date=required(f.date("raised", required=True)),
-                due=required(f.date("due", required=True)),
+                due=f.date("due"),
+                condition=_condition(f),
                 raised_text=required(f.text("text", required=True)),
                 about=f.ref("about", REF_KINDS),
                 key=f.key(),
             )
         )
     kind = required(f.term("kind", FOLLOW_UP_EVENTS, required=True))
-    # schema.md, follow_up_event: kept and deferred carry the due date, the others none.
-    due = f.date("due", required=kind in ("kept", "deferred"))
-    if due is not None and kind not in ("kept", "deferred"):
-        raise f.wrong("due", f"left out of a {kind} event")
+    due = f.date("due")
+    condition = _condition(f)
+    if kind not in ("kept", "deferred"):
+        for name, given in (("due", due), ("condition", condition)):
+            if given is not None:
+                raise f.wrong(name, f"left out of a {kind} event")
+    if kind == "deferred" and due is None and condition is None:
+        raise f.wrong("due", "given, or condition; a deferral names what the follow-up waits for")
     return f.done(
         FollowUpRecord(
             kind=kind,
             date=required(f.date("date", required=True)),
             due=due,
+            condition=condition,
             follow_up=named,
             text=f.text("text"),
             key=f.key(),
         )
     )
+
+
+def _condition(f: Fields) -> Condition | None:
+    given = f.table("condition")
+    if given is None:
+        return None
+    if f.has("due"):
+        raise Invalid(
+            "invalid_argument",
+            f"{f.where}: a follow-up waits for a due date or a condition; give one, not both",
+        )
+    return parse_condition(given)
 
 
 def parse_decision(f: Fields) -> DecisionRecord:
@@ -315,6 +336,8 @@ def _decision_param(f: Fields, name: str) -> object | None:
             if rung < 1:
                 raise f.wrong(name, "a rung number of at least 1")
             return rung
+        case "step":
+            return required(f.term(name, STALL_STEPS, required=True))
         case _:
             return f.number(name)
 
@@ -367,7 +390,7 @@ def supersede_subject(
             return (kind, session, exercise, cast(Json, params["override"])["kind"])
         case "park_session" | "resume_session":
             return ("session", session)
-        case "training_max" | "safety_ceiling":
+        case "training_max" | "safety_ceiling" | "stall_step":
             return (kind, exercise)
         case "ladder_rung":
             return (kind, session, exercise)

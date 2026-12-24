@@ -128,7 +128,7 @@ def test_the_flags_registry_shows_each_code_with_severity_scope_and_rn() -> None
 
     rows = {row["code"]: row for row in run.envelope["result"]["rows"]}
     assert run.envelope["result"]["truncated"] is False
-    assert len(rows) == run.envelope["result"]["count"] == 103
+    assert len(rows) == run.envelope["result"]["count"] == 108
     assert rows["stall_streak"]["severity"] == "warning"
     assert rows["stall_streak"]["scope"] == ["line"]
     assert rows["stall_streak"]["rn"] == "rn:progression-methods §4"
@@ -233,7 +233,7 @@ def test_the_flags_registry_cites_the_one_rung_step_for_ladder_top() -> None:
 def test_the_flags_registry_returns_every_row_with_no_options() -> None:
     result = run_coach("schema", "--registry", "flags").envelope["result"]
 
-    assert (len(result["rows"]), result["count"], result["truncated"]) == (103, 103, False)
+    assert (len(result["rows"]), result["count"], result["truncated"]) == (108, 108, False)
 
 
 def test_last_keeps_that_many_rows() -> None:

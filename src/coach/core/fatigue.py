@@ -3,7 +3,7 @@ and the light-week proposal")."""
 
 import datetime
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from coach.core.check_in import DAY, Window
@@ -11,6 +11,7 @@ from coach.core.closed_week.against import TargetSet
 from coach.core.cut import LightShape, light_shape
 from coach.core.exposure import ExposureSet
 from coach.core.flag import Flag, Scope, raise_flag
+from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.prescription import PlanOverride
 from coach.core.program.form import Deload
 
@@ -73,17 +74,18 @@ def short_sleep_week(
 class DriftExposure:
     """One exposure of a compound lift at its prescription, outside deload, light and return
     work: each logged working set beside its own prescribed set, and whether more working sets
-    were logged than prescribed."""
+    were logged than prescribed. `order` is its line's."""
 
     exercise_id: str
     date: datetime.date
     ref: str
     sets: tuple[tuple[ExposureSet, TargetSet], ...]
     extra: bool = False
+    order: LoadOrder = BAND_RESISTS
 
     @property
     def judged(self) -> bool:
-        return not self.extra and not any(_beyond(s, t) for s, t in self.sets)
+        return not self.extra and not any(_beyond(s, t, self.order) for s, t in self.sets)
 
     @property
     def drifted(self) -> bool:
@@ -248,12 +250,13 @@ def _aggravated_in(niggle: NiggleHistory, window: Window) -> bool:
     )
 
 
-def _beyond(logged: ExposureSet, target: TargetSet) -> bool:
+def _beyond(logged: ExposureSet, target: TargetSet, order: LoadOrder) -> bool:
     """Heavier, or longer (more reps) than the set prescribed."""
     heavier = (
         logged.load is not None
         and target.load is not None
-        and logged.load.amount > target.load + LOAD_TOLERANCE
+        and order.band_hardness(logged.load)
+        > order.band_hardness(replace(logged.load, amount=target.load)) + LOAD_TOLERANCE
     )
     longer = logged.reps is not None and target.top is not None and logged.reps > target.top
     return heavier or longer

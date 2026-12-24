@@ -50,7 +50,9 @@ added lifting session counts toward the hard-week gate like any other.
 ### Draft shape
 
 Scope is given by which refs are present: none for the week, `session`, or `session` plus
-`exercise`. Kind params sit inline beside the reason fields. Acknowledgements keep their own
+`exercise`. Kind params sit inline beside the reason fields. An override on a line that is off
+in the plan's rotation week (`program.md`, **Line weeks**), or an `add_session` naming a session
+with no line that week, is refused with `state_conflict` and the reason. Acknowledgements keep their own
 `[[acknowledge]]` array, which the engine starts with an empty stub per warning
 (`validation.md`). The engine writes the Athlete notes since the last
 approved WeekPlan into the Draft as a `[[note]]` array (`date`, `text`, `about`), context the
@@ -102,6 +104,7 @@ triple; `until` where the table says so. Ids are engine-assigned (`d-0001`) and 
 | `defer_deep_review` | none | required: the date it is due | the latest wins |
 | `against_research` | `ref` (`rn:…`) | none | nothing |
 | `ladder_rung` | `session`, `exercise` (the line's key, its first rung's exercise), `rung` (from 1, at most the ladder's length; ADR 0023); a climb names `rung_met`'s `next_rung` here | none | the earlier one on the same (session, exercise); moving down is allowed |
+| `stall_step` | `exercise` (a priority lift of the current Goal), `step` (`check`, `sets`, `variation` or `last_resort`; `goals.md`, **Stall steps**) | none | the earlier one on the same exercise, which still counts as taken; a retired one never was |
 | `retire` | `decision` id | none | ends the named Decision early |
 
 An override Decision applies itself to every WeekPlan in its span: `prescribe` reads it beside
@@ -187,8 +190,11 @@ Every override and Decision carries `because`, `text` and `evidence`:
 - `drop_session` and `drop_line` beat every other override on their scope.
 - `pin_load` obeys every recovery ceiling: it can lower a load, never lift one above the ceiling.
   A pin an RPE ceiling lowers warns `pin_load_capped` (`prescription.md`, **RPE ceilings**).
+- A pin on a line that bears no load warns `pin_load_no_effect` and changes nothing.
 - A pin at or under a `load_too_light` suggestion is that warning's answer: it raises no
   `increment_over_step` (`prescription.md`, **A line too light**).
+- A pin at a `load_too_heavy` suggestion answers that warning, and needs only its acknowledgement
+  (`prescription.md`, **A line too heavy**).
 - The plan's override beats an override Decision of the same kind on the same line.
 - Anything else is the violation `override_conflict`, params the two kinds.
 - A superseding midweek plan inherits nothing: the agent restates overrides from

@@ -82,6 +82,15 @@ warns `offgrid_anchor_ignored` naming both. A historical load never defines the 
 logged load on a line in a rack mode never anchors (the skip above), so it never snaps to the
 rack's bottom row.
 
+**Band loads.** The weight logged on a `band` exercise is the band's load, in athlete units.
+Which way it runs depends on the line's scheme. On an `assistance_ladder` it is assistance: a
+smaller number is harder, and every rule here for assistance holds for it. The top working load
+is the least assistance logged (on a line with back-offs, by its top group), a load cap is a floor, and nothing cuts it but the rungs. On
+every other scheme it is resistance: a bigger number is harder. A read of the exercise off any
+one line (`query exposures`, the check-in card's top set, the best set, a milestone) takes it as
+assistance when a line of the version in force has the exercise on an `assistance_ladder`. A band
+load gives no e1RM.
+
 **Days off per lift** = `max(layoff, exposure age − usual interval)`, where the layoff is the
 gap since the last lifting exposure of any kind (coach-led counts), the usual interval is the
 median of the lift's last four gaps clamped to 7–14 days (opinion), and 10 days of grace apply
@@ -90,6 +99,11 @@ Annotation on a planned session, or a hand-entered Workout with no sets (`week.m
 lifting exposure **date** for every line of that session: it resets the layoff and those lifts'
 exposure age, carries no load and never anchors. Nothing else moves days off.
 
+For a line that states `weeks` (`program.md`), the usual interval is at least the longest gap the
+schedule leaves between two dates that train its exercise, in any lifting session and with the
+rotation wrapping round. The time between its scheduled weeks is then never days off, however long
+the rotation; a layoff, or an exposure older than that gap, still counts.
+
 **What the hit test compares against.** `prescribe` cannot see any WeekPlan (ADR 0005), so a
 scheme judges the anchor against the **program version's authored** reps, range and RPE for the
 line, as amended by an override Decision in force on the exposure's date. A past plan's
@@ -97,7 +111,8 @@ line, as amended by an override Decision in force on the exposure's date. A past
 
 - Fewer working sets logged than the authored count: not a hit, hold, no flag (the check-in's
   against-the-prescription report says so). Extra logged sets are ignored.
-- A logged set with no RPE counts as on target. In the e1RM it yields a lower bound.
+- A logged set with no RPE counts as on target, except on a timed line (`timed_load`, a duration
+  rung), where an exposure with no stored effort is unread. In the e1RM it yields a lower bound.
 
 ## The move, per scheme
 
@@ -112,9 +127,9 @@ cut.
 | `linear` | reps per working set at the anchor load | every working set at the authored reps at or under the authored RPE | load to the next rack row | a short attempted set is a **miss**: hold. A set never logged is incomplete, not a miss | see **Stalls**: the second consecutive miss at one load resets |
 | `hold` | nothing | | the authored sets at the anchor load (`start_load` with no anchor) | | |
 | `timed_load` | seconds per working set at the anchor load, and the stored effort: the highest RPE on those sets, logged or repaired (`check-in.md`) | every authored working set logged at or over the authored `duration_s` at the anchor load, and the stored effort at or under the authored RPE | load to the next rack row | a set short of the seconds, an effort over the target, or no stored effort: hold. A set with no RPE is unread here, not on target, since its template takes none | none: a step down is the coach's |
-| `assistance_ladder` | reps and RPE per set on the current rung | every working set at the group's reps at or under its RPE | one rung up (less assistance); hold at the last rung | hold the rung | hold the rung and warn `rep_range_missed` on a set at RPE ≥ the group's RPE + 2 |
-| `exercise_ladder` | the standing rung (below), its exercise's ordinary exposures that count on the rung (from the day after its Decision, below), its `start_load` on a load-bearing rung | the rung's advance criterion (`program.md`) on its run of the newest exposures | never moves: warn `rung_met` naming the next rung, or `ladder_top` on the last; a `manual` rung raises neither | hold the rung | hold the rung |
-| `top_backoff` | the exercise's best e1RM in the window, or the carried e1RM while it binds (**The carried e1RM**, below) | not a hit test: the top load is `load_for(e1RM, reps, rpe)` of the top group (the first working group, `program.md`) rounded down, **capped at one rack row above the heaviest top load in the e1RM window (the anchor's included; while the carried e1RM binds, the pre-layoff heaviest top × the band factor too)**; every later working group is a back-off at `pct_of_top` of the top, rounded nearest | | no e1RM in the window and no carried e1RM: hold the anchor's top load and warn `no_e1rm` | a top set logged above the model raises the e1RM; nothing else |
+| `assistance_ladder` | reps and RPE per set on the current rung, the top group's alone on a line with back-offs (below) | every working set read at the group's reps at or under its RPE | one rung up (less assistance); on the last rung hold and warn `ladder_top` | hold the rung | hold the rung and warn `rep_range_missed` on a set at RPE ≥ the group's RPE + 2 |
+| `exercise_ladder` | the standing rung (below), its exercise's ordinary exposures that count on the rung (from the day after its Decision, below), its `start_load` on a load-bearing rung | the rung's advance criterion (`program.md`) on its run of the newest exposures; on a duration rung an exposure with no stored effort, logged or repaired (`check-in.md`), does not count towards it | never moves: warn `rung_met` naming the next rung, or `ladder_top` on the last; a `manual` rung raises neither | hold the rung | hold the rung |
+| `top_backoff` | the exercise's best e1RM in the window, or the carried e1RM while it binds (**The carried e1RM**, below) | not a hit test: the top load is `load_for(e1RM, reps, rpe)` of the top group (the first working group, `program.md`) rounded down, **capped at one rack row above the heaviest top load in the e1RM window (the anchor's included; while the carried e1RM binds, the pre-layoff heaviest top × the band factor too)**, and held after a top set that was too heavy (**A line too heavy**, below); every later working group is a back-off at `pct_of_top` of the top, rounded nearest | | no e1RM in the window and no carried e1RM: hold the anchor's top load and warn `no_e1rm` | a top set logged above the model raises the e1RM; nothing else |
 | `wave_531` | the current `training_max` Decision (`start_load` until one exists), the Block's hard-week count and the last rep-out | the wave is `hard weeks completed in the block mod 3`; loads are the wave's percentages of the training max rounded down; the last working set is open | | a rep-out below its wave's reps: warn `rep_range_missed` | after the third wave is logged at one training max: warn `training_max_due` with the three rep-out counts. The rule **never** moves the training max; the agent records a `training_max` Decision: the published step, 2.5 kg upper body or 5 kg lower body, in athlete units (rn:progression-training-age.9), or about 10 % down (rn:progression-methods §4) |
 
 Citations: `timed_load` is this framework's (opinion, ADR 0026); `double_progression` rn:progression-training-age.2; `linear` rn:progression-training-age.3;
@@ -131,13 +146,24 @@ Notes:
   on one at or under a `load_too_light` suggestion (below). After a
   return week the cap counts from the pre-layoff heaviest top scaled by the band, so the line
   gets back to its pre-layoff level in about one week rather than one row a week.
-- `top_backoff` reads the **best** point in the window, so one bad day never drops the top set;
-  only a recovery ceiling or the window expiring lowers it.
+- `top_backoff` reads the **best** point in the window, so one bad day short of **A line too
+  heavy** (below) never drops the top set; only a recovery ceiling or the window expiring lowers
+  it.
 - When the e1RM moves the `top_backoff` top (the one-row cap does not bind), the `scheme` step
   records `cause = e1rm <exposure ref>`, the exposure the e1RM came from (the pre-layoff one
   while the carried e1RM binds), and the line's `change` ends with it (below). When the cap
   binds, the cause records the e1RM and the model load it discarded:
-  `one_row_cap, e1rm 215.83 from <exposure ref>, model 175`.
+  `one_row_cap, e1rm 215.83 from <exposure ref>, model 175`. A top kept down by a load not yet
+  completed cleanly (**A line too heavy**, below) records the same with `load_unproven`.
+- An `assistance_ladder` line may carry a back-off group after its top group (`program.md`). The
+  top group stands on the rung. The back-offs are prescribed `back_off_rungs` rungs easier (more
+  assistance) than the bounded top, stopping at the first rung and never harder than the top. A
+  log does not name a set's group, so the top group is read from the first logged working sets,
+  one per top-group set. The rung, the climb, the hold, `rep_range_missed`, `ladder_top` and the
+  stall read those sets alone; a logged back-off moves nothing. Text that names one load for the
+  line (the approval prompt, the Hevy note) names the top group's, and the frozen back-off group
+  carries `back_off` so it can. Two groups a `restate_sets` puts on a line authored with one both
+  stand on the rung.
 - With no next rack row (a band at the top of its ladder, a dumbbell rack's heaviest pair) a
   hit holds and the step records `cause = rack_top`; the agent swaps or the version changes.
 - A `test` single is never authored; the deload policy prescribes it in a light week, below.
@@ -146,7 +172,8 @@ Notes:
 - Conditioning sessions carry a session scheme and read the last matched Activity:
   `emom_density` at or under `rpe_target` → `minutes + minutes_step` up to `minutes_cap`, then
   one rep per exercise up to `reps_cap`; over target → hold. `circuit_rounds` → one round up to
-  `rounds_cap`, then reps. No Activity → the params as authored. Their lines run `hold`.
+  `rounds_cap`, then reps. No Activity → the params as authored. Their lines run `hold`. An
+  exercise whose line is off that rotation week is left out of the reps.
 - An `exercise_ladder` line stands on the rung its `ladder_rung` Decision names (`overrides.md`),
   or the first with none, and prescribes that rung's exercise, cues and working group (ADR 0023),
   and on a load-bearing rung its load (`program.md`, **Start loads**; ADR 0025).
@@ -195,10 +222,49 @@ acknowledgement, of this warning, and raises no `increment_over_step`; a pin abo
 `increment_over_step` as before. The pin is bounded like any other: an RPE ceiling still lowers
 it and warns `pin_load_capped`. The warning recurs each week until neither condition holds.
 
+## A line too heavy
+
+A top set that was clearly too heavy is asked about, not acted on: only the athlete knows whether
+it was a one-off. A `top_backoff` line in a rack mode reads its newest ordinary exposure
+(light-week and return-week exposures skipped, and any with no working set at a positive load) in
+the **same session id**, no older than the anchor's 90 days. Its top set, the first set at the heaviest working load, is too heavy when it is
+short of the authored reps, or its RPE is 1.5 or more over the authored RPE. A set short of its
+reps with no RPE is read as RPE 10; one with every rep and no RPE is on target. The 1.5 is the
+same number **A line too light** reads, and reading it as too heavy is opinion.
+
+The line then warns `load_too_heavy` with the exposure, the logged top set, the authored reps and
+RPE, the RPE gap and one suggested load. The suggestion is the model load of **that top set
+alone**, never the window's best e1RM, for the authored reps and RPE, rounded down to a rack row:
+at least one row below the logged load where a lower row exists, and no heavier than any safety
+ceiling. A line a return band cuts raises none.
+
+What the scheme does about it:
+
+- While the warning stands the top is the logged top load: no step up, whatever another session or
+  an older exposure supports, and no automatic drop. The cut, constraints and ceilings still
+  apply.
+- The top never goes above that load until a later exposure in the same session completes it
+  cleanly: every authored rep, less than 1.5 RPE over. Another session's exposure proves nothing.
+- Once a lighter top is completed cleanly the warning is gone, and the top climbs at most one rack
+  row above the heaviest top completed cleanly since, up to the unproven load.
+- After a return week the line moves from the return exposure as usual, no higher than the
+  unproven load, and warns only where that move is over the suggested load.
+
+The coach pins the suggested load, or acknowledges the warning as a one-off and the load repeats.
+A pin needs only that acknowledgement.
+
+`load_too_light` is never raised beside `load_too_heavy`. While a load is unproven the e1RM alone
+does not call the line too light, only the anchor's own RPE does, and the suggestion is no heavier
+than the unproven load.
+
+Worked example: bench 1×5 @8, 140×5 @7 in a coach-led session, then 140×2 @10 and 140×5 @10 at
+home. The home line holds 140 and suggests 130: 140×5 @10 is an e1RM of 163.33, and five at RPE 8
+on it is 132.43, rounded down.
+
 ## A load held unread
 
 A load-bearing line whose newest ordinary exposures (light-week and return-week exposures
-skipped) sit at one top load with no RPE on any working set, across three or more calendar
+skipped) sit at one top load (the top group's on an `assistance_ladder` with back-offs) with no RPE on any working set, across three or more calendar
 weeks, warns `held_without_effort` with the weeks, the load and the exposure refs. Any scheme
 raises it, `hold` included, so a carry or a held accessory with no effort reading cannot sit
 unnoticed. Three weeks is opinion: long enough to be a pattern, short of a Block. The warning
@@ -226,10 +292,13 @@ and `cadence_slow` relies on it surviving the Block boundary (`goals.md`). The m
 | `double_progression` | total reps at or under the authored RPE at the anchor load | none: hold. Sets, a deload or a swap are the agent's (`goals.md`, the cadence table at the boundary) |
 | `linear` | a miss | the **reset**: the second consecutive miss at one load (`misses_before_reset = 2`, Starting Strength's "the 2nd time in a row", rn:training-level §2) sets the load to `reset_factor` × the anchor load, rounded **down** to the rack. Both are `linear` params (`program.md`); the registry default `reset_factor = 0.9` is the over-40 reset (5 % under 40, 10 % over 40, rn:training-level §2), so a coach names `reset_factor = 0.95` on the line for a younger athlete. The miss count restarts once an exposure at a lighter load is logged. Resets per lift are derived from history; `cadence_slow` reads them |
 | `timed_load` | the top load, then the seconds held at it: a heavier load is a gain whatever the seconds | none: hold |
-| `assistance_ladder` | the rung | hold the rung |
+| `assistance_ladder` | the rung, the top group's on a line with back-offs | hold the rung |
 | `exercise_ladder` | total reps, or seconds on a duration rung, at or under the authored RPE on the standing rung, reading only exposures that count on the rung (from the day after its Decision) | hold the rung |
 | `top_backoff` | e1RM | none: the model holds the top set |
 | `wave_531` | the rep-out's e1RM (counts fall wave to wave by design) | none: `training_max_due` or `rep_range_missed` says what happened |
+
+A stalled priority lift is answered one step at a time (`goals.md`, **Stall steps**); the steps
+change nothing about when `stall_streak` is raised.
 
 A stall is a warning the agent judges within the block; the scheme may change only at the block
 boundary (`goals.md`, **Response to a cadence signal**). RPE rising at a held load on many lines
@@ -249,7 +318,7 @@ session in a minimum week still takes its return bands, illness caps and niggle 
 | # | Step | Reads | Does |
 | --- | --- | --- | --- |
 | 1 | `scheme` | the anchor, the version's line | the move above |
-| 2 | `override` | the plan's line override | `swap_exercise` re-runs step 1 on the other exercise; `pin_load` replaces the working load (grid and ceilings still apply); `hold` repeats the anchor's dose; `restate_sets` replaces the set groups; `drop_line` ends the line |
+| 2 | `override` | the plan's line override | `swap_exercise` re-runs step 1 on the other exercise; `pin_load` sets the working load of a load-bearing line, whether or not the anchor logged one (grid and ceilings still apply), and on any other line warns `pin_load_no_effect`; `hold` repeats the anchor's dose; `restate_sets` replaces the set groups; `drop_line` ends the line |
 | 3 | `decision` | override Decisions in force on the planned date | the same kinds; the plan's override wins on the same kind and line |
 | 4 | `cut` | the lift's days off, the plan's `light_week` override | exactly one of: the return band, the light cut, nothing (below) |
 | 5 | `niggle` | open Niggles | constraints, strictest binds (below) |
@@ -331,7 +400,8 @@ the standing rung, which returns at the load it held before the layoff (`program
 loads**).
 
 A week an `exercise_ladder` line steps back offers no climb, since the line returns to its standing
-rung next: it raises no `rung_met` or `ladder_top`, and they return with the rung. The approval
+rung next: it raises no `rung_met` or `ladder_top`, and they return with the rung. An
+`assistance_ladder` line raises no `ladder_top` in a week a band steps it back either. The approval
 prompt and the Hevy note name that week's rung by index alone, since the band cut the dose a label
 would print, with no `Next:`; the note says it on a `This week:` line. The `cut` step names both
 rungs by index, for example from `rung 3` to `rung 1`, with its cause, and the plan Draft and the week page show that step. The
@@ -409,7 +479,8 @@ reps cut to fit the model. With no usable e1RM the load
 is clipped to the anchor's top load and the line warns `rpe_ceiling_unchecked`, quoting the
 load as the rack step leaves it. No `pin_load` lifts a line above an RPE ceiling: a pin the
 illness, light-week or niggle cap lowers warns `pin_load_capped`, saying whether the pin was
-reduced or had no effect, and the approval prompt marks the pin the same way.
+reduced or had no effect, and the approval prompt marks the pin the same way. It marks a
+`pin_load_no_effect` pin as having no effect too.
 
 ### The test set
 
@@ -426,10 +497,29 @@ boundary and records a `training_max` Decision if the lift moves to `wave_531`.
 Step 8 derives each `warm_up` group's target as a percentage of the line's first working set's
 load after step 7 (the `top_backoff` top, the first wave load, a pinned load), from the registry
 ramp: one warm-up 60 %; two 50, 75; three 40, 60, 80; four or more spread evenly from 40 to 80.
-Reps are the group's own. Each target then takes the ADR 0008 ladder: the row with the fewest
-plates per side from 10 % under the target up to it, never above, ties lighter, then the row
-whose plates contain the previous warm-up's. The ramp is this framework's heuristic, cited to no
-source, and lives in the registry without an `rn:`.
+Reps are the group's own. The ramp is this framework's heuristic, cited to no source, and lives in
+the registry without an `rn:`.
+
+Where the rack knows its plates, the ADR 0008 ladder chooses all the line's warm-ups together, as
+one sequence that ends at the first working set's row:
+
+1. Fewest plates taken off across the whole sequence, the change to the first working set included.
+2. Then fewest plates put on, counted from the empty implement. Rule 1 already settles this: every
+   plate put on is either on the working set or was taken off before it.
+3. Then closest to the ramp targets, by the sum of the distances; a tie goes lighter.
+
+Limits, which always win over quick loading (the numbers are opinion):
+
+- No warm-up is more than 10 % under its ramp target.
+- The first of several warm-ups is at or under 65 % of the first working set's load, and the last or
+  the only one at or under 85 %. Any between them sit between their neighbours.
+- Loads never go down from one warm-up to the next. Two may be equal.
+- A warm-up with no row inside its limits takes the row at or under its target, or the bare
+  implement where there is none.
+
+So a bar of 18 with one pair of 22.5s and two pairs of 10s warms up to 103 with 63 then 83. Where the
+rack has no plate data (a grid location) each warm-up takes the row at or under its target, or the
+lowest row.
 
 ## No last week
 
@@ -455,7 +545,7 @@ Per line, in the `plan draft` envelope and the `plan apply --dry-run` envelope:
 | `derived_from` | `exposure:<workout>/<exercise>` or `start_load` |
 | `steps` | the derivation steps, in pipeline order, only those that changed something or found a ceiling not binding |
 | `flags` | the line's violations and warnings, `validation.md`'s shape |
-| `change` | one string, `4×6–8 @8: 120 → 125`, `held`, `first prescription`, `reset 120 → 107.5`; a `top_backoff` top the e1RM moved adds the e1RM and its exposure's date and session, `1×5 @8 + 4×5: 117.5 → 120 (e1RM 150 from 2026-10-13, pt-chest-back)`, whatever the later steps did to the load (the session is left out for a workout that matched none) |
+| `change` | one string, `4×6–8 @8: 120 → 125`, `4×8 @8: 40` (a pin where the anchor logged no load), `held`, `first prescription`, `reset 120 → 107.5`; a `top_backoff` top the e1RM moved adds the e1RM and its exposure's date and session, `1×5 @8 + 4×5: 117.5 → 120 (e1RM 150 from 2026-10-13, pt-chest-back)`, whatever the later steps did to the load (the session is left out for a workout that matched none) |
 
 No prose rationale. The `plan-week` skill judges only lines carrying a flag or an override and
 shows the rest; its coaching questions are `skills.md`'s. `unexplained_drift` is the
@@ -469,7 +559,7 @@ Home rack rows are plate-pool's; the barbell row above 120 is 125 and the row be
 
 **Squat, `double_progression`, 4×6–8 @8, anchor 120.** Logged 8, 8, 8, 8 at RPE 7.5, 8, 8, 8:
 every set at the top of the range at or under 8. Steps: `scheme 120 → 125 (hit)`, `rack 125
-(row)`, `warm_up 60, 90` (ramp 62.5 and 93.75, laddered). Change `4×6–8 @8: 120 → 125`. Logged 8, 8, 7, 6 instead: under, hold at
+(row)`, `warm_up 70, 95` (ramp 62.5 and 93.75, laddered). Change `4×6–8 @8: 120 → 125`. Logged 8, 8, 7, 6 instead: under, hold at
 120, no flag. Logged 8, 8, 8, 8 with the last at RPE 10: over, hold, `rep_range_missed`.
 
 **Bench, `linear`, 4×5 @8, anchor 120.** Week 1 logged 5, 5, 5, 4: one miss, hold at 120.

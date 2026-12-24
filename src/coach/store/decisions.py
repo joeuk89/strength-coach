@@ -5,6 +5,7 @@ from typing import cast
 
 from coach.core.instant import parse_instant
 from coach.core.prescription import DecisionInForce
+from coach.core.stall_steps import StallStep
 from coach.store import rows
 from coach.store.connection import Connection
 from coach.store.rows import Row, insert, select
@@ -48,17 +49,56 @@ def in_force_dated(
 ) -> tuple[DecisionInForce, ...]:
     """The Decisions of `kinds` in force, each dated by the day it was recorded on in `zone`."""
     return tuple(
-        DecisionInForce(
-            id=str(row["id"]),
-            kind=str(row["kind"]),
-            session_id=cast(str | None, row["session_id"]),
-            exercise_id=cast(str | None, row["exercise_id"]),
-            params=cast(Mapping[str, object], row["params"]),
-            on=parse_instant(str(row["recorded_at"])).astimezone(zone).date(),
-        )
+        _dated(row, zone)
         for row in in_force(conn, None if on is None else on.isoformat())
         if row["kind"] in kinds
     )
+
+
+def every_dated(
+    conn: Connection, kind: str, zone: datetime.tzinfo
+) -> tuple[tuple[DecisionInForce, datetime.date | None], ...]:
+    """Every Decision of `kind`, ended ones included, with the day one was superseded or
+    retired."""
+    rows = every(conn)
+    recorded = {str(row["id"]): _day(row, zone) for row in rows}
+    return tuple(
+        (_dated(row, zone), recorded.get(str(row["superseded_by"] or row["retired_by"])))
+        for row in rows
+        if row["kind"] == kind
+    )
+
+
+def stall_steps(conn: Connection, zone: datetime.tzinfo) -> tuple[StallStep, ...]:
+    """Every `stall_step` Decision, oldest first, superseded ones included; a retired one was
+    never taken."""
+    return tuple(
+        StallStep(
+            id=str(row["id"]),
+            exercise_id=str(row["exercise_id"]),
+            step=str(cast(Mapping[str, object], row["params"])["step"]),
+            on=_day(row, zone),
+            because=str(row["because"]),
+            text=str(row["text"]),
+        )
+        for row in every(conn)
+        if row["kind"] == "stall_step" and row["retired_by"] is None
+    )
+
+
+def _dated(row: Row, zone: datetime.tzinfo) -> DecisionInForce:
+    return DecisionInForce(
+        id=str(row["id"]),
+        kind=str(row["kind"]),
+        session_id=cast(str | None, row["session_id"]),
+        exercise_id=cast(str | None, row["exercise_id"]),
+        params=cast(Mapping[str, object], row["params"]),
+        on=_day(row, zone),
+    )
+
+
+def _day(row: Row, zone: datetime.tzinfo) -> datetime.date:
+    return parse_instant(str(row["recorded_at"])).astimezone(zone).date()
 
 
 def every(conn: Connection) -> list[Row]:

@@ -148,7 +148,8 @@ def _rows(result: QueryResult) -> Json:
 DECLARATION = Declaration(
     name="query",
     summary="One read view as a row list: exposures (each exercise in a workout with its "
-    "annotations applied and its e1RM), readings (Weigh-ins, Sleep nights, Activities), "
+    "annotations applied, its e1RM and the athlete's Hevy note, if any), "
+    "readings (Weigh-ins, Sleep nights, Activities), "
     "flags and lines (of the plan in force, or of a plan Draft validated now with --draft; "
     "flags gives one row per code with its keys, and a filter or --full gives one row per flag), "
     "routines (the Routine map with each routine's folder, status and last verify), "

@@ -91,6 +91,13 @@ because = "progress"
 text = "two clean holds; the athlete said yes"
 
 [[decision]]
+kind = "stall_step"
+exercise = "bb_bench_press"
+step = "check"
+because = "stall"
+text = "the trend is flat; sleep and food are fine"
+
+[[decision]]
 kind = "leave_warning"
 flag = "offgrid_anchor_ignored@line:lower/bb_back_squat"
 params_hash = "sha256:0f"
@@ -239,6 +246,46 @@ date = 2026-11-03
 follow_up = "f-0003"
 kind = "dropped"
 date = 2026-11-03
+
+[[follow_up]]
+raised = 2026-11-02
+text = "move to a loaded dip"
+condition = { kind = "ladder_finished", session = "push", exercise = "custom_band_dip" }
+
+[[follow_up]]
+raised = 2026-11-02
+text = "add a second bench day"
+
+[follow_up.condition]
+kind = "target_reached"
+exercise = "bb_bench_press"
+target = { kind = "e1rm", value = 100 }
+
+[[follow_up]]
+raised = 2026-11-02
+text = "swap to weighted pull-ups"
+
+[follow_up.condition]
+kind = "target_reached"
+exercise = "pull_up"
+target = { kind = "load_x_reps", load = 0, reps = 8 }
+
+[[follow_up]]
+raised = 2026-11-02
+text = "start a cut"
+condition = { kind = "bodyweight_at_or_above", value = 85 }
+
+[[follow_up]]
+follow_up = "f-0004"
+kind = "kept"
+date = 2026-11-03
+condition = { kind = "bodyweight_at_or_below", value = 78 }
+
+[[follow_up]]
+follow_up = "f-0005"
+kind = "deferred"
+date = 2026-11-03
+condition = { kind = "athletes_word", text = "when the shoulder feels ready" }
 """
 
 ANNOTATIONS = """[[annotation]]

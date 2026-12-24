@@ -37,6 +37,7 @@ TEMPLATE_REGISTRIES: Mapping[str, Registry[Term]] = {
     "hevy_equipment": HEVY_EQUIPMENT,
     "hevy_muscle_group": HEVY_MUSCLE_GROUPS,
 }
+OFF_FORM = "not a key of the program form"
 NO_LOAD_MODES = ("bodyweight", "duration", "distance")
 TIMED_LOAD_TEMPLATE = "weight_duration"
 # Warnings raised once per case; acknowledging the version-wide key names the per-case keys.
@@ -114,7 +115,7 @@ class _Checks:
     def __init__(self, form: ProgramForm, context: AdoptContext, unknown: list[str]) -> None:
         self.form = form
         self.context = context
-        self.unknown = unknown
+        self.unknown = [(key_path, OFF_FORM) for key_path in unknown]
         self.found: dict[str, Flag] = {}
         self.version_scope = Scope("version", version_id=context.version_id)
 
@@ -290,6 +291,7 @@ class _Checks:
                 f"location {session.location!r} has no [location.{session.location}]",
             )
         self._session_scheme(session, scope)
+        self._line_weeks(session, scope)
         if session.kind != "coach_led":
             for line in session.lines:
                 self.line(session, line)
@@ -311,10 +313,31 @@ class _Checks:
                 "a session in no rotation week needs cadence standing or daily",
             )
 
+    def _line_weeks(self, session: Session, scope: Scope) -> None:
+        scheduled = self.form.schedule.weeks_of(session.id)
+        for line in session.lines:
+            off = next((week for week in line.weeks or () if week not in scheduled), None)
+            if off is not None:
+                where = f"only in {', '.join(scheduled)}" if scheduled else "in no rotation week"
+                self.raise_(
+                    "line_weeks_unscheduled",
+                    Scope("line", session_id=session.id, exercise_id=line.exercise),
+                    {"week": off, "scheduled_weeks": list(scheduled)},
+                    f"{line.exercise} names week {off!r}, and {session.id} is scheduled {where}",
+                )
+        empty = next((week for week in scheduled if not session.lines_in(week)), None)
+        if session.lines and empty is not None:
+            self.raise_(
+                "session_week_empty",
+                scope,
+                {"session_id": session.id, "week": empty},
+                f"no line of {session.id} runs in rotation week {empty}, which schedules it",
+            )
+
     def _session_scheme(self, session: Session, scope: Scope) -> None:
         if session.kind != "conditioning":
             if session.scheme is not None:
-                self.unknown.append(f"session.{session.id}.scheme")
+                self.unknown.append((f"session.{session.id}.scheme", OFF_FORM))
             return
         if session.scheme is None:
             self.raise_(
@@ -381,10 +404,17 @@ class _Checks:
             self._set_groups(session, line, line.sets, scheme, scope)
         elif scheme is not None:
             self._ladder(session, line, line.ladder, scheme, scope)
+        if scheme is not None and len(line.working_groups()) == 1:
+            self._back_off_params(line, scheme, scope)
         self._start_load(session, line, exercise, scope)
         self._template(line.exercise, exercise, scope)
         if scheme is not None and scheme.name == "timed_load":
             self._timed_template(line.exercise, exercise, scope)
+
+    def _back_off_params(self, line: Line, scheme: Scheme, scope: Scope) -> None:
+        for param in scheme.params:
+            if param.needs_back_off and param.name in line.scheme.params:
+                self._bad_param(scheme, param.name, scope, "needs a back-off group under")
 
     def _exercise(self, id_: str) -> Mapping[str, object] | None:
         stored = self.context.library.get(id_)
@@ -429,18 +459,20 @@ class _Checks:
                 )
 
     def _repeated_rung(self, line: Line, ladder: ExerciseLadder, scope: Scope) -> None:
-        for index, (previous, rung) in enumerate(itertools.pairwise(ladder.rungs), start=2):
-            if (rung.exercise, rung.sets, rung.cues) == (
-                previous.exercise,
-                previous.sets,
-                previous.cues,
-            ):
+        loads = (line.start_load, *(rung.start_load for rung in ladder.rungs[1:]))
+        shapes = [
+            (rung.exercise, rung.sets, rung.cues, load)
+            for rung, load in zip(ladder.rungs, loads, strict=True)
+        ]
+        for index, (previous, shape) in enumerate(itertools.pairwise(shapes), start=2):
+            if shape == previous:
                 self.raise_(
                     "rung_repeated",
                     scope,
                     {"rung": index, "previous_rung": index - 1},
                     f"rung {index} of {line.exercise} repeats rung {index - 1}: "
-                    "a rung on one exercise differs from the one before it in sets or cues",
+                    "a rung on one exercise differs from the one before it in "
+                    "sets, cues or start_load",
                     distinct=f"rung {index}",
                 )
 
@@ -468,7 +500,7 @@ class _Checks:
             if group.type == "warm_up":
                 path = f"session.{session.id}.line.{line.exercise}.sets.{index}"
                 self.unknown.extend(
-                    f"{path}.{key}"
+                    (f"{path}.{key}", OFF_FORM)
                     for key, value in (("duration_s", group.duration_s), ("rpe", group.rpe))
                     if value is not None
                 )
@@ -539,7 +571,7 @@ class _Checks:
         key_path = f"session.{session.id}.line.{line.exercise}.scheme.rungs.{index}.start_load"
         if index == 1:
             if rung.start_load is not None:
-                self.unknown.append(key_path)
+                self.unknown.append((key_path, self._first_rung_load(session, line)))
             return
         if exercise is None:
             return
@@ -559,10 +591,20 @@ class _Checks:
             scope,
         )
 
+    def _first_rung_load(self, session: Session, line: Line) -> str:
+        """Why the first rung states no load, and where the load goes if the line bears one."""
+        exercise = self._exercise(line.exercise) or {}
+        if (line.load_mode or exercise.get("load_mode")) in NO_LOAD_MODES:
+            return _bears_no_load(line.exercise)
+        return (
+            "the first rung's load is the line's, so state it at "
+            f"session.{session.id}.line.{line.exercise}.start_load"
+        )
+
     def _check_start_load(self, session: Session, loaded: _StartLoadRead, scope: Scope) -> None:
         if loaded.mode in NO_LOAD_MODES:
             if loaded.start_load is not None:
-                self.unknown.append(loaded.key_path)
+                self.unknown.append((loaded.key_path, _bears_no_load(loaded.exercise_id)))
             return
         if loaded.mode not in LOAD_BEARING_MODES:
             return
@@ -645,15 +687,17 @@ class _Checks:
         )
 
     def unknown_keys(self) -> None:
-        if self.unknown:
-            first, *rest = self.unknown
-            more = f" and {', '.join(rest)}" if rest else ""
-            self.raise_(
-                "unknown_key",
-                self.version_scope,
-                {"key_path": first},
-                f"{first}{more}: not a key of the program form",
-            )
+        if not self.unknown:
+            return
+        paths_by_reason: dict[str, list[str]] = {}
+        for key_path, reason in self.unknown:
+            paths_by_reason.setdefault(reason, []).append(key_path)
+        self.raise_(
+            "unknown_key",
+            self.version_scope,
+            {"key_path": self.unknown[0][0]},
+            "; ".join(f"{_listed(paths)}: {why}" for why, paths in paths_by_reason.items()),
+        )
 
     def acknowledgements(self) -> None:
         unmatched = [e.flag for e in self.form.acknowledgements if not self._matches(e.flag)]
@@ -700,6 +744,15 @@ def _instead(text: str, replaced: Sequence[str]) -> str:
     return f"acknowledge each {PER_CASE_WARNINGS[code]} on its own key: {', '.join(replaced)}"
 
 
+def _listed(paths: Sequence[str]) -> str:
+    first, *rest = paths
+    return f"{first} and {', '.join(rest)}" if rest else first
+
+
+def _bears_no_load(exercise_id: str) -> str:
+    return f"{exercise_id} carries no load"
+
+
 def _exercises_of(line: Line) -> tuple[str, ...]:
     """Each distinct exercise the line can put in a session: its own and its rungs'."""
     return tuple(dict.fromkeys((line.exercise, *line.rung_exercises)))
@@ -729,6 +782,10 @@ def _off_shape(scheme: Scheme, groups: Sequence[SetGroup]) -> str | None:
     match scheme.set_groups:
         case "one_working":
             return None if len(groups) == 1 else "exactly one working group"
+        case "one_or_top_then_backoff":
+            if len(groups) > 2:
+                return "one working group, or a top group then one back-off group"
+            return None
         case "one_timed":
             timed = len(groups) == 1 and groups[0].duration_s is not None and groups[0].reps is None
             return None if timed else "exactly one working group stating duration_s"

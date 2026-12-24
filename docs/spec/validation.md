@@ -200,6 +200,7 @@ verbs:
 | `exercise_unmapped` (`cutover.md`) | `import` and every pulling verb | an `[[exercise]]` record that maps or declares the Exercise |
 | `frozen_load_off_rack` (ADR 0021) | `plan draft` | the next WeekPlan, whose loads freeze on the current rack (`plan apply`); a frozen load never re-rounds (ADR 0008) |
 | `followup_due` | `checkin open` | a Follow-up event (kept, deferred, resolved, dropped) |
+| `followup_condition_met` | `checkin open`, `status`, `plan draft` | a Follow-up event (deferred, resolved, dropped), or a `kept` giving it another condition or a due date |
 | `niggle_unconstrained` | `checkin open` | a Niggle constraint or close, through a `[[niggle]]` record (`verbs.md`) |
 | `cadence_slow`, `cadence_fast` | `checkin open` | the signal no longer holding, or a version giving the exercise another scheme; left by a `leave_warning` Decision |
 | `phase_trend_off` | `checkin open` | the observed rate back inside the band, or the Phase closing |
@@ -245,7 +246,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `rotation_unconfirmed` | week | inferred position, source | the agent confirming the rotation position in the Draft | `null` |
 | `goal_missing` | version | none | `goal adopt` | `null` |
 | `priority_lifts_required` | version | emphasis | a Goal with priority lifts, or a different emphasis | `null` |
-| `unknown_key` | version | key path | removing the key from the program Draft | `null` |
+| `unknown_key` | version | key path | removing the key from the program Draft, or moving a first rung's `start_load` to the line, as the message says (`program.md`, "Start loads") | `null` |
 | `unknown_exercise` | line | exercise id | an `[exercise.<id>]` declaration in the Draft, or a library id | `null` |
 | `unknown_scheme` | line, session | scheme name, param | a registry scheme and its params | `null` |
 | `unknown_load_mode` | line | load mode | a glossary load mode | `null` |
@@ -254,6 +255,8 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `duplicate_id` | version | session id or (session, exercise); a rung exercise counts once per line | unique ids; merging the duplicate lines | `null` |
 | `schedule_session_missing` | version | week, weekday, session id | a session with that id, or removing the slot | `null` |
 | `session_unscheduled` | session | session id | a slot in a rotation week, or a `cadence` | `null` |
+| `line_weeks_unscheduled` | line | the week named, the weeks that schedule the session | naming only weeks that schedule the session, or removing `weeks` | `null` |
+| `session_week_empty` | session | session id, week | a line that runs in that week, or removing the slot | `null` |
 | `cadence_on_scheduled` | session | session id, cadence | removing the cadence | `null` |
 | `location_unknown` | version, session | location | a `[location.<name>]` in `coach.toml` | `null` |
 | `equipment_unsupplied` | line | equipment kind, location | mapping the kind in the location's `implements` (`instance.md`), or another location or exercise | `null` |
@@ -269,7 +272,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `template_untimed` | line | exercise id, its `hevy_exercise_type` (null when unknown), the type the scheme needs (`weight_duration`) | an exercise on a `weight_duration` template, or another scheme (`program.md`, ADR 0026) | `null` |
 | `rung_exercise_unknown` | version | rung index, exercise id | an `[exercise.<id>]` declaration in the Draft, or a library id (`program.md`, "Schemes") | `null` |
 | `ladder_too_short` | line | rung count | a second rung, or another scheme | `null` |
-| `rung_repeated` | line | rung index, the previous rung's index | a rung that differs from the one before it in `sets` or `cues`; only neighbours are compared (ADR 0025) | `null` |
+| `rung_repeated` | line | rung index, the previous rung's index | a rung that differs from the one before it in `sets`, `cues` or `start_load` (the line's on the first rung); only neighbours are compared (ADR 0025) | `null` |
 | `advance_criterion_off_rung` | line | rung index, criterion key | a criterion key the rung can read: `reps` on a reps rung, `duration_s` on a duration rung, `manual` alone | `null` |
 | `acknowledgement_unmatched` | version | the first stale flag key, every stale flag key in Draft order | removing the stale `[[acknowledge]]` entries | `null` |
 | `counted_variant_unknown` | version | lift, exercise id | an `[exercise.<id>]` declaration in the Draft, a library id, or removing it from the lift's `counts` (`program.md`, "Dose and deload") | `null` |
@@ -289,6 +292,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `carried_e1rm` | line | pre-layoff exposure ref, pre-layoff e1RM, band factor, carried value, expiry date (`prescription.md`, **The carried e1RM**) | rn:detraining-return.5 |
 | `increment_over_step` | line | increment, scheme step, from exposure; the params hash covers the increment and the scheme step only | `null` |
 | `load_too_light` | line | anchor exposure ref, the anchor's logged working sets (load, reps, RPE), the mean RPE gap, the e1RM with its exposure ref, date and session, the model load, the suggested load (the e1RM fields, model and suggestion null with no e1RM; `prescription.md`, **A line too light**) | `null` |
+| `load_too_heavy` | line | the exposure ref, its logged top set (load, reps, RPE), the authored reps and RPE, the RPE gap (a set short of its reps with no RPE read as RPE 10), the suggested load (`prescription.md`, **A line too heavy**) | `null` |
 | `offgrid_anchor_ignored` | line | exposure ref, logged load, anchor used | `null` |
 | `anchor_load_unusable` | line | skipped exposure ref, logged load, anchor used (`start_load` or the older exposure's ref) | `null` |
 | `over_rep_cap` | exposure | reps, cap | rn:autoregulation.5 |
@@ -297,10 +301,11 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `rep_range_missed` | line | set index, reps, range, logged RPE, authored RPE | `null` |
 | `training_max_due` | line | training max, decision id or `start_load`, the three rep-out counts | rn:progression-training-age.9 |
 | `rung_met` | line | `rung` the standing rung (from 1), `next` the next rung's exercise id, `next_rung` its index, `exposures` the qualifying exposure refs (`prescription.md`, the `exercise_ladder` row); the message names the next rung by its label (ADR 0025); the params hash covers `rung` and `next` only, so a further qualifying exposure leaves an acknowledgement or `leave_warning` standing until the rung moves | rn:bodyweight-skill-progression.3 |
-| `ladder_top` | line | the standing rung, the ladder's last; raised instead of `rung_met` when the last rung's criterion holds | rn:bodyweight-skill-progression.3 |
+| `ladder_top` | line | `rung` the ladder's last: on an `exercise_ladder` its index, raised instead of `rung_met` when the last rung's criterion holds; on an `assistance_ladder` its load and load mode (`{"load": 10, "load_mode": "band"}`), raised when the anchor exposure is a hit on it, so an acknowledgement or `leave_warning` stands until the last rung's load changes | rn:bodyweight-skill-progression.3 |
 | `held_without_effort` | line | weeks, the held load, the exposure refs (`prescription.md`, **A load held unread**) | `null` |
 | `rpe_ceiling_unchecked` | line | cap, clipped load (as the rack step leaves it, the load the line prescribes), anchor exposure ref; the params hash covers the cap only | rn:autoregulation.6 |
 | `pin_load_capped` | line | the pinned load, the prescribed load (as the rack step leaves it), ceiling kind (illness, light week, niggle: the RPE ceiling that lowered the pin; a return band's is `return_band_disagrees`), RPE cap, ref (the niggle, else none), outcome (`no_effect` when the line prescribes what it would without the pin, else `reduced`); the params hash covers every param but the prescribed load | `null` |
+| `pin_load_no_effect` | line | the pinned load, the line's load mode (`bodyweight`, `duration` or `distance`: the line bears no load for the pin to set) | `null` |
 | `unexplained_drift` | line | last prescription, this prescription, delta | `null` |
 | `session_drop_suggested` | session | reason (`status_span`, `quality_stack`; `week.md` defines the stack), evidence refs; the params hash covers the reason only | `quality_stack` rn:concurrent-training.4 and .5; `status_span` `null` |
 | `dose_under_target` | week | muscle, target, the four weekly figures (`week.md`) | rn:volume-frequency.1 |
@@ -339,6 +344,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `routine_drift` | routine | class (structural, load), plan in force, session id, the changes (each with field, exercise id, set, planned and found value, a load in athlete units), diff summary | `null` |
 | `workout_reappeared` | workout | tombstone noticed at, new version `updated_at` | `null` |
 | `followup_due` | instance | follow-up id, due date | `null` |
+| `followup_condition_met` | instance | follow-up id, condition, the value that met it, the day it was met (`goals.md`, **Next steps**) | `null` |
 | `niggle_unconstrained` | instance | niggle id, opened | `null` |
 | `engine_pin_dev` | instance | pinned version, running version | `null` |
 | `generated_file_drift` | instance | file (`CLAUDE.md` or `.claude/settings.json`), engine version that generated it | `null` |

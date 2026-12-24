@@ -98,6 +98,22 @@ No `status`: a parked session is a Decision, not a field (ADR 0010).
 | `scheme` | yes | `{ name = "...", ...params }`; the registry below. Authored by the `program` skill, never filled: adopt warns `scheme_off_emphasis` when it sits outside the emphasis band (`goals.md`) |
 | `start_load` | load-bearing lines only | Athlete units; per hand for per-hand modes. See **Start loads** |
 | `superset` | no | A label; lines sharing it in one session are performed together |
+| `weeks` | no | The rotation weeks the line runs in, `["D"]`; without it, every week its session is scheduled in. See **Line weeks** |
+
+**Line weeks.** In a rotation week its `weeks` does not name, a line is off: it is not planned,
+prescribed or pushed, so it is never skipped, missed or dropped, and the session's other lines
+derive as if it were not there. The session keeps its one routine, whose content each push
+replaces, so a line coming or going by schedule is not `routine_drift`. `weeks` names distinct
+weeks of `rotation` that schedule the session (`line_weeks_unscheduled`); an empty or repeated
+list is `invalid_argument`, as in `rotation`. Every week that schedules a session with lines runs
+at least one of them (`session_week_empty`).
+
+Adopt reads the whole rotation. A priority lift on a line with `weeks` is present
+(`priority_lift_absent`) and a muscle it trains has hard sets (`muscle_no_hard_sets`).
+`priority_lift_not_first` and `superset_rest_differs` judge the lines that run together in one
+week. A session's time estimate is its longest week's. The weekly volume warnings leave out what a
+line off that week would have filled (`week.md`, Dose), and the days between a line's scheduled
+weeks are never days off (`prescription.md`).
 
 ### Set group
 
@@ -254,7 +270,7 @@ grid location (ADR 0008). No exercise or catalogue entry carries an increment.
 | `linear` | `misses_before_reset`, `reset_factor` (registry defaults 2 and 0.9; `prescription.md`, Stalls, says why a coach names 0.95) | warm_up, working, activation | any | every working group | the anchor's load and whether its sets were made | `start_load`, the authored sets |
 | `hold` | none | warm_up, working, activation | any | none | the anchor's top load, nothing else; the authored sets stand until an override or a new version | the authored sets, `start_load` where load-bearing |
 | `timed_load` | none | working | exactly one working group stating `duration_s` and no `reps` | the working group (the effort target) | the anchor's load, each working set's seconds and the stored effort (below) | `start_load`, the authored sets |
-| `assistance_ladder` | `rungs` (assisted loads, descending) | working | exactly one working group; its `count`, `reps` and `rpe` are the ladder's | the working group | reps at RPE on the current rung | the first rung |
+| `assistance_ladder` | `rungs` (assisted or band loads, descending); `back_off_rungs` (an integer of 1 or more, registry default 1; only with a back-off group, otherwise `unknown_scheme`) | working | one working group, or a top group then one back-off group; the first group's `count`, `reps` and `rpe` are the ladder's, and the back-offs sit `back_off_rungs` rungs easier (`prescription.md`) | every working group | the top group's reps at RPE on the current rung | the first rung, the back-offs with it |
 | `exercise_ladder` | `rungs` (rung tables, below), `advance` (a criterion table, default `{ exposures = 2 }`) | working | on each rung, exactly one working group stating `reps` or `duration_s` | each rung's working group | reps or duration at RPE on the standing rung | the first rung |
 | `top_backoff` | `pct_of_top` | warm_up, working | the first working group is the top (`count = 1`, an integer `reps`, `rpe`); at least one later working group, each a back-off at `pct_of_top` | the top group | the exercise-wide e1RM (`prescription.md`), the top group's RPE as a cap | `start_load` is the top set; back-offs derive from it |
 | `wave_531` | none; the registry holds the waves `[[65, 75, 85], [70, 80, 90], [75, 85, 95]]` of the training max at `5/3/1` reps, last working set open (`"5+"`, `"3+"`, `"1+"`), the published numbers (rn:progression-training-age.9) | warm_up, working | one working group carrying `count` only; the wave owns reps and the open last set | none | the current `training_max` Decision on the exercise, the Block's hard-week count and the last rep-out | `start_load` is the training max until a Decision exists |
@@ -263,13 +279,13 @@ grid location (ADR 0008). No exercise or catalogue entry carries an increment.
 
 | Key | Required | Notes |
 | --- | --- | --- |
-| `exercise` | yes, except on the first rung | A library id or one declared in the Draft's `[exercise.<id>]`; unknown is `rung_exercise_unknown`. The first rung is the line's `exercise` and may leave it unsaid. A rung may share its exercise with another rung when it differs in `sets` or `cues`; the rung's start (`prescription.md`) tells their histories apart (ADR 0025). A stance gets its own exercise only when the athlete wants it as its own history |
+| `exercise` | yes, except on the first rung | A library id or one declared in the Draft's `[exercise.<id>]`; unknown is `rung_exercise_unknown`. The first rung is the line's `exercise` and may leave it unsaid. A rung may share its exercise with another rung when it differs in `sets`, `cues` or `start_load`; the rung's start (`prescription.md`) tells their histories apart (ADR 0025). A stance gets its own exercise only when the athlete wants it as its own history |
 | `cues` | no | Prose, the rung's form cues. Tempo is written here: the engine cannot read it from a log or send it to Hevy, so a tempo rung's criterion is its reps at RPE and the athlete's yes to `rung_met` carries the word that the tempo was held (ADR 0025) |
 | `sets` | yes | Exactly one working group with `reps` or `duration_s` and `rpe`; otherwise `set_groups_off_scheme` or `rpe_missing`. A hold-length climb is explicit rungs, one per duration (ADR 0025) |
 | `advance` | no | The rung's criterion: restates or overrides the scheme-level `advance` key by key; `manual = true` stands alone |
 | `start_load` | a load-bearing rung after the first; not on the first rung, whose start load is the line's | Athlete units; per hand for per-hand modes. See **Start loads** |
 
-The criterion keys, at scheme level and on a rung: `reps` (a reps rung only), `duration_s` (a duration rung only), `rpe_at_most`, `exposures` and `manual` (`true`, with no other key: the athlete's word, for the rare rung the logs cannot tell). A key off its rung is `advance_criterion_off_rung`. With nothing said the criterion is every working set at the rung's reps or duration at or under its RPE on 2 consecutive exposures; a rep range reads its top and an open top `"8+"` its number. A ladder needs at least two rungs (`ladder_too_short`), and a rung equal to the one before it in `exercise`, `sets` and `cues` is `rung_repeated`; only neighbours are compared, so a ladder may return to an earlier shape later. The worked examples below show two in full.
+The criterion keys, at scheme level and on a rung: `reps` (a reps rung only), `duration_s` (a duration rung only), `rpe_at_most`, `exposures` and `manual` (`true`, with no other key: the athlete's word, for the rare rung the logs cannot tell). A key off its rung is `advance_criterion_off_rung`. With nothing said the criterion is every working set at the rung's reps or duration at or under its RPE on 2 consecutive exposures; a rep range reads its top and an open top `"8+"` its number. On a duration rung an exposure with no stored effort does not count (`prescription.md`). A ladder needs at least two rungs (`ladder_too_short`), and a rung equal to the one before it in `exercise`, `sets`, `cues` and load (the line's `start_load` on the first rung, the rung's own after it) is `rung_repeated`; only neighbours are compared, so a ladder may return to an earlier shape later. Rungs that differ only by load let one ladder go from bands to harder variants: a 20 lb band, a 10 lb band, negatives, then the full movement. The worked examples below show two in full.
 
 Every surface names a rung by its label, `rung <n> · [<exercise name> · ]<dose>[ · <load>][ · <cues>]`, with the name only when the rung's exercise differs from the standing rung's (ADR 0025): `rung_met`'s message, the Hevy note's "Next:", the check-in card, the approval prompt, the routine page, the progress page and `program show`.
 
@@ -324,8 +340,9 @@ from the last matched Activity; their lines use `hold`.
   a rung's start count for nothing on it, so history never waives it and it raises no
   `start_load_ignored`. A rung's load off the session location's rack is `start_load_off_rack`.
   Both are scoped to the line with the rung index in params. `start_load` on the first rung or on
-  a rung that bears no load is `unknown_key`. The rung's load opens the line while it stands on
-  the rung with no Exposure of the rung's exercise that counts on it (`prescription.md`), in the
+  a rung that bears no load is `unknown_key`; the message names the line's `start_load` as the
+  place for the first, and says the exercise carries no load for the second. The rung's load
+  opens the line while it stands on the rung with no Exposure of the rung's exercise that counts on it (`prescription.md`), in the
   session or unmatched; after that the newest such Exposure's load holds, and the load never
   steps up. An Exposure on a `ladder_rung` Decision's own date belongs to the previous rung, and
   a light-week or return-band Exposure counts on no rung, so a week a return band stepped the
@@ -348,7 +365,8 @@ validate, fill, upsert declared exercises, record the version, open or continue 
   athlete units with its Hevy kg (a ladder rung's with its index), and every session of the
   filled version, in version order, with its time estimate beside its filled `minutes`. The
   estimate sums `count × (duration_s + rest_s)` over each set group of the session's lines, with
-  40 s for a group that states no `duration_s`, and rounds up to whole minutes; it is null for a
+  40 s for a group that states no `duration_s`, and rounds up to whole minutes; where lines state
+  `weeks` it is the longest week's; it is null for a
   session with no lines or with no `minutes`, and it is the number `session_over_minutes`
   reports. The `program` skill shows this to the athlete and runs the real adopt on their yes.
 - **Kind.** `amend` continues the open Block and the rotation position. `redesign` closes the
@@ -371,13 +389,15 @@ validate, fill, upsert declared exercises, record the version, open or continue 
 | --- | --- | --- |
 | `unknown_key` | version | a key outside the schema, including `start_load` on a bodyweight or duration line or rung, or on a ladder's first rung |
 | `unknown_exercise` | line | `exercise` is not in the library and not declared in the Draft |
-| `unknown_scheme` | line or session | the scheme name or a param is not in the registry |
+| `unknown_scheme` | line or session | the scheme name or a param is not in the registry, or `back_off_rungs` is on a line with no back-off group |
 | `unknown_load_mode` | line | `load_mode` is not one of the glossary's |
 | `unknown_pattern` | exercise | an exercise the Draft references or declares has a `pattern` outside the `patterns` registry |
 | `unknown_muscle` | exercise or session | a name in an exercise's `primary` or `secondary` list, or a key of a coach-led session's `estimated_sets`, is outside the `muscles` registry |
 | `duplicate_id` | version | two sessions share an id, one exercise appears twice in a session (a rung exercise of an `exercise_ladder` counts as one of its session's, once per line), or one session appears twice on a weekday |
 | `schedule_session_missing` | version | the schedule names a session the version lacks |
 | `session_unscheduled` | session | a session in no rotation week with no `cadence` |
+| `line_weeks_unscheduled` | line | `weeks` names a week the rotation lacks or one that does not schedule the session; any `weeks` in a session outside the rotation |
+| `session_week_empty` | session | no line of the session runs in a rotation week that schedules it |
 | `cadence_on_scheduled` | session | a scheduled session states a cadence |
 | `location_unknown` | version or session | a location with no `[location.<name>]` in `coach.toml` |
 | `equipment_unsupplied` | line | a `total`, `per_hand_x2` or `single_implement` line, or a later rung in one of those modes, whose equipment kind is not in the session location's `implements` (`instance.md`, ADR 0008) |
@@ -388,12 +408,12 @@ validate, fill, upsert declared exercises, record the version, open or continue 
 | `start_load_off_rack` | line | above |
 | `no_working_sets` | line | zero working sets under a scheme that reads them (every scheme but `hold`) |
 | `set_type_not_allowed` | line | any authored `test` group (the deload policy alone prescribes one), or a type the scheme's row does not permit |
-| `set_groups_off_scheme` | line | the working groups do not fit the scheme's row: a `top_backoff` first working group with `count` other than 1 or a range for `reps`, or no back-off group; more than one working group under `assistance_ladder`, or on a rung of an `exercise_ladder`; a rung group stating neither `reps` nor `duration_s`; a `wave_531` working group stating `reps`; a `timed_load` line with other than one working group, or one stating `reps` or no `duration_s` |
+| `set_groups_off_scheme` | line | the working groups do not fit the scheme's row: a `top_backoff` first working group with `count` other than 1 or a range for `reps`, or no back-off group; more than two working groups under `assistance_ladder`, or more than one on a rung of an `exercise_ladder`; a rung group stating neither `reps` nor `duration_s`; a `wave_531` working group stating `reps`; a `timed_load` line with other than one working group, or one stating `reps` or no `duration_s` |
 | `rpe_missing` | line | a working group the scheme's row requires `rpe` on has none, a rung's included |
 | `template_untimed` | line | a `timed_load` line whose exercise's `hevy_exercise_type` is not `weight_duration`, none included; raised whether or not `coach.toml` has a `[hevy]` table |
 | `rung_exercise_unknown` | version | a rung's `exercise` is not in the library and not declared in the Draft |
 | `ladder_too_short` | line | an `exercise_ladder` with fewer than two rungs |
-| `rung_repeated` | line | a rung equal to the one before it in `exercise`, `sets` and `cues` |
+| `rung_repeated` | line | a rung equal to the one before it in `exercise`, `sets`, `cues` and load, the first rung's load being the line's `start_load` |
 | `advance_criterion_off_rung` | line | `reps` on a duration rung, `duration_s` on a reps rung, or `manual` beside another key |
 | `hevy_template_missing` | line | a new exercise without a template id lacks one of the four template columns (ADR 0011); only when `coach.toml` has a `[hevy]` table (`validation.md`) |
 | `hevy_template_value_unknown` | line | under the same conditions, a template column present on the new exercise holds a value outside its registry (`hevy-exercise-types`, `hevy-equipment`, `hevy-muscle-groups`); one flag per exercise and bad column, none for an absent one |

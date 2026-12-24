@@ -38,7 +38,7 @@ class Load:
 
 
 PRECISION = 2
-UNLOADED: frozenset[LoadMode] = frozenset({"bodyweight", "band", "duration", "distance"})
+UNLOADED: frozenset[LoadMode] = frozenset({"bodyweight", "duration", "distance"})
 
 
 def from_hevy_kg(kg: float | None, mode: LoadMode, units: Units) -> Load | None:

@@ -64,6 +64,7 @@ def test_status_with_a_matching_pin_reports_engine_and_store_schema_version(
                 "due": False,
                 "due_on": None,
                 "tier": "light",
+                "reasons": [],
                 "catch_up": False,
                 "window": None,
             },

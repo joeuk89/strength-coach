@@ -132,10 +132,10 @@ def _milestone(f: Fields) -> Milestone:
             f"{f.where}: the milestone on {exercise!r} has no target; give "
             "target = { kind = ..., ... }",
         )
-    return f.done(Milestone(exercise, _target(target)))
+    return f.done(Milestone(exercise, parse_target(target)))
 
 
-def _target(f: Fields) -> Target:
+def parse_target(f: Fields) -> Target:
     kind = required(f.term("kind", MILESTONE_TARGET_KINDS, required=True))
     if kind == "load_x_reps":
         load = required(f.number("load", required=True))
