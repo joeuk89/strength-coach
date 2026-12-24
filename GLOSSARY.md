@@ -449,7 +449,7 @@ _Avoid_: main lift, competition lift, focus lift, big lift
 **Milestone**:
 A strength target on one exercise with no date: an e1RM, a load for reps or a bodyweight
 multiple. Whether it is reached is read from exposures, never recorded.
-_Avoid_: PR goal, target (alone), follow-up (which has a date)
+_Avoid_: PR goal, target (alone), follow-up (which has a date or a condition)
 
 ### Ledger
 
@@ -526,8 +526,10 @@ and any rehab session it carries.
 _Avoid_: injury (which needs a professional), issue, pain entry
 
 **Follow-up**:
-Something to revisit on a date, with its events: kept (the first, with the first due date, is
-what raises it), deferred, resolved or dropped.
+Something to revisit on a date or once a condition is met, with its events: kept (the first, with
+the first due date or condition, is what raises it), deferred, resolved or dropped. One with a
+condition is a next step: an agreed move beyond this program version, never made without the
+athlete's yes.
 _Avoid_: todo, reminder, action item
 
 **Observation**:

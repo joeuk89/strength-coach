@@ -1,7 +1,7 @@
 ---
 status: superseded in part by 0021 (ownership, import, the snapshot and the deep link; the rounding, warm-up, cap and frozen-prescription consequences stand)
 date: 2026-10-26
-amended: 2026-10-31 by wayfinder #42 (the load step is the location's alone: a plate-pool location's next row, a grid location's increment per implement kind; no exercise or catalogue increment exists); 2026-10-31 by wayfinder #45 (the equipment-kind map is the location's `implements` table; grid implement tables are `instance.md`'s); 2026-10-31 by wayfinder #46 (the personal URL and the Hevy-cache comparison removed)
+amended: 2026-10-31 by wayfinder #42 (the load step is the location's alone: a plate-pool location's next row, a grid location's increment per implement kind; no exercise or catalogue increment exists); 2026-10-31 by wayfinder #45 (the equipment-kind map is the location's `implements` table; grid implement tables are `instance.md`'s); 2026-10-31 by wayfinder #46 (the personal URL and the Hevy-cache comparison removed); 2026-12-23 by the owner on #376 (warm-ups are chosen as one sequence to avoid stripping plates, and may round above their target up to a limit)
 ---
 
 # plate-pool owns the home inventory; the coach imports its achievable loads and rounds to them
@@ -50,10 +50,13 @@ owner with a public URL, and the coach needs only its output, not its input.
   direction rules of the parity checklist (a cut or hold rounds no heavier, a step-up nearest,
   assistance the other way). The grid model survives only for grid locations and for machines,
   cables and bands.
-- **Warm-up sets round to easy loadings.** A warm-up picks the row with the fewest plates per
-  side inside a band from 10 percent under the target up to the target, never above; ties go
-  lighter, then to the row whose plates contain the previous warm-up's plates, so a ladder adds
-  plates and never strips the bar. Work sets never use this rule.
+- **Warm-up sets round to easy loadings.** The whole warm-up sequence is chosen together, ending
+  at the first working set: fewest plates taken off between sets first, then fewest put on. A
+  warm-up may round above its percentage target to manage that, but the first of several stays at
+  or under about 65 percent of the working load and the last at or under about 85 (opinion), and
+  the limit wins over easy loading. Before 2026-12-23 each warm-up took the fewest plates per
+  side at or under its own target, which could strip the bar between sets and before the first
+  working set. Work sets never use this rule.
 - **Caps derive from kit.** The bar's limit (18 lb plus 210 lb of plates with clamp collars) is
   a row that exists or does not. An explicit per-exercise cap survives only as a safety ceiling
   the athlete sets with a reason (no spotter at home); the old `[caps]` table goes.
