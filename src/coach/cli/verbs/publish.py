@@ -90,8 +90,8 @@ def _dry_push(root: Path, written: Mapping[str, str], deleted: Sequence[str]) ->
 
 def _would_commit(root: Path, written: Mapping[str, str], deleted: Sequence[str]) -> bool:
     return (
-        any(git.committed_text(root, path) != text for path, text in written.items())
-        or any(git.committed_text(root, path) is not None for path in deleted)
+        any(git.committed(root, path) != text.encode("utf-8") for path, text in written.items())
+        or any(git.committed(root, path) is not None for path in deleted)
         or git.changed(root, COMMITTED, besides=(*written, *deleted))
     )
 

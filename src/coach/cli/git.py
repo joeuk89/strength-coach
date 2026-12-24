@@ -59,9 +59,9 @@ def changed(root: Path, paths: Sequence[str], *, besides: Iterable[str] = ()) ->
     )
 
 
-def committed_text(root: Path, path: str) -> str | None:
-    """The text of `path` in the last commit, None when it holds no such file."""
-    completed = _run(root, "show", f"HEAD:{path}")
+def committed(root: Path, path: str) -> bytes | None:
+    """The content of `path` in the last commit, None when it holds no such file."""
+    completed = _run_bytes(root, "show", f"HEAD:{path}")
     return completed.stdout if completed.returncode == 0 else None
 
 
@@ -180,9 +180,16 @@ def _git(root: Path, *args: str) -> str:
 
 
 def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    done = _run_bytes(root, *args)
+    return subprocess.CompletedProcess(
+        done.args, done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
+    )
+
+
+def _run_bytes(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     # Without it `git status` may rewrite the index, and a dry run touches no file.
     command = ["git", "--no-optional-locks", *args]
     try:
-        return subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+        return subprocess.run(command, cwd=root, capture_output=True, check=False)
     except FileNotFoundError as error:
         raise Setup("git_unavailable", "git is not on the PATH; install git") from error

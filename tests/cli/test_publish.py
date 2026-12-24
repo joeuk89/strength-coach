@@ -628,6 +628,44 @@ def test_a_dry_run_that_would_delete_a_committed_file_says_a_real_run_would_push
     assert run_coach("publish").envelope["result"]["push"] == "pushed"
 
 
+@pytest.mark.parametrize(
+    ("path", "content", "listed"),
+    [("pages/.DS_Store", b"\x00\xff", "deleted"), ("pages/week.md", b"\xff\n", "written")],
+)
+def test_a_dry_run_reads_past_a_committed_file_that_is_not_text(
+    instance: Path, path: str, content: bytes, listed: str
+) -> None:
+    run_coach("publish")
+    (instance / path).write_bytes(content)
+    commit_everything(instance, "not text")
+    an_upstream(instance, instance.parent / "remote.git")
+
+    dry = run_coach("publish", "--dry-run")
+    real = run_coach("publish")
+
+    assert dry.code == 0, dry.stdout
+    assert dry.envelope["result"][listed] == real.envelope["result"][listed] == [path]
+    assert dry.envelope["result"]["push"] == real.envelope["result"]["push"] == "pushed"
+    assert real.envelope["result"]["commit"] is not None
+
+
+def test_a_dry_run_sees_that_a_committed_page_differs_only_in_its_line_endings(
+    instance: Path,
+) -> None:
+    run_coach("publish")
+    week = instance / "pages" / "week.md"
+    week.write_bytes(week.read_bytes().replace(b"\n", b"\r\n"))
+    commit_everything(instance, "other line endings")
+    an_upstream(instance, instance.parent / "remote.git")
+    week.write_text("mine\n", encoding="utf-8")
+
+    dry = run_coach("publish", "--dry-run").envelope["result"]
+    real = run_coach("publish").envelope["result"]
+
+    assert real["commit"] is not None
+    assert (dry["push"], real["push"]) == ("pushed", "pushed")
+
+
 def test_a_dry_run_with_no_remote_or_no_upstream_says_which(instance: Path) -> None:
     no_remote = run_coach("publish", "--dry-run").envelope["result"]["push"]
     a_bare_remote(instance, instance.parent / "remote.git")
