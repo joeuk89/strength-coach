@@ -121,6 +121,28 @@ def a_plan_override(
         )
 
 
+def an_added_session(
+    conn: Connection, plan_id: str, session: str, on: str, **params: object
+) -> None:
+    """An `add_session` override row on an approved WeekPlan, as `plan apply` freezes it."""
+    with conn:
+        count = conn.execute("SELECT COUNT(*) FROM override").fetchone()[0]
+        rows.insert(
+            conn,
+            "override",
+            {
+                "id": f"o-{count + 1:04d}",
+                "plan_id": plan_id,
+                "kind": "add_session",
+                "session_id": session,
+                "date": on,
+                "params": json.dumps(params),
+                "because": "schedule",
+                "text": "Another day instead.",
+            },
+        )
+
+
 def an_acknowledgement(conn: Connection, plan_id: str, key: str, params_hash: str) -> None:
     """An acknowledgement frozen on an approved WeekPlan, as `plan apply` freezes it."""
     with conn:

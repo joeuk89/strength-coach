@@ -15,6 +15,7 @@ from support.plans import (
     a_frozen_prescription,
     a_plan_override,
     a_squat_program,
+    an_added_session,
     an_approved_plan,
 )
 from support.program_drafts import a_ladder_line, a_rung, a_session
@@ -312,6 +313,39 @@ def test_the_closed_week_and_the_week_page_read_a_dropped_session_from_one_deriv
         ("upper", True),
     ]
     assert headings(page) == ["## Mon 2026-11-02: Lower", "## Overrides"]
+
+
+def test_the_week_page_lists_a_dropped_session_with_its_lines_on_the_date_it_was_added() -> None:
+    conn = a_squat_program(a_session("lower", SQUAT_LINE), a_session("upper"))
+    plan_id = a_planned_squat_week(conn, monday(0))
+    a_plan_override(conn, plan_id, "drop_session", "upper", None)
+    an_added_session(conn, plan_id, "upper", "2026-11-06")
+    a_frozen_prescription(
+        conn, plan_id, "upper", "2026-11-06", "db_curl", set_groups=[AT_175], change="held"
+    )
+
+    page = the_pages(conn)["pages/week.md"]
+
+    assert headings(page) == [
+        "## Mon 2026-11-02: Lower",
+        "## Fri 2026-11-06: Upper",
+        "## Overrides",
+    ]
+    friday = page.partition("## Fri 2026-11-06: Upper")[2].partition("## Overrides")[0]
+    assert "- 4×6–8 @8 at 175 lb" in friday
+
+
+def test_the_week_page_lists_a_session_dropped_and_added_on_one_date_once() -> None:
+    conn = a_squat_program(a_session("lower", SQUAT_LINE), a_session("upper"))
+    plan_id = a_planned_squat_week(conn, monday(0))
+    a_plan_override(conn, plan_id, "drop_session", "upper", None)
+    an_added_session(conn, plan_id, "upper", "2026-11-04")
+
+    assert headings(the_pages(conn)["pages/week.md"]) == [
+        "## Mon 2026-11-02: Lower",
+        "## Wed 2026-11-04: Upper",
+        "## Overrides",
+    ]
 
 
 NOT_DERIVED = "Not in the current derivation: frozen rows kept as approved."

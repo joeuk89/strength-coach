@@ -24,7 +24,7 @@ on one plan.
 | week | `minimum_week` | `keep = [session ids]`, at most two | every other planned session is dropped by derivation; pauses the hard count |
 | week | `one_off_week` | `location` optional | a travel or kit-constrained week; every session relocates when `location` is given; pauses the hard count |
 | session | `move_session` | `to` date inside the week | the planned session moves; a move outside the week is a `drop_session` |
-| session | `drop_session` | none | the planned session leaves the plan; a core-tier drop is a miss, an optional one is not (ADR 0010) |
+| session | `drop_session` | none | the planned session leaves the plan; a core-tier drop is a miss, an optional one is not (ADR 0010). A drop never covers a date an `add_session` puts the session on: the added session is planned like any other and the original date stays dropped. Added on the original date itself, the session is planned once, as the added one |
 | session and date | `add_session` | `session` id, `date`, `location` optional | a planned session with no slot behind it: any session of the version (parked ones included, as a one-off resume), a standing or a rehab session; never a body the version lacks. Its scope includes the date, so one session may be added on two dates in a week (`schema.md`) |
 | session | `relocate_session` | `location` | the planned session's rack is this location's |
 | line | `swap_exercise` | `to` exercise id, `start_load` optional, `load_mode` optional | the line runs the other exercise under its scheme; with no exposure of `to` and no `start_load` the line is `start_load_missing` |
