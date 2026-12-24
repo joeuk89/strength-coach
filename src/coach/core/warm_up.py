@@ -26,6 +26,5 @@ def warm_up_loads(
     targets = tuple(round(first_working.amount * pct / 100, PRECISION) for pct in ramp(count))
     amounts: Sequence[float] = targets
     if rack is not None:
-        (working,) = rack.rows_within(first_working.amount, first_working.amount)
-        amounts = [row.load for row in warm_up_ladder(rack, targets, working)]
+        amounts = [row.load for row in warm_up_ladder(rack, targets, first_working.amount)]
     return targets, tuple(Load(amount, first_working.mode) for amount in amounts)

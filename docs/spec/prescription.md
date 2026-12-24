@@ -489,7 +489,7 @@ Home rack rows are plate-pool's; the barbell row above 120 is 125 and the row be
 
 **Squat, `double_progression`, 4×6–8 @8, anchor 120.** Logged 8, 8, 8, 8 at RPE 7.5, 8, 8, 8:
 every set at the top of the range at or under 8. Steps: `scheme 120 → 125 (hit)`, `rack 125
-(row)`, `warm_up 60, 90` (ramp 62.5 and 93.75, laddered). Change `4×6–8 @8: 120 → 125`. Logged 8, 8, 7, 6 instead: under, hold at
+(row)`, `warm_up 70, 95` (ramp 62.5 and 93.75, laddered). Change `4×6–8 @8: 120 → 125`. Logged 8, 8, 7, 6 instead: under, hold at
 120, no flag. Logged 8, 8, 8, 8 with the last at RPE 10: over, hold, `rep_range_missed`.
 
 **Bench, `linear`, 4×5 @8, anchor 120.** Week 1 logged 5, 5, 5, 4: one miss, hold at 120.

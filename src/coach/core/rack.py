@@ -229,17 +229,20 @@ class _Ladder:
         )
 
 
-def warm_up_ladder(rack: Rack, targets: Sequence[float], working: RackRow) -> tuple[RackRow, ...]:
-    """One row per target, chosen as a sequence that ends at `working` (ADR 0008): fewest plates
-    taken off, then closest to the targets, then lighter. Fewest off is also fewest put on: every
-    plate put on is either on `working` or was taken off before it."""
+def warm_up_ladder(
+    rack: Rack, targets: Sequence[float], working_load: float
+) -> tuple[RackRow, ...]:
+    """One row per target, chosen as a sequence that ends at the working row (ADR 0008): fewest
+    plates taken off, then closest to the targets, then lighter. Fewest off is also fewest put on:
+    every plate put on is either on the working row or was taken off before it."""
+    working = _row_or_bottom(rack, working_load)
     if working.positions is None:
-        return tuple(_warm_up_fallback(rack, target) for target in targets)
+        return tuple(_row_or_bottom(rack, target) for target in targets)
     ladders: list[_Ladder] = [_Ladder()]
     for index, target in enumerate(targets):
         first_of_several = index == 0 and len(targets) > 1
         top = working.load * (FIRST_WARM_UP_MAX if first_of_several else WARM_UP_MAX)
-        rows = rack.rows_within(target * WARM_UP_BAND, top) or (_warm_up_fallback(rack, target),)
+        rows = rack.rows_within(target * WARM_UP_BAND, top) or (_row_or_bottom(rack, target),)
         ladders = [
             _best(ladder.then(row, target) for ladder in reaching)
             for row in rows
@@ -252,5 +255,5 @@ def _best(ladders: Iterable[_Ladder]) -> _Ladder:
     return min(ladders, key=lambda ladder: ladder.rank)
 
 
-def _warm_up_fallback(rack: Rack, target: float) -> RackRow:
-    return _row_on_or_below(rack, target) or rack.bottom
+def _row_or_bottom(rack: Rack, amount: float) -> RackRow:
+    return _row_on_or_below(rack, amount) or rack.bottom

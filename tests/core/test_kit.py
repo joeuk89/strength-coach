@@ -285,7 +285,7 @@ def test_a_warm_up_ladder_on_the_fixture_barbell_never_strips_a_plate() -> None:
 
     (working,) = barbell.rows_within(150, 150)
 
-    ladder = warm_up_ladder(barbell, (75, 112.5), working)
+    ladder = warm_up_ladder(barbell, (75, 112.5), working.load)
 
     assert [row.load for row in ladder] == [70, 120]
     assert all(

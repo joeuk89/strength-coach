@@ -24,8 +24,7 @@ def a_row(load: float, *per_side: float) -> RackRow:
 
 
 def ladder(rack: Rack, working: float, *targets: float) -> list[float]:
-    (row,) = rack.rows_within(working, working)
-    return [warm_up.load for warm_up in warm_up_ladder(rack, targets, row)]
+    return [warm_up.load for warm_up in warm_up_ladder(rack, targets, working)]
 
 
 def bar_18() -> ListedRack:
@@ -96,7 +95,7 @@ def test_no_plate_comes_off_wherever_a_sequence_inside_the_limits_allows_it(coun
         if not any(only_adds_plates((*rows, working)) for rows in product(*limits)):
             continue
         allowing += 1
-        chosen = warm_up_ladder(BARBELL, targets, working)
+        chosen = warm_up_ladder(BARBELL, targets, working.load)
         assert only_adds_plates((*chosen, working))
         assert all(row in rows for row, rows in zip(chosen, limits, strict=True))
     assert allowing > 5
@@ -130,3 +129,19 @@ def test_on_a_listed_grid_a_warm_up_takes_the_row_no_heavier_than_its_target() -
 
     assert ladder(rack, 100, 40, 60, 80) == [40, 55, 55]
     assert ladder(rack, 20, 12) == [20]
+
+
+def test_a_listed_grid_that_repeats_the_working_load_still_warms_up() -> None:
+    rack = grid_rack(RackImplement((20, 40, 40, 55)))
+
+    _, loads = warm_up_loads(Load(40, "total"), 2, rack)
+
+    assert [load.amount for load in loads] == [20, 20]
+
+
+def test_a_grid_whose_increment_is_finer_than_the_rack_precision_still_warms_up() -> None:
+    rack = grid_rack(IncrementImplement(increment=0.45359237))
+
+    _, loads = warm_up_loads(Load(40.823313, "total"), 2, rack)
+
+    assert [load.amount for load in loads] == [20.411657, 30.390689]
