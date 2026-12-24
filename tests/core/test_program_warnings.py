@@ -412,6 +412,28 @@ def test_a_start_load_beside_a_different_last_exposure_warns_start_load_ignored(
     assert the("start_load_ignored", warnings_of(bench(start_load=60))) == []
 
 
+def test_start_load_ignored_reads_the_top_set_of_a_ladder_with_back_offs() -> None:
+    def ignored(start_load: float) -> list[object]:
+        sets = tuple(
+            ExposureSet(i, "working", Load(load, "assisted"), 5, 8)
+            for i, load in enumerate((40, 30))
+        )
+        logged = Exposure("w-0007", "assisted_pull_up", datetime.date(2026, 10, 20), sets)
+        line = a_line(
+            "assisted_pull_up",
+            sets=[{"count": 1, "reps": 5, "rpe": 9}, {"count": 1, "reps": 8, "rpe": 7}],
+            scheme={"name": "assistance_ladder", "rungs": [60, 40, 30]},
+            start_load=start_load,
+        )
+        found = warnings_of(
+            a_draft(a_session("push", line)), a_context(last_exposures={"assisted_pull_up": logged})
+        )
+        return [p["last_exposure_load"] for _, p in the("start_load_ignored", found)]
+
+    assert ignored(60) == [40]
+    assert ignored(40) == []
+
+
 def test_a_session_the_previous_version_had_warns_session_retired_with_its_routine() -> None:
     previous = parse_program_draft(
         toml(a_draft(a_session("push"), a_session("pull", a_line("bb_bent_over_row")))),

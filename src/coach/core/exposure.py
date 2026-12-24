@@ -10,6 +10,7 @@ from coach.core.config import Units
 from coach.core.load import Load, LoadMode, from_hevy_kg
 from coach.core.load_order import LoadOrder
 from coach.core.log import StoredSet
+from coach.core.program.form import Line
 from coach.core.registries.log import REPAIRABLE
 
 EXPOSURE_SET_TYPES = ("working", "test")
@@ -68,6 +69,15 @@ class Exposure:
     def top_load(self, order: LoadOrder) -> Load | None:
         """The heaviest working load; under assistance, the least assistance."""
         return order.hardest(s.load for s in self.working if s.load is not None)
+
+
+def line_top_load(line: Line, exposure: Exposure) -> Load | None:
+    """The exposure's top working load as the line reads it. Beside back-offs the scheme does not
+    judge, only the first working sets count, one per top-group set."""
+    sets = exposure.working
+    if line.has_unjudged_back_offs:
+        sets = sets[: sum(group.count for group in line.judged_groups())]
+    return LoadOrder.of_line(line).hardest(s.load for s in sets if s.load is not None)
 
 
 def lifting_reads(exposures: Iterable[Exposure]) -> tuple[Exposure, ...]:

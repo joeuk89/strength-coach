@@ -183,6 +183,9 @@ def stepped_back_to(steps: Iterable[Mapping[str, object]]) -> int | None:
 
 @dataclass(frozen=True)
 class PrescribedGroup:
+    """`back_off` marks an `assistance_ladder`'s back-offs, whose larger number is the easier
+    load, so the text that names a line's one load can leave them out."""
+
     type: str
     count: int
     load: Load | None = None
@@ -190,6 +193,7 @@ class PrescribedGroup:
     duration_s: int | None = None
     rpe: Number | None = None
     rpe_cap: Number | None = None
+    back_off: bool = False
 
 
 @dataclass(frozen=True)

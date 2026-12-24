@@ -39,7 +39,7 @@ def judge(line: Line, anchor: Exposure, load: Load | None = None) -> Verdict:
     """`load` is the anchor load the line moves from; a working set logged lighter than it is
     not at the anchor load, so it reaches no target."""
     authored = [
-        (group.reps, group.rpe) for group in line.working_groups() for _ in range(group.count)
+        (group.reps, group.rpe) for group in line.judged_groups() for _ in range(group.count)
     ]
     logged = anchor.working[: len(authored)]
     if line.scheme.name == "timed_load":

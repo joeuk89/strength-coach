@@ -404,10 +404,17 @@ class _Checks:
             self._set_groups(session, line, line.sets, scheme, scope)
         elif scheme is not None:
             self._ladder(session, line, line.ladder, scheme, scope)
+        if scheme is not None and len(line.working_groups()) == 1:
+            self._back_off_params(line, scheme, scope)
         self._start_load(session, line, exercise, scope)
         self._template(line.exercise, exercise, scope)
         if scheme is not None and scheme.name == "timed_load":
             self._timed_template(line.exercise, exercise, scope)
+
+    def _back_off_params(self, line: Line, scheme: Scheme, scope: Scope) -> None:
+        for param in scheme.params:
+            if param.needs_back_off and param.name in line.scheme.params:
+                self._bad_param(scheme, param.name, scope, "needs a back-off group under")
 
     def _exercise(self, id_: str) -> Mapping[str, object] | None:
         stored = self.context.library.get(id_)
@@ -775,6 +782,10 @@ def _off_shape(scheme: Scheme, groups: Sequence[SetGroup]) -> str | None:
     match scheme.set_groups:
         case "one_working":
             return None if len(groups) == 1 else "exactly one working group"
+        case "one_or_top_then_backoff":
+            if len(groups) > 2:
+                return "one working group, or a top group then one back-off group"
+            return None
         case "one_timed":
             timed = len(groups) == 1 and groups[0].duration_s is not None and groups[0].reps is None
             return None if timed else "exactly one working group stating duration_s"

@@ -301,8 +301,9 @@ One message; follow up only for a gap that blocks the design.
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
   close. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
-  double progression elsewhere, a ladder while a lift is assisted. A coarse rack, a new lift or
-  a technique lift stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
+  double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
+  back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
+  stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
 - **Dose.** The filled targets open a block, they do not cap it. Raise a muscle the report shows
   behind and under target; leave what is growing alone. A deficit keeps the dose, a surplus can

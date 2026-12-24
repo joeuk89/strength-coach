@@ -11,7 +11,7 @@ from coach.core.carried_e1rm import E1rmRead
 from coach.core.e1rm import PRECISION, WINDOW_DAYS, E1rm
 from coach.core.effort import held_unread, weeks_spanned
 from coach.core.exercise_ladder import StandingRung
-from coach.core.exposure import Exposure
+from coach.core.exposure import Exposure, line_top_load
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.line_history import (
     line_history,
@@ -155,8 +155,8 @@ class SchemeMoves:
         if not self.given.loaded:
             return
         history = ordinary(line_history(self.given.request.exposures, exposure, on=self.given.on))
-        run = held_unread(history, self.order)
-        top = run[-1].top_load(self.order) if run else None
+        run = held_unread(self.line, history)
+        top = line_top_load(self.line, run[-1]) if run else None
         if top is None:
             return
         weeks = weeks_spanned(run)
@@ -196,7 +196,7 @@ class SchemeMoves:
         return self._held(before)
 
     def _rung(self, exposure: Exposure) -> Load | None:
-        logged = exposure.top_load(self.order)
+        logged = line_top_load(self.line, exposure)
         rung = logged_rung(self.line, exposure)
         if logged is not None and rung is not None and rung != logged:
             self._raise(
