@@ -16,7 +16,8 @@ plates, or use a rack and machines. For their own plates: what plates they have 
 how the plates are held on each bar and handle (collars, screws or nothing), what the bare bar
 and each dumbbell handle weigh and how much they take, and whether they load one dumbbell or a
 pair. For a rack and machines: what the smallest jump on each machine is, the bar's weight, the
-dumbbells on the rack. A new purchase: what it is, how many, what it weighs.
+dumbbells on the rack. Anywhere: which bands they have, the load of each, and any two they use
+together. A new purchase: what it is, how many, what it weighs.
 
 ## Judge
 - **Kind.** A place where the athlete builds loads from plates is `plate-pool`; anything else
@@ -36,6 +37,9 @@ dumbbells on the rack. A new purchase: what it is, how many, what it weighs.
   of the implement's range (one screw to 80 lb, a longer one from 67.5 to 120 lb), give a list
   instead, preferred hardware first, since the first id keeps a load two tables share; add
   `none` to keep the bare handle. Add `single = true` only on a handle loaded single.
+- **Bands.** On either kind of location, `band = "bands"` in `implements` and
+  `[location.<name>.implement.bands]` with `rack = [...]`: one load per band, and two used
+  together as their combined load. They never go in the inventory.
 - **Map.** `implements` names one implement at the location for every equipment kind the
   athlete's exercises use, or the kind is unsupplied there and `equipment_unsupplied` says so
   at adopt.
