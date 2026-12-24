@@ -200,6 +200,7 @@ verbs:
 | `exercise_unmapped` (`cutover.md`) | `import` and every pulling verb | an `[[exercise]]` record that maps or declares the Exercise |
 | `frozen_load_off_rack` (ADR 0021) | `plan draft` | the next WeekPlan, whose loads freeze on the current rack (`plan apply`); a frozen load never re-rounds (ADR 0008) |
 | `followup_due` | `checkin open` | a Follow-up event (kept, deferred, resolved, dropped) |
+| `followup_condition_met` | `checkin open`, `status`, `plan draft` | a Follow-up event (deferred, resolved, dropped), or a `kept` giving it another condition or a due date |
 | `niggle_unconstrained` | `checkin open` | a Niggle constraint or close, through a `[[niggle]]` record (`verbs.md`) |
 | `cadence_slow`, `cadence_fast` | `checkin open` | the signal no longer holding, or a version giving the exercise another scheme; left by a `leave_warning` Decision |
 | `phase_trend_off` | `checkin open` | the observed rate back inside the band, or the Phase closing |
@@ -342,6 +343,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `routine_drift` | routine | class (structural, load), plan in force, session id, the changes (each with field, exercise id, set, planned and found value, a load in athlete units), diff summary | `null` |
 | `workout_reappeared` | workout | tombstone noticed at, new version `updated_at` | `null` |
 | `followup_due` | instance | follow-up id, due date | `null` |
+| `followup_condition_met` | instance | follow-up id, condition, the value that met it, the day it was met (`goals.md`, **Next steps**) | `null` |
 | `niggle_unconstrained` | instance | niggle id, opened | `null` |
 | `engine_pin_dev` | instance | pinned version, running version | `null` |
 | `generated_file_drift` | instance | file (`CLAUDE.md` or `.claude/settings.json`), engine version that generated it | `null` |

@@ -26,7 +26,8 @@ ask why the exercise was left out, naming the session, day and prescribed sets; 
 lists an `unprescribed` exercise, ask whether it was the replacement. Record the answer as an
 athlete note `about` the exercise, the session named in its text. Follow up only for a gap that
 blocks the read or next week's plan. On a deep tier, settle every open niggle and follow-up with
-the athlete rather than carrying them.
+the athlete rather than carrying them. Keep, change or drop each next step (a follow-up with
+a condition); on a `condition_met` ask, ask whether it is met.
 
 ## Judge
 - **Readiness.** The athlete's own words and the Hevy notes on the card are the signal, and the card's
@@ -47,6 +48,10 @@ the athlete rather than carrying them.
   rung in the check-in record, reason `progress`; without one the rung stands. A `met` on the
   last rung (`ladder_top`) waits for the program at the block boundary. Do not ask about a
   `held` rung.
+- **Next steps.** A move agreed for later is a `[[follow_up]]` with a `condition`
+  (`coach schema --registry follow-up-conditions`), recorded on the athlete's yes. On
+  `followup_condition_met`, ask whether to make the move: on a yes, plan it and mark the follow-up
+  `resolved`; otherwise defer it to a new date or condition, or drop it.
 - **Illness.** After an ill span, ask how long they need at reduced effort and record their
   answer as the span's cap end, "fully recovered" as the last ill day; never infer it.
 - **Niggles.** Reported, aggravated, easing, resolved. Escalate to a professional when pain
@@ -68,4 +73,5 @@ Run the verb's dry run and tell the athlete what it will record, every load quot
 nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
-`coach status`, `coach checkin open`, `coach checkin record`, `coach query`
+`coach status`, `coach checkin open`, `coach checkin record`, `coach query`,
+`coach schema`

@@ -45,7 +45,7 @@ answer lands:
 | Sleep | Sleep night rows, source `check_in`: every night under 7 hours with its hours, the other nights optional. A period mean is not a night and is stored nowhere; the read may quote it, and when it is all the athlete has it is kept verbatim as an athlete note |
 | Weight | Weigh-in, source `check_in` |
 | Niggle reported, aggravated, easing, resolved | Niggle status event |
-| Follow-up disposition | Follow-up event: `kept` (the due date stands, or is set for the first time: the raising event is a `kept`), `deferred` (the due date moves later), `resolved` or `dropped`. A deep check-in gives every open one a disposition |
+| Follow-up disposition | Follow-up event: `kept` (the due date or condition stands, or is set for the first time: the raising event is a `kept`), `deferred` (the due date moves later, or a different condition takes its place), `resolved` or `dropped`. A deep check-in gives every open one a disposition |
 | Free note from the athlete | Athlete note: date, text verbatim, optional `about` reference (planned session, exercise, niggle, follow-up). Never classified by code |
 | A pattern the coach has noticed, or one that stopped holding | Observation raised or retired (ADR 0009) |
 | Phase opened, or the open one closed | Phase row (`goals.md`): the file's `[phase]` table, `kind`, `rate_pct_bw_per_week`, `until` and the reason, or `[phase] close = true` with the reason; the Check-in row is the `opened` or `closed` reference |
@@ -147,7 +147,7 @@ All of these are pure functions of the store at a date and are never stored:
   | 10 | Weight and Phase | weigh-ins in the window, the 14-day average; asks when none stored. With an open Phase, the Phase line: kind, target rate, the 14-day trend against it, `rate_units` naming their unit (`pct_bw_per_week`) and the `until` condition; `phase_trend_off` and `phase_condition_met` are raised here, not at the block boundary (`goals.md`, **What the Phase changes**) |
   | 11 | Activities | runs and conditioning in the window, quality count against the cap, any run spike |
   | 12 | Niggles | each open one with status and constraints; asks a status |
-  | 13 | Follow-ups | those due; the deep tier lists every open one and asks a disposition each |
+  | 13 | Follow-ups | those due; the deep tier lists every open one and asks a disposition each. A next step's row adds its condition, the day it was met or what is to go (`goals.md`, **Next steps**), and `condition_met` is asked where only the athlete can tell |
   | 14 | Notes | athlete notes in the window, verbatim |
   | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire |
 

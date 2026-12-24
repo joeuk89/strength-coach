@@ -68,6 +68,10 @@ show. One message; follow up only for a gap that blocks the design.
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
+  record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
+  `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a
+  block written ahead.
 - **Kind.** A swap, a scheme change or a session changed inside the same split is an `amend`.
   A new split, emphasis or Phase is a `redesign`; one mid-block is acknowledged with why the
   block cannot finish (`block_open_at_redesign`).
@@ -83,4 +87,4 @@ nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`
