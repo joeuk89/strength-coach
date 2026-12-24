@@ -28,6 +28,7 @@ from coach.core.program.form import LOAD_BEARING_MODES, Line, SetGroup
 from coach.core.progression import Verdict, judge
 from coach.core.rack import Rack, Rounding, next_row_up
 from coach.core.stall import judged, stall_streak
+from coach.core.too_heavy import UnprovenTop
 from coach.core.top_backoff import top_set
 from coach.core.wave_531 import (
     REP_OUTS,
@@ -45,7 +46,8 @@ from coach.core.wave_531 import (
 @dataclass(frozen=True)
 class SchemeInput:
     """`line` is the version's, which the hit test reads; `sets` are the week's. `standing` is a
-    ladder's standing rung, which says which exposures count toward a stall."""
+    ladder's standing rung, which says which exposures count toward a stall. `unproven` is the
+    top set the session failed and has not since completed."""
 
     request: PrescribeRequest
     line: Line
@@ -55,6 +57,7 @@ class SchemeInput:
     scope: Scope
     e1rm: E1rmRead
     standing: StandingRung | None = None
+    unproven: UnprovenTop | None = None
 
     @property
     def loaded(self) -> bool:
@@ -226,11 +229,16 @@ class SchemeMoves:
                 f"no e1RM for {self.line.exercise} in the window, so the top set holds",
             )
             return self._held(before)
-        if before is None:
+        unproven, rack = self.given.unproven, self.given.rack
+        if before is None or (unproven is not None and unproven.exposure == exposure):
             return self._held(before)
         floor = self._heaviest_top(exposure, before)
         e1rm_load = found.load.as_mode(self.given.mode)
-        top = top_set(e1rm_load, self.line, floor, self.given.rack)
+        top = top_set(e1rm_load, self.line, floor, rack)
+        if unproven is not None and rack is not None:
+            limit = unproven.limit(before, rack)
+            if top.load.amount > limit.amount:
+                top = replace(top, load=limit, cause="load_unproven")
         if top.load == before:
             return Move(top.load, "hold", self.given.sets)
         if top.cause == "e1rm":

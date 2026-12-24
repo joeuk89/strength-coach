@@ -129,7 +129,7 @@ cut.
 | `timed_load` | seconds per working set at the anchor load, and the stored effort: the highest RPE on those sets, logged or repaired (`check-in.md`) | every authored working set logged at or over the authored `duration_s` at the anchor load, and the stored effort at or under the authored RPE | load to the next rack row | a set short of the seconds, an effort over the target, or no stored effort: hold. A set with no RPE is unread here, not on target, since its template takes none | none: a step down is the coach's |
 | `assistance_ladder` | reps and RPE per set on the current rung | every working set at the group's reps at or under its RPE | one rung up (less assistance); on the last rung hold and warn `ladder_top` | hold the rung | hold the rung and warn `rep_range_missed` on a set at RPE ≥ the group's RPE + 2 |
 | `exercise_ladder` | the standing rung (below), its exercise's ordinary exposures that count on the rung (from the day after its Decision, below), its `start_load` on a load-bearing rung | the rung's advance criterion (`program.md`) on its run of the newest exposures; on a duration rung an exposure with no stored effort, logged or repaired (`check-in.md`), does not count towards it | never moves: warn `rung_met` naming the next rung, or `ladder_top` on the last; a `manual` rung raises neither | hold the rung | hold the rung |
-| `top_backoff` | the exercise's best e1RM in the window, or the carried e1RM while it binds (**The carried e1RM**, below) | not a hit test: the top load is `load_for(e1RM, reps, rpe)` of the top group (the first working group, `program.md`) rounded down, **capped at one rack row above the heaviest top load in the e1RM window (the anchor's included; while the carried e1RM binds, the pre-layoff heaviest top × the band factor too)**; every later working group is a back-off at `pct_of_top` of the top, rounded nearest | | no e1RM in the window and no carried e1RM: hold the anchor's top load and warn `no_e1rm` | a top set logged above the model raises the e1RM; nothing else |
+| `top_backoff` | the exercise's best e1RM in the window, or the carried e1RM while it binds (**The carried e1RM**, below) | not a hit test: the top load is `load_for(e1RM, reps, rpe)` of the top group (the first working group, `program.md`) rounded down, **capped at one rack row above the heaviest top load in the e1RM window (the anchor's included; while the carried e1RM binds, the pre-layoff heaviest top × the band factor too)**, and held after a top set that was too heavy (**A line too heavy**, below); every later working group is a back-off at `pct_of_top` of the top, rounded nearest | | no e1RM in the window and no carried e1RM: hold the anchor's top load and warn `no_e1rm` | a top set logged above the model raises the e1RM; nothing else |
 | `wave_531` | the current `training_max` Decision (`start_load` until one exists), the Block's hard-week count and the last rep-out | the wave is `hard weeks completed in the block mod 3`; loads are the wave's percentages of the training max rounded down; the last working set is open | | a rep-out below its wave's reps: warn `rep_range_missed` | after the third wave is logged at one training max: warn `training_max_due` with the three rep-out counts. The rule **never** moves the training max; the agent records a `training_max` Decision: the published step, 2.5 kg upper body or 5 kg lower body, in athlete units (rn:progression-training-age.9), or about 10 % down (rn:progression-methods §4) |
 
 Citations: `timed_load` is this framework's (opinion, ADR 0026); `double_progression` rn:progression-training-age.2; `linear` rn:progression-training-age.3;
@@ -146,13 +146,15 @@ Notes:
   on one at or under a `load_too_light` suggestion (below). After a
   return week the cap counts from the pre-layoff heaviest top scaled by the band, so the line
   gets back to its pre-layoff level in about one week rather than one row a week.
-- `top_backoff` reads the **best** point in the window, so one bad day never drops the top set;
-  only a recovery ceiling or the window expiring lowers it.
+- `top_backoff` reads the **best** point in the window, so one bad day short of **A line too
+  heavy** (below) never drops the top set; only a recovery ceiling or the window expiring lowers
+  it.
 - When the e1RM moves the `top_backoff` top (the one-row cap does not bind), the `scheme` step
   records `cause = e1rm <exposure ref>`, the exposure the e1RM came from (the pre-layoff one
   while the carried e1RM binds), and the line's `change` ends with it (below). When the cap
   binds, the cause records the e1RM and the model load it discarded:
-  `one_row_cap, e1rm 215.83 from <exposure ref>, model 175`.
+  `one_row_cap, e1rm 215.83 from <exposure ref>, model 175`. A top kept down by a load not yet
+  completed cleanly (**A line too heavy**, below) records the same with `load_unproven`.
 - With no next rack row (a band at the top of its ladder, a dumbbell rack's heaviest pair) a
   hit holds and the step records `cause = rack_top`; the agent swaps or the version changes.
 - A `test` single is never authored; the deload policy prescribes it in a light week, below.
@@ -210,6 +212,45 @@ evidence only. The coach answers with `pin_load`. A pin at or under the suggeste
 acknowledgement, of this warning, and raises no `increment_over_step`; a pin above it raises
 `increment_over_step` as before. The pin is bounded like any other: an RPE ceiling still lowers
 it and warns `pin_load_capped`. The warning recurs each week until neither condition holds.
+
+## A line too heavy
+
+A top set that was clearly too heavy is asked about, not acted on: only the athlete knows whether
+it was a one-off. A `top_backoff` line in a rack mode reads its newest ordinary exposure
+(light-week and return-week exposures skipped, and any with no working set at a positive load) in
+the **same session id**, no older than the anchor's 90 days. Its top set, the first set at the heaviest working load, is too heavy when it is
+short of the authored reps, or its RPE is 1.5 or more over the authored RPE. A set short of its
+reps with no RPE is read as RPE 10; one with every rep and no RPE is on target. The 1.5 is the
+same number **A line too light** reads, and reading it as too heavy is opinion.
+
+The line then warns `load_too_heavy` with the exposure, the logged top set, the authored reps and
+RPE, the RPE gap and one suggested load. The suggestion is the model load of **that top set
+alone**, never the window's best e1RM, for the authored reps and RPE, rounded down to a rack row:
+at least one row below the logged load where a lower row exists, and no heavier than any safety
+ceiling. A line a return band cuts raises none.
+
+What the scheme does about it:
+
+- While the warning stands the top is the logged top load: no step up, whatever another session or
+  an older exposure supports, and no automatic drop. The cut, constraints and ceilings still
+  apply.
+- The top never goes above that load until a later exposure in the same session completes it
+  cleanly: every authored rep, less than 1.5 RPE over. Another session's exposure proves nothing.
+- Once a lighter top is completed cleanly the warning is gone, and the top climbs at most one rack
+  row above the heaviest top completed cleanly since, up to the unproven load.
+- After a return week the line moves from the return exposure as usual, no higher than the
+  unproven load, and warns only where that move is over the suggested load.
+
+The coach pins the suggested load, or acknowledges the warning as a one-off and the load repeats.
+A pin needs only that acknowledgement.
+
+`load_too_light` is never raised beside `load_too_heavy`. While a load is unproven the e1RM alone
+does not call the line too light, only the anchor's own RPE does, and the suggestion is no heavier
+than the unproven load.
+
+Worked example: bench 1×5 @8, 140×5 @7 in a coach-led session, then 140×2 @10 and 140×5 @10 at
+home. The home line holds 140 and suggests 130: 140×5 @10 is an e1RM of 163.33, and five at RPE 8
+on it is 132.43, rounded down.
 
 ## A load held unread
 

@@ -56,6 +56,7 @@ from coach.core.program.form import (
 from coach.core.program.line_weeks import longest_scheduled_gap
 from coach.core.rack import Rack, Rounding, next_row_up, round_to_rack
 from coach.core.scheme_moves import Move, SchemeInput, SchemeMoves
+from coach.core.too_heavy import UnprovenTop, too_heavy, unproven_top
 from coach.core.too_light import TooLight, too_light
 from coach.core.top_backoff import back_off_load
 from coach.core.warm_up import warm_up_loads
@@ -154,6 +155,14 @@ class _Derivation:
         self._keep(anchor_load_unusable(found, self.scope))
         line = replace(authored, sets=sets)
         read = self._e1rm_read(authored)
+        unproven = unproven_top(
+            authored,
+            self.request.exposures,
+            session_id=self.request.planned.session_id,
+            on=self.request.planned.date,
+            rack=rack,
+            mode=mode,
+        )
         schemes = SchemeMoves(
             SchemeInput(
                 self.request,
@@ -164,6 +173,7 @@ class _Derivation:
                 self.scope,
                 read,
                 standing=self.standing,
+                unproven=unproven,
             ),
             self.steps,
             self.flags,
@@ -201,7 +211,7 @@ class _Derivation:
         line = replace(line, sets=move.sets)
         moved = _first(move.proposal)
         racked = _racked(moved, rack, move.rounding)
-        light = self._too_light(authored, found.exposure, racked, rack, read)
+        light = self._load_warning(authored, found.exposure, racked, rack, read, unproven)
         pinned = None if pin is None else self._pin(moved, authored, mode, *pin)
         context = LineContext(
             self.request,
@@ -453,15 +463,17 @@ class _Derivation:
             f"{before.amount:g}",
         )
 
-    def _too_light(
+    def _load_warning(
         self,
         line: Line,
         exposure: Exposure,
         prescribed: Load | None,
         rack: Rack | None,
         read: E1rmRead,
+        unproven: UnprovenTop | None,
     ) -> TooLight | None:
-        """Not on a line a return band cuts: a pin over the band is `return_band_disagrees`."""
+        """`load_too_heavy`, else `load_too_light`, never both. Neither on a line a return band
+        cuts: a pin over the band is `return_band_disagrees`."""
         if rack is None or prescribed is None:
             return None
         request, planned = self.request, self.request.planned
@@ -475,19 +487,33 @@ class _Derivation:
         )
         if return_band(days.days) is not None:
             return None
-        found = too_light(
+        ceiling = safety_ceiling(request.decisions, line.exercise)
+        if unproven is not None:
+            heavy = too_heavy(
+                unproven,
+                exposure,
+                prescribed,
+                rack=rack,
+                safety_ceiling=ceiling,
+                scope=self.scope,
+            )
+            if heavy is not None:
+                self.flags.append(heavy)
+                return None
+        light = too_light(
             line,
             exposure,
             prescribed,
             e1rm=read.best,
             exposures=request.exposures,
             rack=rack,
-            safety_ceiling=safety_ceiling(request.decisions, line.exercise),
+            safety_ceiling=ceiling,
+            unproven=None if unproven is None else unproven.load,
             scope=self.scope,
         )
-        if found is not None:
-            self.flags.append(found.flag)
-        return found
+        if light is not None:
+            self.flags.append(light.flag)
+        return light
 
     def _rack(self, exercise: ExerciseFacts, mode: LoadMode) -> Rack | None:
         if mode not in RACK_MODES:

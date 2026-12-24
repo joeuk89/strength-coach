@@ -21,12 +21,14 @@ opening Hevy: name the session and day, quote what was logged (load, reps and RP
 state the exact doubt. On `effort_missing` (a timed carry or hold Hevy takes no RPE on), ask
 the effort once for the exercise, quoting each session's load, sets and seconds; one answer may
 cover them all or differ by day. Record it as a `repair` of `rpe` on each quoted set at its
-exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `skipped_line`,
-ask why the exercise was left out, naming the session, day and prescribed sets; when the ask
-lists an `unprescribed` exercise, ask whether it was the replacement. Record the answer as an
-athlete note `about` the exercise, the session named in its text. Follow up only for a gap that
-blocks the read or next week's plan. On a deep tier, settle every open niggle and follow-up with
-the athlete rather than carrying them.
+exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `load_too_heavy`,
+quote the top set and what was prescribed, ask whether it was a one-off or too heavy, and record
+the answer as an athlete note `about` the exercise; the week's plan offers the lower load. On
+`skipped_line`, ask why the exercise was left out, naming the session, day and prescribed sets;
+when the ask lists an `unprescribed` exercise, ask whether it was the replacement. Record the
+answer as an athlete note `about` the exercise, the session named in its text. Follow up only for
+a gap that blocks the read or next week's plan. On a deep tier, settle every open niggle and
+follow-up with the athlete rather than carrying them.
 
 ## Judge
 - **Readiness.** The athlete's own words and the Hevy notes on the card are the signal, and the card's

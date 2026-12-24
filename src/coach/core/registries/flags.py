@@ -307,6 +307,18 @@ PLAN_WARNINGS = (
         ),
     ),
     acknowledgeable_warning(
+        "load_too_heavy",
+        ("line",),
+        (
+            "exposure",
+            "logged_set",
+            "authored_reps",
+            "authored_rpe",
+            "rpe_gap",
+            "suggested_load",
+        ),
+    ),
+    acknowledgeable_warning(
         "offgrid_anchor_ignored", ("line",), ("exposure", "logged_load", "anchor_used")
     ),
     acknowledgeable_warning(
