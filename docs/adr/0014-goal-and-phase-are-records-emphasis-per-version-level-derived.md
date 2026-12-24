@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-27
-amended: 2026-10-31 by wayfinder #41 (adopt fills `[dose]`, `[deload]` and session `minutes` only; scheme, RPE and rest are authored on every line by the `program` skill and adopt warns when they sit outside the emphasis band; cadence signals are defined per scheme); 2026-10-31 by wayfinder #46 (`checkin open` reads the Phase; two violations and seven warnings at adopt)
+amended: 2026-10-31 by wayfinder #41 (adopt fills `[dose]`, `[deload]` and session `minutes` only; scheme, RPE and rest are authored on every line by the `program` skill and adopt warns when they sit outside the emphasis band; cadence signals are defined per scheme); 2026-10-31 by wayfinder #46 (`checkin open` reads the Phase; two violations and seven warnings at adopt); 2026-12-24 by the owner on #381 (agreed next steps are follow-ups with a condition; every check-in shows the long view; a met condition or a stalled priority lift brings the deep check-in forward)
 ---
 
 # The Goal and the Phase are records, each Program version carries an emphasis, and training level is a derived per-lift signal
@@ -53,6 +53,9 @@ long term).
   structure that changes what a week is checked against is the body-composition phase. The
   long-term direction stays in prose; the next block is judged at each boundary from the
   progress report.
+  Still rejected after the 2026-12-24 amendment: a next step is one agreed intention with a
+  condition ("start a cut at this bodyweight"), in no order and with no block attached. The
+  engine raises it when the condition is met; the change itself still needs the athlete's yes.
 - **Training level as a stored fact (`[athlete].experience`) or an athlete-wide `set level`
   Decision.** Rejected: every coach defines level by rate of progress on a lift, years barely
   predict that rate, and level is per lift in every source. A stored label would be read by a
@@ -86,3 +89,11 @@ long term).
   Goal, Priority lift, Milestone, Phase and Cadence signal.
 - Program authoring (#22) and Weekly prescription (#26) take the defaults table and the stall
   and reset definitions respectively; the Verb set (#16) takes `goal adopt` and `progress`.
+- Next steps (added 2026-12-24): a follow-up may carry a condition in place of a due date. The
+  engine checks the ones it can measure (a finished ladder, a load on a lift, a bodyweight) at
+  every check-in; the rest are asked at each deep check-in, which keeps, changes or drops every
+  open step. Exercise paths stay in ladders (ADR 0023).
+- The long view (added 2026-12-24): every check-in card shows open next steps, stalled priority
+  lifts and the Phase trend, and asks only where there is a decision to make. The deep check-in
+  reads `coach progress` as a program review. Its 42 days are the longest gap: a met condition or
+  a stalled priority lift brings it forward. Changes to the program still go through that review.
