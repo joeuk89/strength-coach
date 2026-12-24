@@ -3,7 +3,7 @@ move from the anchor exposure, the plan's line overrides and the override Decisi
 the cut, the ceilings and the rack (`bounds`), then the warm-ups. Each step that changed
 something is recorded as `(step, from, to, cause)`."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from typing import cast
 
@@ -16,7 +16,7 @@ from coach.core.carried_e1rm import E1rmRead, carried_e1rm, e1rm_read
 from coach.core.ceilings import safety_ceiling
 from coach.core.conditioning import conditioning_dose
 from coach.core.cut import close_rep_outs, return_band
-from coach.core.days_off import line_days_off
+from coach.core.days_off import DaysOff, line_days_off
 from coach.core.e1rm import e1rm
 from coach.core.e1rm_checks import over_rep_cap, top_set_above_e1rm
 from coach.core.exercise_ladder import (
@@ -347,15 +347,7 @@ class _Derivation:
         self.standing = standing
         rungs = self.line.rung_exercises
         standing_exercise = rungs[standing.index - 1]
-        days = line_days_off(
-            request.exposures,
-            request.trained,
-            exercise_id=standing_exercise,
-            session_id=planned.session_id,
-            on=planned.date,
-            rungs=rungs,
-            scheduled_gap=self.scheduled_gap,
-        )
+        days = self._days_off(standing_exercise, rungs)
         week = standing.index
         band = return_band(days.days)
         if band is not None:
@@ -390,15 +382,20 @@ class _Derivation:
         found = top_met(self.line, request.exposures, scope=self.scope, on=planned.date)
         if found is None or len(assistance_rungs(self.line)) == 1:
             return found
-        days = line_days_off(
+        days = self._days_off(self.line.exercise)
+        return found if return_band(days.days) is None else None
+
+    def _days_off(self, exercise_id: str, rungs: Collection[str] = ()) -> DaysOff:
+        request, planned = self.request, self.request.planned
+        return line_days_off(
             request.exposures,
             request.trained,
-            exercise_id=self.line.exercise,
+            exercise_id=exercise_id,
             session_id=planned.session_id,
             on=planned.date,
+            rungs=rungs,
             scheduled_gap=self.scheduled_gap,
         )
-        return found if return_band(days.days) is None else None
 
     def _swap(self, authored: Line, step: str, swap: PlanOverride) -> Line:
         """The other exercise under the line's scheme and sets, with the swap's own start load
@@ -477,17 +474,9 @@ class _Derivation:
         cuts: a pin over the band is `return_band_disagrees`."""
         if rack is None or prescribed is None:
             return None
-        request, planned = self.request, self.request.planned
-        days = line_days_off(
-            request.exposures,
-            request.trained,
-            exercise_id=line.exercise,
-            session_id=planned.session_id,
-            on=planned.date,
-            scheduled_gap=self.scheduled_gap,
-        )
-        if return_band(days.days) is not None:
+        if return_band(self._days_off(line.exercise).days) is not None:
             return None
+        request = self.request
         ceiling = safety_ceiling(request.decisions, line.exercise)
         if unproven is not None:
             heavy = too_heavy(

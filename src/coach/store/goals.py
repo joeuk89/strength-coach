@@ -100,6 +100,11 @@ def get(conn: Connection, goal_id: str) -> StoredGoal | None:
     )
 
 
+def current(conn: Connection) -> StoredGoal | None:
+    goal_id = current_id(conn)
+    return get(conn, goal_id) if goal_id else None
+
+
 def _target_json(target: Target) -> dict[str, object]:
     return {k: v for k, v in target.describe().items() if k != "kind"}
 

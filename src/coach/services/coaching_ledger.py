@@ -14,7 +14,7 @@ from coach.core.condition import Condition
 from coach.core.draft_fields import required
 from coach.core.errors import Invalid
 from coach.core.exercise_ladder import ladder_of
-from coach.core.next_step import line_of, on_a_ladder
+from coach.core.next_step import on_a_ladder
 from coach.core.ref import Ref
 from coach.core.withdrawal import withdrawable
 from coach.services import record_columns
@@ -198,7 +198,7 @@ def _check_condition(conn: Connection, condition: Condition) -> None:
         return
     version = programs.latest(conn)
     session = str(condition.session)
-    line = None if version is None else line_of(version.form, session, str(exercise))
+    line = None if version is None else version.form.line(session, str(exercise))
     if not on_a_ladder(line):
         raise Invalid(
             "state_conflict",
@@ -268,8 +268,7 @@ def _check_rung(conn: Connection, record: DecisionRecord) -> None:
 
 
 def _check_priority_lift(conn: Connection, exercise: str) -> None:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     if stored is None or exercise not in stored.goal.priority_lifts:
         raise Invalid(
             "state_conflict",

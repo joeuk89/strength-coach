@@ -226,6 +226,12 @@ class ProgramForm:
     def session(self, id_: str) -> Session | None:
         return next((s for s in self.sessions if s.id == id_), None)
 
+    def line(self, session_id: str, exercise_id: str) -> Line | None:
+        """The session's line keyed on `exercise_id`, a ladder's first rung's exercise."""
+        session = self.session(session_id)
+        lines = () if session is None else session.lines
+        return next((line for line in lines if line.exercise == exercise_id), None)
+
     def lines_by_week(self, session: Session) -> tuple[tuple[Line, ...], ...]:
         """The lines the session runs together in each of its rotation weeks; every line at once
         outside the rotation."""

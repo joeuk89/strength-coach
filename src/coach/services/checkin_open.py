@@ -33,7 +33,7 @@ from coach.core.progress import Progress
 from coach.core.registries.program import COMPOUND_PATTERNS
 from coach.core.units import from_kg
 from coach.services.cadence import cadence_signals
-from coach.services.check_in_warnings import activities, check_in_warnings, weigh_ins
+from coach.services.check_in_warnings import activities, check_in_warnings
 from coach.services.closed_weeks import WeekLog
 from coach.services.fatigue import Fatigue
 from coach.services.hevy_notes import read_hevy_notes
@@ -53,6 +53,7 @@ from coach.store import (
     observations,
     phases,
     programs,
+    readings,
     week_plans,
     workouts,
 )
@@ -103,7 +104,9 @@ def checkin_open(
         deep = chosen == "deep"
         return _Review(
             card.long_view(steps, stalls, phase, deep=deep),
-            progress(conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone)
+            progress(
+                conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
+            )
             if deep
             else None,
         )
@@ -194,7 +197,7 @@ def _card(
     closing = [w for w in closed.weeks if window.start <= w.monday + WEEK - _DAY <= window.end]
     plan = week_plans.in_force(conn, week_monday(on).isoformat())
     version = programs.latest(conn)
-    weighed = weigh_ins(conn)
+    weighed = readings.weigh_ins(conn)
     logged = activities(conn, log)
     phase = _phase_read(conn, weighed, on, bodyweight_units)
     review = review_of(chosen, phase)
@@ -432,8 +435,7 @@ def _follow_up_reads(conn: Connection, steps: Sequence[NextStep]) -> list[card.F
             None if f["due"] is None else datetime.date.fromisoformat(str(f["due"])),
             by_id.get(str(f["id"])),
         )
-        for f in follow_ups.every(conn)
-        if f["kind"] in ("kept", "deferred")
+        for f in follow_ups.still_open(conn)
     ]
 
 
@@ -476,8 +478,7 @@ def _deep_read(conn: Connection, report: Progress | None) -> card.DeepRead:
 
 
 def _priority_lifts(conn: Connection) -> tuple[str, ...]:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     return stored.goal.priority_lifts if stored else ()
 
 

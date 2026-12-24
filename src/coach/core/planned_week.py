@@ -141,9 +141,8 @@ def _check_targets(
 
 def _weeks_run(form: ProgramForm, session_id: str, exercise_id: str) -> tuple[str, ...]:
     """The `weeks` the session's line of the exercise states; none without such a line."""
-    session = form.session(session_id)
-    lines = () if session is None else session.lines
-    return next((line.weeks or () for line in lines if line.exercise == exercise_id), ())
+    line = form.line(session_id, exercise_id)
+    return () if line is None else line.weeks or ()
 
 
 def _apply(

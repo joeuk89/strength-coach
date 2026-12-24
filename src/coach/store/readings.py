@@ -1,3 +1,4 @@
+import datetime
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -40,6 +41,14 @@ def live(conn: Connection, table: str) -> list[Row]:
     assert table in TABLES
     source = f"{table}_current" if table in DAY_COLUMN else table
     return select(conn, f"SELECT * FROM {source} ORDER BY id")
+
+
+def weigh_ins(conn: Connection) -> dict[datetime.date, float]:
+    """The kg of each live weigh-in by its day."""
+    return {
+        datetime.date.fromisoformat(str(r["date"])): float(str(r["kg"]))
+        for r in live(conn, "weigh_in")
+    }
 
 
 def with_withdrawals(conn: Connection, table: str) -> list[Row]:

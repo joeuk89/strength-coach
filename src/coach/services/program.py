@@ -310,8 +310,7 @@ def _carried(entry: AcknowledgeEntry, next_id: str) -> AcknowledgeEntry:
 
 
 def _current_goal(conn: Connection) -> Goal | None:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     return stored.goal if stored else None
 
 

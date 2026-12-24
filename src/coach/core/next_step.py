@@ -99,12 +99,6 @@ def on_a_ladder(line: Line | None) -> bool:
     return line is not None and (line.ladder is not None or line.scheme.name == "assistance_ladder")
 
 
-def line_of(form: ProgramForm, session_id: str, exercise: str) -> Line | None:
-    session = form.session(session_id)
-    lines = () if session is None else session.lines
-    return next((line for line in lines if line.exercise == exercise), None)
-
-
 def ladder_finished_read(
     condition: Condition, history: LadderHistory, *, since: datetime.date, on: datetime.date
 ) -> ConditionRead:
@@ -130,7 +124,7 @@ class _LadderLine:
     def __init__(self, ref: LineRef, history: LadderHistory) -> None:
         self.ref = ref
         self.history = history
-        lines = [line_of(v.form, ref.session_id, ref.exercise) for v in history.versions]
+        lines = [v.form.line(ref.session_id, ref.exercise) for v in history.versions]
         named = {ref.exercise} | {
             rung.exercise for line in lines if line and line.ladder for rung in line.ladder.rungs
         }
@@ -171,7 +165,7 @@ class _LadderLine:
         version = next((v for v in reversed(self.history.versions) if v.adopted <= known), None)
         if version is None:
             return None
-        line = line_of(version.form, self.ref.session_id, self.ref.exercise)
+        line = version.form.line(self.ref.session_id, self.ref.exercise)
         if line is None or not on_a_ladder(line):
             return None
         chosen = [
