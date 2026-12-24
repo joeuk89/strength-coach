@@ -153,7 +153,8 @@ All of these are pure functions of the store at a date and are never stored:
   | 14b | Long view | what outlasts the week: `next_steps`, each open next step as `coach progress` lists it, with what is to go where it can be measured; `stalls`, each priority lift with an open `stall_streak`, with the streak, the day it opened, whether it is flat, falling or holding in a deficit, the stall steps taken in it and the one that comes next with the day it is due from (`goals.md`, **Stall steps**); `phase`, the open Phase's kind, observed rate against target, `until` and whether that is met. A part with nothing to say is left out. It asks only where there is a decision: `disposition` on a met next step (a deep card asks that under Follow-ups), and `keep_or_close` on a Phase whose `until` is met, or on a `coachs_call` one at every deep check-in |
   | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire; `progress`, the whole `coach progress` report on the card's date (`goals.md`), and `signals`, the cadence signals it raises |
 
-  The outside-plan codes `checkin open` reports are `week.md`'s list.
+  The outside-plan codes `checkin open` reports are `week.md`'s list, a session that keeps running
+  over its `minutes` (`session_runs_over`) among them.
 - **The program review** is a deep check-in's reading of the whole program. It ends in one of two
   outcomes, stated in the coach's read: keep the program, or name the changes, which go through the
   `program` skill. The long view on a light card is for noticing and changes nothing.

@@ -152,7 +152,9 @@ def status(
     log = WeekLog(conn, units)
     fatigue = Fatigue(conn, log)
     pending = fatigue.standing() is not None
-    closed = log.closed_by(check_ins.current_windows(conn))
+    closed = log.closed()
+    window = _open_window(conn, today)
+    closed_by_now = log.closed_by([*check_ins.current_windows(conn), (window.start, window.end)])
     weighed_in: Units = bodyweight_units or units
     steps = next_steps(
         conn, on=today, units=units, bodyweight_units=weighed_in, zone=clock.zone, log=log
@@ -188,10 +190,11 @@ def status(
             *check_in_warnings(
                 conn,
                 log,
-                _open_window(conn, today),
+                window,
                 on=today,
                 bodyweight_units=weighed_in,
                 steps=steps,
+                closed=closed_by_now.weeks,
             ),
             *cadence_signals(conn, closed, units=units, on=today, zone=clock.zone),
             *plan_behind(conn, today),

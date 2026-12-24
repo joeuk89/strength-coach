@@ -230,6 +230,8 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   compound lifts, elsewhere a rising RPE is a note.
 - **Misses.** A tag per missed core session. Pattern over blame: a run of `time` misses is a
   schedule problem for the plan, not a willpower problem.
+- **Time.** On `session_runs_over`, quote the limit and the logged times, and agree whether to
+  cut the session or raise its minutes; the `program` skill makes the change.
 - **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`: a
   `poor` answer, or too many short nights) shapes next week's dose; one bad night does not. Never
   ask for nights or hours: record those the athlete offers as `[[sleep_night]]` rows, and a weekly
@@ -313,7 +315,8 @@ On a milestone's `not_enough_weigh_ins`, ask for a weigh-in.
 - **Order and time.** Priority lifts first (`priority_lift_not_first`), the heaviest work while
   fresh, accessories last and the first cut when `session_over_minutes` fires. Read each
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
-  close. Superset small lifts to buy time, never the compounds.
+  close. The estimate is scaled by how long their own sessions take; where it is not `calibrated`,
+  say it may run longer. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
   double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
   back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
