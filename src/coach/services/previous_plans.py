@@ -9,7 +9,7 @@ from coach.core.flag import Flag
 from coach.core.instant import parse_instant
 from coach.core.load import LoadMode
 from coach.core.prescription import PlanOverride, SessionPrescription
-from coach.core.program.form import ProgramForm, Session
+from coach.core.program.form import Session
 from coach.core.rack import Rack
 from coach.core.second_week import (
     FrozenLineFacts,
@@ -86,8 +86,11 @@ def _covered(conn: Connection, monday: datetime.date) -> frozenset[LineOverride]
 
 def _previous(conn: Connection, row: Row) -> PreviousPlan:
     plan_id = str(row["id"])
-    locations = _locations(conn)
-    schemes = _schemes(conn)
+    version = programs.latest(conn)
+    form = None if version is None else version.form
+    sessions = () if form is None else (*form.sessions, *niggles.open_rehab_sessions(conn))
+    locations = {} if form is None else _locations(sessions, form.location)
+    schemes = _schemes(sessions)
     library = {str(e["id"]): e for e in exercises.every(conn)}
     lines = tuple(
         FrozenLineFacts(
@@ -112,24 +115,16 @@ def _previous(conn: Connection, row: Row) -> PreviousPlan:
     )
 
 
-def _locations(conn: Connection) -> dict[str, str]:
+def _locations(sessions: Sequence[Session], default: str) -> dict[str, str]:
     """Each session in force at its location; a session naming none trains at the version's."""
-    version = programs.latest(conn)
-    if version is None:
-        return {}
-    return {s.id: s.location or version.form.location for s in _sessions(conn, version.form)}
+    return {s.id: s.location or default for s in sessions}
 
 
-def _sessions(conn: Connection, form: ProgramForm) -> tuple[Session, ...]:
-    return (*form.sessions, *niggles.open_rehab_sessions(conn))
-
-
-def _schemes(conn: Connection) -> dict[tuple[str, str], str]:
+def _schemes(sessions: Sequence[Session]) -> dict[tuple[str, str], str]:
     """The scheme of each line in force, by its session and every exercise it may prescribe."""
-    version = programs.latest(conn)
     return {
         (session.id, exercise): line.scheme.name
-        for session in (_sessions(conn, version.form) if version else ())
+        for session in sessions
         for line in session.lines
         for exercise in (line.exercise, *line.rung_exercises)
     }

@@ -47,6 +47,7 @@ from coach.core.prescription import (
 from coach.core.program.form import (
     LOAD_BEARING_MODES,
     RACK_MODES,
+    RACK_READING_MODES,
     ExerciseLadder,
     Line,
     Number,
@@ -506,7 +507,7 @@ class _Derivation:
         return light
 
     def _rack(self, line: Line, exercise: ExerciseFacts, mode: LoadMode) -> Rack | None:
-        if mode not in RACK_MODES and mode != "band":
+        if mode not in RACK_READING_MODES:
             return None
         return line_rack(
             self.request.racks.get(self.request.planned.location, {}),
