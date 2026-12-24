@@ -19,6 +19,7 @@ from coach.cli.hook.hevy_host import (
     hevy_calls,
     hevy_url_argument,
     names_hevy,
+    without_hidden_braces,
 )
 from coach.cli.hook.http_clients import HTTP_CLIENTS, url_arguments
 
@@ -72,6 +73,13 @@ def scan(command: str, cwd: Path) -> list[Finding]:
 
 
 def _scan(text: str, cwd: Path, depth: int, hevy_named: bool) -> Iterator[Finding]:
+    yield from _scan_reading(text, cwd, depth, hevy_named)
+    for reading in without_hidden_braces(text):
+        found = _scan_reading(reading, cwd, depth, hevy_named)
+        yield from (finding for finding in found if isinstance(finding, HevyCall))
+
+
+def _scan_reading(text: str, cwd: Path, depth: int, hevy_named: bool) -> Iterator[Finding]:
     if depth > MAX_DEPTH:
         if _mentions(text, hevy_named):
             yield Unreadable("shell commands nested too deeply")

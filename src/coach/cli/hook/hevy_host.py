@@ -73,6 +73,14 @@ LITERAL_URL = re.compile(
 )
 PATH_AT = re.compile(PATH)
 PATH_PATTERN = re.compile(r"[{}\[\]*$`]")
+ESCAPED = re.compile(r"\\(.)", re.S)
+PATTERN_MARKS = re.compile(r"[{},]")
+IN_VARIABLE = re.compile(
+    r"\\."
+    r"|(?P<quoted>\$'(?:\\.|[^'\\])*+'|'[^']*'|\"(?:\\.|[^\"\\])*+\")"
+    r"|(?P<opened>\$\{)|(?P<closed>\})",
+    re.S,
+)
 QUOTE_OR_ESCAPE = re.compile(r"\\(.)|['\"]", re.S)
 SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
 VARIABLE = re.compile(r"\$(?:[A-Za-z_]\w*|[\d@*#?!$-])")
@@ -96,7 +104,8 @@ def hevy_calls(sources: Iterable[str], hevy_named: bool) -> list[HevyCall]:
     readings = dict.fromkeys(
         reading
         for source in sources
-        for reading in (source, _unquoted(source), _unquoted(SUBSTITUTION.sub(UNKNOWN, source)))
+        for shown in (source, *without_hidden_braces(source))
+        for reading in (shown, _unquoted(shown), _unquoted(SUBSTITUTION.sub(UNKNOWN, shown)))
     )
     literal = [call for reading in readings for call in _literal_calls(reading)]
     spelled_out = {call.path for call in literal}
@@ -112,6 +121,38 @@ def hevy_calls(sources: Iterable[str], hevy_named: bool) -> list[HevyCall]:
 def hevy_url_argument(word: str, hevy_named: bool) -> list[HevyCall]:
     """The calls in one argument that an HTTP client reads as a URL, with or without a scheme."""
     return list(_pattern_calls(word, hevy_named, URL_HOST))
+
+
+def without_hidden_braces(text: str) -> list[str]:
+    """`text` without the braces and commas that an escape or a quote keeps out of its patterns.
+
+    There are two readings, because inside double quotes a `'` can be a plain letter. Neither is
+    safe to read alone: read each as well as `text`.
+    """
+    escapes_dropped = ESCAPED.sub(
+        lambda match: "" if match.group(1) in "{}," else match.group(), text
+    )
+    readings = dict.fromkeys((escapes_dropped, _without_quoted_braces(escapes_dropped)))
+    return [reading for reading in readings if reading != text]
+
+
+def _without_quoted_braces(text: str) -> str:
+    """`text` without the braces and commas in the quoted parts of each `${...}`."""
+    out: list[str] = []
+    index = 0
+    while (start := text.find("${", index)) >= 0:
+        out.append(text[index : start + 2])
+        index, depth = start + 2, 1
+        while depth and (match := IN_VARIABLE.search(text, index)):
+            out.append(text[index : match.start()])
+            quoted = match.group("quoted")
+            out.append(PATTERN_MARKS.sub("", quoted) if quoted else match.group())
+            depth += bool(match.group("opened")) - bool(match.group("closed"))
+            index = match.end()
+        if depth:
+            break
+    out.append(text[index:])
+    return "".join(out)
 
 
 def _unquoted(text: str) -> str:
