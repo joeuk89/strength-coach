@@ -14,7 +14,7 @@ from coach.cli.declaration import (
 from coach.cli.deep_reasons import DEEP_REASONS_SCHEMA
 from coach.cli.instance import open_instance_store
 from coach.cli.pull import PULL_SCHEMA
-from coach.cli.verbs.progress import NEXT_STEP_SCHEMA
+from coach.cli.verbs.progress import NEXT_STEP_SCHEMA, STALL_PROPERTIES
 from coach.core.check_in_card import Ask, CardField
 from coach.core.errors import Invalid
 from coach.core.phase_trend import RATE_UNITS
@@ -100,10 +100,11 @@ DECLARATION = Declaration(
         "triggers and the light-week proposal, adherence, dose, lifts, ladders (each "
         "exercise_ladder line's standing rung, its exposures toward the criterion, met, held and "
         "the manual-rung question), readiness, sleep, weight and Phase, activities, niggles, "
-        "follow-ups, notes, the long view (open next steps, stalled priority lifts and the open "
-        "Phase) and the deep tier (with the `coach progress` report), in that order, each "
-        "prefilled from the store with `asks` for what only the athlete knows; a field with "
-        "nothing to say is left out. The outside-plan codes it owns come in warnings[]."
+        "follow-ups, notes, the long view (open next steps, stalled priority lifts, each with its "
+        "state and next stall step, and the open Phase) and the deep tier (with the "
+        "`coach progress` report), in that order, each prefilled from the store with `asks` for "
+        "what only the athlete knows; a field with nothing to say is left out. The outside-plan "
+        "codes it owns come in warnings[]."
     ),
     writes="store",
     pulls_first=True,
@@ -187,7 +188,7 @@ DECLARATION = Declaration(
                                 "properties": {
                                     "exercise": {"type": "string"},
                                     "stall_streak": {"type": "integer"},
-                                    "opened": {"type": "string", "format": "date"},
+                                    **STALL_PROPERTIES,
                                 },
                             },
                         },

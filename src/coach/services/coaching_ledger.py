@@ -23,6 +23,7 @@ from coach.store import (
     decisions,
     exercises,
     follow_ups,
+    goals,
     niggles,
     programs,
     refs,
@@ -217,6 +218,8 @@ def write_decision(w: Writing, record: DecisionRecord, decision_id: str) -> None
         _library_exercise(w.conn, record.exercise, "[[decision]]")
     if record.kind == "ladder_rung":
         _check_rung(w.conn, record)
+    if record.kind == "stall_step":
+        _check_priority_lift(w.conn, required(record.exercise))
     for ref in record.evidence:
         w.stored_ref(ref, "[[decision]] evidence")
     _check_until(w.today, record)
@@ -261,6 +264,17 @@ def _check_rung(conn: Connection, record: DecisionRecord) -> None:
             "state_conflict",
             f"[[decision]] ladder_rung names rung {rung} of {session}/{exercise}, whose ladder "
             f"has {len(ladder.rungs)} rungs",
+        )
+
+
+def _check_priority_lift(conn: Connection, exercise: str) -> None:
+    goal_id = goals.current_id(conn)
+    stored = goals.get(conn, goal_id) if goal_id else None
+    if stored is None or exercise not in stored.goal.priority_lifts:
+        raise Invalid(
+            "state_conflict",
+            f"[[decision]] stall_step names {exercise}, which is no priority lift of the current "
+            "Goal; only a priority lift is given stall steps",
         )
 
 

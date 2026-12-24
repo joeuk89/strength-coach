@@ -2,7 +2,7 @@
 check-in card's long view and the deep due rule share (docs/spec/prescription.md, "Stalls")."""
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from coach.core.config import Units
@@ -10,10 +10,11 @@ from coach.core.exposure import Exposure
 from coach.core.line_history import newest_first, ordinary, since_redesign
 from coach.core.prescription import DecisionInForce
 from coach.core.stall import JudgedLine, Stall, judged_line, open_stall
+from coach.core.stall_steps import StallRead, StallStep, stall_read
 from coach.services.closed_weeks import WeekLog
 from coach.services.history import read_history
 from coach.services.ladders import RUNG_DECISIONS, standing_line
-from coach.store import decisions, goals, programs
+from coach.store import decisions, goals, phases, programs
 from coach.store.connection import Connection
 
 
@@ -25,7 +26,7 @@ class JudgedLift:
     exercise_id: str
     judged: JudgedLine | None = None
     history: tuple[Exposure, ...] = ()
-    stall: Stall | None = None
+    stall: StallRead | None = None
 
 
 def judged_priority_lifts(
@@ -42,15 +43,35 @@ def judged_priority_lifts(
     stored = goals.get(conn, goal_id) if goal_id else None
     if stored is None:
         return ()
+    log = log or WeekLog(conn, units)
     versions = programs.newest_first(conn)
     exposures = read_history(conn, units, log).lifting
     rungs = decisions.in_force_dated(conn, on, RUNG_DECISIONS, zone)
     opened = programs.block_opened(conn)
     redesigned = None if opened is None else datetime.date.fromisoformat(opened)
+    steps = stall_steps_taken(conn, on=on, zone=zone)
+    phase = phases.in_force(conn)
+
+    def read(exercise: str, stall: Stall) -> StallRead:
+        return stall_read(
+            stall,
+            [s for s in steps if s.exercise_id == exercise],
+            on=on,
+            deficit=phase is not None and phase.kind == "deficit",
+            ordinary=lambda monday: log.week(monday).ordinary,
+        )
+
     return tuple(
-        _judged_lift(exercise, versions, exposures, rungs, redesigned, on)
+        _judged_lift(exercise, versions, exposures, rungs, redesigned, on, read)
         for exercise in stored.goal.priority_lifts
     )
+
+
+def stall_steps_taken(
+    conn: Connection, *, on: datetime.date, zone: datetime.tzinfo
+) -> tuple[StallStep, ...]:
+    """Every step recorded up to `on`, on any lift and in any stall."""
+    return tuple(s for s in decisions.stall_steps(conn, zone) if s.on <= on)
 
 
 def open_stalls(
@@ -60,7 +81,7 @@ def open_stalls(
     units: Units,
     zone: datetime.tzinfo,
     log: WeekLog | None = None,
-) -> dict[str, Stall]:
+) -> dict[str, StallRead]:
     """The stalled priority lifts by exercise, in the Goal's order."""
     lifts = judged_priority_lifts(conn, on=on, units=units, zone=zone, log=log)
     return {lift.exercise_id: lift.stall for lift in lifts if lift.stall is not None}
@@ -73,6 +94,7 @@ def _judged_lift(
     rungs: Sequence[DecisionInForce],
     redesigned: datetime.date | None,
     on: datetime.date,
+    read: Callable[[str, Stall], StallRead],
 ) -> JudgedLift:
     judged = judged_line(versions[0].form, exercise) if versions else None
     if judged is None:
@@ -94,7 +116,8 @@ def _judged_lift(
     )
     # A ladder is read on its standing rung's exercise alone.
     on_lift = [e for e in counted if e.exercise_id == standing.exercise]
-    return JudgedLift(exercise, judged, history, open_stall(standing, on_lift))
+    stall = open_stall(standing, on_lift)
+    return JudgedLift(exercise, judged, history, None if stall is None else read(exercise, stall))
 
 
 def _scheme_since(

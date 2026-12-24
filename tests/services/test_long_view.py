@@ -111,7 +111,14 @@ def test_a_light_check_in_shows_a_stalled_bench_and_an_open_next_step() -> None:
     assert card.tier == "light"
     long_view = field_of(card, "long_view")
     assert long_view.facts["stalls"] == [
-        {"exercise": "bb_bench_press", "stall_streak": 3, "opened": "2026-11-23"}
+        {
+            "exercise": "bb_bench_press",
+            "stall_streak": 3,
+            "opened": "2026-11-23",
+            "state": "flat",
+            "steps": [],
+            "next": {"step": "check", "from": "2026-11-23", "due": True},
+        }
     ]
     [step] = cast(list[Mapping[str, object]], long_view.facts["next_steps"])
     assert (step["text"], step["met"], step["to_go"]) == ("start a cut", None, {"load": 5.0})

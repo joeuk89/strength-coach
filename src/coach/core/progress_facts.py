@@ -26,6 +26,17 @@ def progress_facts(found: Progress) -> Facts:
         if block is None
         else {"id": block.id, "start": block.start.isoformat(), "end": block.end.isoformat()},
         "priority_lifts": [_lift(lift) for lift in found.lifts],
+        "stall_steps": [
+            {
+                "exercise": s.exercise_id,
+                "step": s.step,
+                "date": s.on.isoformat(),
+                "because": s.because,
+                "text": s.text,
+                "this_stall": found.in_open_stall(s),
+            }
+            for s in found.stall_steps
+        ],
         "milestones": [_milestone(m) for m in found.milestones],
         "next_steps": [step.describe() for step in found.next_steps],
         "ladders": [ladder_row(r) for r in found.ladders],
@@ -63,6 +74,7 @@ def _lift(lift: LiftProgress) -> Facts:
         "change_over_three": lift.change_over_three,
         "best": _best(lift.best),
         "stall_streak": lift.stall_streak,
+        "stall": None if lift.stall is None else lift.stall.describe(),
         "resets": lift.resets,
         "signal": lift.signal,
     }

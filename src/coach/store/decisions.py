@@ -5,6 +5,7 @@ from typing import cast
 
 from coach.core.instant import parse_instant
 from coach.core.prescription import DecisionInForce
+from coach.core.stall_steps import StallStep
 from coach.store import rows
 from coach.store.connection import Connection
 from coach.store.rows import Row, insert, select
@@ -65,6 +66,23 @@ def every_dated(
         (_dated(row, zone), recorded.get(str(row["superseded_by"] or row["retired_by"])))
         for row in rows
         if row["kind"] == kind
+    )
+
+
+def stall_steps(conn: Connection, zone: datetime.tzinfo) -> tuple[StallStep, ...]:
+    """Every `stall_step` Decision, oldest first, superseded ones included; a retired one was
+    never taken."""
+    return tuple(
+        StallStep(
+            id=str(row["id"]),
+            exercise_id=str(row["exercise_id"]),
+            step=str(cast(Mapping[str, object], row["params"])["step"]),
+            on=_day(row, zone),
+            because=str(row["because"]),
+            text=str(row["text"]),
+        )
+        for row in every(conn)
+        if row["kind"] == "stall_step" and row["retired_by"] is None
     )
 
 
