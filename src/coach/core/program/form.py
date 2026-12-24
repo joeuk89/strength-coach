@@ -14,7 +14,9 @@ CADENCES = ("weekly", "standing", "daily")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # The load modes whose start load is a row of the session location's rack (instance.md).
 RACK_MODES = ("total", "per_hand_x2", "single_implement")
-LOAD_BEARING_MODES = (*RACK_MODES, "assisted", "band")
+# A band line reads the location's band list, and a location may list none.
+RACK_READING_MODES = (*RACK_MODES, "band")
+LOAD_BEARING_MODES = (*RACK_READING_MODES, "assisted")
 
 
 @dataclass(frozen=True)

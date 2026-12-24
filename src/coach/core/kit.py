@@ -109,16 +109,16 @@ def _chosen_hardware(
 
 
 def location_racks(location: Location, kit: KitRacks | None) -> dict[str, Rack]:
-    """The rack of each equipment kind the location's `implements` maps (instance.md)."""
+    """The rack of each equipment kind the location's `implements` maps (instance.md). A
+    plate-pool location's band list needs no kit."""
     if isinstance(location, GridLocation):
         return {
             kind: grid_rack(location.implement[name]) for kind, name in location.implements.items()
         }
-    if kit is None:
-        return {}
-    return {
-        kind: kit.racks[name] for kind, name in location.implements.items() if name in kit.racks
-    }
+    racks: dict[str, Rack] = {name: grid_rack(rule) for name, rule in location.listed().items()}
+    if kit is not None:
+        racks |= kit.racks
+    return {kind: racks[name] for kind, name in location.implements.items() if name in racks}
 
 
 def tables_state(files: KitFiles) -> TablesState:

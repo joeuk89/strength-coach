@@ -18,6 +18,7 @@ LIBRARY: dict[str, dict[str, object]] = {
     "pull_up": {"load_mode": "bodyweight", "equipment_kind": "bodyweight"},
     "plank": {"load_mode": "duration", "equipment_kind": "bodyweight"},
     "assisted_pull_up": {"load_mode": "assisted", "equipment_kind": "machine"},
+    "band_pull_apart": {"load_mode": "band", "equipment_kind": "band"},
 }
 HOME = {
     "barbell": IncrementRack(2.5, base=20),
@@ -596,3 +597,32 @@ def test_a_priority_lift_listed_as_a_variant_is_counted_variant_not_exclusive() 
 
     assert flag.code == "counted_variant_not_exclusive"
     assert flag.params == {"exercise_id": "bb_bench_press", "lifts": ["pull_up"]}
+
+
+BANDED = {"home": {**HOME, "band": ListedRack((RackRow(10), RackRow(20)))}}
+
+
+def a_band_line(**fields: Any) -> dict[str, Any]:
+    return one_line(**{"exercise": "band_pull_apart", **fields})
+
+
+def test_a_band_start_load_off_the_locations_list_is_start_load_off_rack() -> None:
+    context = a_context(racks=BANDED)
+
+    [flag] = flags_of(a_band_line(start_load=15), context)
+
+    assert flag.code == "start_load_off_rack"
+    assert flag.params == {"start_load": 15, "location": "home", "nearest_rows": [10, 20]}
+    assert flags_of(a_band_line(start_load=20), context) == []
+
+
+def test_a_band_line_where_no_bands_are_listed_raises_nothing() -> None:
+    assert flags_of(a_band_line(start_load=15)) == []
+
+
+def test_an_assistance_ladders_band_rungs_are_not_checked_against_the_list() -> None:
+    ladder = {"name": "assistance_ladder", "rungs": [60, 45]}
+
+    line = a_band_line(scheme=ladder, start_load=60)
+
+    assert flags_of(line, a_context(racks=BANDED)) == []

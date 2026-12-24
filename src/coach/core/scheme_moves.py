@@ -366,6 +366,8 @@ class SchemeMoves:
         if misses < misses_before_reset(self.line):
             return None
         reset = reset_load(self.line, before, self.given.rack)
+        if reset == before:
+            return None
         self.steps.append(Step("scheme", before.amount, reset.amount, f"reset, misses {misses}"))
         return Move(reset, "cut", self.given.sets, f"reset {before.amount:g} → {reset.amount:g}")
 

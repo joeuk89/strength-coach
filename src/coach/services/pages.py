@@ -277,18 +277,17 @@ def _kit(config: Config, kits: Sequence[KitFiles], location: str | None) -> Plat
         return None
     rounded_to = files.tables.get("inventory_sha256") if files.tables else None
     sha = rounded_to if isinstance(rounded_to, str) else files.inventory_sha256
+    choices = found.choices()
     listed = {
-        name: choice
-        for name, choice in found.choices().items()
-        if isinstance(choice.hardware, tuple)
+        name: choice for name, choice in choices.items() if isinstance(choice.hardware, tuple)
     }
     racks: Mapping[str, ListedRack] = {}
     if listed and files.tables is not None:
         racks = parse_kit_tables(files.tables, choices=listed, units=config.athlete.units).racks
     return PlatePoolKit(
         location=found.name,
-        implements=found.implements,
-        implement=found.implement,
+        implements={kind: name for kind, name in found.implements.items() if name in choices},
+        implement=choices,
         short_hash=(sha or "")[:SHORT_HASH_LENGTH],
         inventory=files.inventory,
         racks=racks,

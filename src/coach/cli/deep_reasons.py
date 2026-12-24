@@ -12,7 +12,8 @@ DEEP_REASONS_SCHEMA: Json = {
             "reason": {"enum": list(DEEP_REASON_KINDS)},
             "about": {"description": "the next step or lift behind it", "type": "string"},
             "on": {
-                "description": "the day the condition was met or the stall opened",
+                "description": "the day the condition was met, or the lift first stalled at a "
+                "level it has not beaten since",
                 "type": "string",
                 "format": "date",
             },
