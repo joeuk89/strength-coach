@@ -5,15 +5,21 @@ rather than guess, so an unreadable command is refused instead of slipping throu
 """
 
 import os
-import posixpath
 import re
 import shlex
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-from urllib.parse import unquote
 
-from coach.core.hevy_api import HEVY_HOST
+from coach.cli.hook.hevy_host import (
+    UNKNOWN,
+    HevyCall,
+    hevy_calls,
+    hevy_url_argument,
+    names_hevy,
+)
 
 
 @dataclass(frozen=True)
@@ -22,13 +28,6 @@ class CoachCall:
     cwd: Path
     opaque: bool
     """True when a word is only known once the shell runs, such as `$HASH` or `$(cat f)`."""
-
-
-@dataclass(frozen=True)
-class HevyCall:
-    path: str
-    pattern: bool = False
-    """True when curl or the shell can expand the path, such as `/v1/{a,b}`, `/v1/*` or `/v1/$X`."""
 
 
 @dataclass(frozen=True)
@@ -48,39 +47,37 @@ RESERVED_WORDS = frozenset(
     | {"select", "function", "time", "{", "}", "!", "[[", "]]"}
 )
 HTTP_CLIENTS = frozenset({"curl", "wget", "http", "https", "xh", "xhs"})
+CURL_OPTIONS_WITH_OTHER_VALUE = frozenset(
+    {"-H", "--header", "-u", "--user", "-o", "--output", "-X", "--request", "-F", "--form"}
+    | {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json"}
+)
 INTERPRETER = re.compile(r"^(python[\d.]*|node|ruby|perl|php|deno|bun)$")
 PYTHON = re.compile(r"^python[\d.]*$")
 PYTHON_OPTIONS_WITH_VALUE = frozenset({"-X", "-W", "--check-hash-based-pycs"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=", re.S)
 FD_BEFORE_REDIRECT = re.compile(r"(?<![\w-])\d+(?=[<>])")
-HEVY_URL = re.compile(
-    re.escape(HEVY_HOST) + r"\.?(?::\d+)?(?P<path>[/$`][^\s'\"`;|&()<>]*)?(?P<substituted>`)?",
-    re.IGNORECASE,
-)
-PATH_PATTERN = re.compile(r"[{}\[\]*$`]")
-QUOTE_OR_ESCAPE = re.compile(r"\\(.)|['\"]", re.S)
 SUBSTITUTED = "__coach_hook_substituted__"
 
 
 def scan(command: str, cwd: Path) -> list[Finding]:
-    return list(dict.fromkeys(_scan(command, cwd, 0)))
+    return list(dict.fromkeys(_scan(command, cwd, 0, names_hevy(command))))
 
 
-def _scan(text: str, cwd: Path, depth: int) -> Iterator[Finding]:
+def _scan(text: str, cwd: Path, depth: int, hevy_named: bool) -> Iterator[Finding]:
     if depth > MAX_DEPTH:
-        if mentions(text):
+        if _mentions(text, hevy_named):
             yield Unreadable("shell commands nested too deeply")
         return
     scripts: list[str] = []
     try:
         tokens = _tokens(_lift_substitutions(text.replace("\\\n", " "), scripts))
     except ValueError as error:
-        if mentions(text):
+        if _mentions(text, hevy_named):
             yield Unreadable(str(error))
-            yield from _hevy_calls(text)
+            yield from _hevy_calls(text, hevy_named)
         return
     for script in scripts:
-        yield from _scan(script, cwd, depth + 1)
+        yield from _scan(script, cwd, depth + 1, hevy_named)
     for words in _simple_commands(tokens):
         words = _unwrapped(words)
         if not words:
@@ -88,20 +85,22 @@ def _scan(text: str, cwd: Path, depth: int) -> Iterator[Finding]:
         if os.path.basename(words[0]) in ("cd", "pushd"):
             cwd = _changed_dir(cwd, words[1:])
             continue
-        yield from _command(words, text, cwd, depth)
+        yield from _command(words, text, cwd, depth, hevy_named)
 
 
-def _command(words: list[str], text: str, cwd: Path, depth: int) -> Iterator[Finding]:
+def _command(
+    words: list[str], text: str, cwd: Path, depth: int, hevy_named: bool
+) -> Iterator[Finding]:
     """What one simple command runs, wherever in it a wrapper such as `timeout 5` puts it."""
     for position in range(len(words)):
         rest = words[position:]
         program = os.path.basename(rest[0])
         nested = _nested_script(rest)
         if nested is not None:
-            yield from _scan(nested, cwd, depth + 1)
+            yield from _scan(nested, cwd, depth + 1, hevy_named)
             return
         if program in SHELLS:
-            if mentions(text):
+            if _mentions(text, hevy_named):
                 yield Unreadable("it runs a shell whose script the hook cannot read")
             return
         argv = _coach_argv(rest)
@@ -112,22 +111,24 @@ def _command(words: list[str], text: str, cwd: Path, depth: int) -> Iterator[Fin
             return
         if program in HTTP_CLIENTS or INTERPRETER.match(program):
             # The whole text, because a heredoc or a file written earlier in it can carry the URL.
-            yield from _hevy_calls(text)
-            if HEVY_HOST in text.lower() and any(_opaque(word) for word in rest[1:]):
+            calls = _hevy_calls(text, hevy_named)
+            yield from calls
+            for word in _url_arguments(program, rest[1:]):
+                yield from hevy_url_argument(word, hevy_named)
+            if calls and any(_opaque(word) for word in rest[1:]):
                 yield Unreadable("a URL in it is only known when the shell runs it")
             return
-    if _opaque(words[0]) and mentions(text):
+    if _opaque(words[0]) and _mentions(text, hevy_named):
         yield Unreadable("the program it runs is only known when the shell runs it")
 
 
-def _hevy_calls(text: str) -> Iterator[HevyCall]:
-    """Each Hevy URL in `text`, read as written and again with its quotes and escapes removed."""
-    unquoted = QUOTE_OR_ESCAPE.sub(lambda match: match.group(1) or "", text)
-    for source in (text, unquoted):
-        for match in HEVY_URL.finditer(source):
-            path = _normalised(match.group("path") or "/")
-            expands = bool(PATH_PATTERN.search(path) or match.group("substituted"))
-            yield HevyCall(path, expands)
+def _url_arguments(program: str, arguments: list[str]) -> Iterator[str]:
+    """The arguments an HTTP client can read as a URL."""
+    if program not in HTTP_CLIENTS:
+        return
+    for before, word in zip(["", *arguments], arguments, strict=False):
+        if program != "curl" or before not in CURL_OPTIONS_WITH_OTHER_VALUE:
+            yield word.removeprefix("--url=").replace(SUBSTITUTED, UNKNOWN)
 
 
 def _opaque(word: str) -> bool:
@@ -135,7 +136,19 @@ def _opaque(word: str) -> bool:
 
 
 def mentions(text: str) -> bool:
-    return "coach" in text or HEVY_HOST in text.lower()
+    return _mentions(text, names_hevy(text))
+
+
+def _mentions(text: str, hevy_named: bool) -> bool:
+    return "coach" in text or bool(_hevy_calls(text, hevy_named))
+
+
+@lru_cache(maxsize=16)
+def _hevy_calls(text: str, hevy_named: bool) -> tuple[HevyCall, ...]:
+    sources = [text]
+    with suppress(ValueError):
+        sources.append(_lift_substitutions(text, []).replace(SUBSTITUTED, UNKNOWN))
+    return tuple(hevy_calls(sources, hevy_named))
 
 
 def _tokens(text: str) -> list[str]:
@@ -283,10 +296,3 @@ def _coach_argv(words: list[str]) -> list[str] | None:
             return None
         position += 2 if option in PYTHON_OPTIONS_WITH_VALUE else 1
     return None
-
-
-def _normalised(path: str) -> str:
-    path = path.split("?")[0].split("#")[0]
-    while unquote(path) != path:
-        path = unquote(path)
-    return posixpath.normpath(re.sub("/+", "/", path)).lower()

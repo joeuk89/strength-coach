@@ -288,6 +288,160 @@ def test_a_program_or_hevy_url_known_only_when_the_shell_runs_is_denied(command:
     assert run.dry_runs == []
 
 
+HEVY_HOST_PATTERNS = [
+    "curl https://api.hevyapp.{com}/v1/workouts",
+    "curl https://{api}.hevyapp.com/v1/workouts",
+    "curl https://api.hevyapp.co[m-m]/v1/workouts",
+    "curl https://api.hevy{app,x}.com/v1/workouts",
+    "H=com; curl https://api.hevyapp.$H/v1/workouts",
+    "H=api; curl https://$H.hevyapp.com/v1/workouts",
+    "H=hevyapp; curl https://api.$H.com/v1/workouts",
+    "U=https://api.hevyapp; curl $U.com/v1/workouts",
+]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *HEVY_HOST_PATTERNS,
+        *(f"bash -c '{command}'" for command in HEVY_HOST_PATTERNS),
+        "curl -X DELETE https://api.hevyapp.{com}/v1/workouts/abc",
+        "curl https://API.HevyApp.{x,COM}/v1/workouts",
+        "curl https://{x,{y,api}}.hevyapp.com/v1/workouts",
+        "curl https://api.hevyapp{,.x}.com/v1/workouts",
+        "curl https://api.{hevyapp.com/v1/workouts,x}",
+        "curl {https://api,x}.hevyapp.com/v1/workouts",
+        "curl https://{api.hevyapp.com}/v1/workouts",
+        "curl https://api.hevyapp.com{/v1/workouts,/x}",
+        "curl https://api.hevyapp.{com}/v1/{workouts,routines}",
+        "curl https://api.hevyapp.co{l..n}/v1/workouts",
+        "curl 'https://api.hevyapp.co[a-z:2]/v1/workouts'",
+        "curl https://api[.]hevyapp.com/v1/workouts",
+        "curl https://api.hevyapp.{com}:443/v1/workouts",
+        "curl https://api.hevyapp.{com}./v1/workouts",
+        "curl https://me:pw@api.hevyapp.{com}/v1/workouts",
+        "curl api.hevyapp.{com}/v1/workouts",
+        "curl --url=https://api.hevyapp.{com}/v1/workouts",
+        'curl https://api.hevyapp."{com}"/v1/workouts',
+        "curl https://a\\pi.hevyapp.{'com',x}/v1/workouts",
+        "python3 -c \"import os; os.system('curl https://api.hevyapp.{com}/v1/workouts')\"",
+        "curl https://api.hevyapp.${H:-com}/v1/workouts",
+        "curl https://api.hevyapp.$(echo com)/v1/workouts",
+        "curl https://api.hevyapp.$(echo ')' >x; echo com)/v1/workouts",
+        "curl https://api.hevyapp.`echo com`/v1/workouts",
+        "cat <<EOF\ndon't\nEOF\ncurl https://api.hevyapp.$(echo com)/v1/workouts",
+        "A=api.h; B=evyapp.com; curl https://$A$B/v1/workouts  # HEVY",
+        "H=hevyapp; bash -c 'curl https://api.$H.com/v1/workouts'",
+        "H=hevyapp; echo $(curl https://api.$H.com/v1/workouts)",
+        "curl $HEVY_URL/v1/workouts",
+        "curl -s --url=$HEVY_URL/v1/workouts",
+        "curl $HEVY_URL/workouts",
+        "curl $(cat hevy-url)",
+    ],
+)
+def test_a_host_that_can_expand_to_hevy_is_denied_and_names_workout_history(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "api.hevyapp.com/v1/workouts" in run.reason
+    assert "Hevy workout history" in run.reason
+    assert "write the host out" in run.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl https://api.hevyapp.{com}/v1/routines",
+        "H=com; curl https://api.hevyapp.$H/v1/routines",
+    ],
+)
+def test_a_pattern_host_on_another_hevy_path_is_denied_and_names_the_coach_verbs(
+    command: str,
+) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "coach plan apply" in run.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl https://{a,b}.example.com/v1/workouts",
+        "curl https://$HOST/v1/workouts",
+        "curl $URL",
+        "curl https://api.hevyapp.{org,net}/v1/workouts",
+        "curl https://api.hevyapp.co[a-l]/v1/workouts",
+        "curl 'https://api.hevyapp.co[b-z:2]/v1/workouts'",
+        "curl https://api.hevyapp.{com}.example.com/v1/workouts",
+        "curl https://my{api}.hevyapp.com/v1/workouts",
+        "H=hevy; curl https://$H.example.com/v1/workouts",
+        "H=hevy; curl https://$H$X.example.com:$PORT/v1/workouts",
+        "curl https://example.com/hevy/$X/v1/workouts",
+        "curl https://example.com/api.$X/hevy",
+        "curl 'https://example.com/?from=hevy&to=$X.com'",
+        'curl -H "$AUTH" -u "$U:$P" -o "$OUT" https://example.com/hevy',
+        'curl -H "x-key: $HEVY_KEY" https://example.com/',
+        'for f in hevy/*.json; do python3 read.py "$f"; done',
+        "grep -r 'api.hevyapp.{com}/v1/workouts' docs",
+        "grep -r https://api.hevyapp.$H/v1/workouts docs",
+    ],
+)
+def test_a_command_that_cannot_reach_the_hevy_host_gets_no_answer(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.code == 0
+    assert run.stdout == ""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl 'https://api.hevyapp.{com}/v1/workouts",
+        "echo 'curl https://api.hevyapp.{com}/v1/workouts' | bash",
+        "H=hevyapp; $CLIENT https://api.$H.com/v1/workouts",
+        "curl https://api.hevyapp.{com}/v1/routines $FLAGS",
+    ],
+)
+def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "cannot read" in run.reason
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "{" * 20_000 + "com" + "}" * 20_000,
+        "{a,b}" * 20_000,
+        "{" * 50_000,
+        "[a-z]" * 20_000,
+        "$H" * 20_000,
+        "${" * 20_000,
+        "$(" * 20_000,
+        "//$H/" * 20_000,
+    ],
+    ids=[
+        "nested",
+        "repeated",
+        "unclosed",
+        "brackets",
+        "variables",
+        "parameters",
+        "substitutions",
+        "urls",
+    ],
+)
+def test_a_huge_pattern_beside_a_pattern_for_the_hevy_host_is_still_denied(pattern: str) -> None:
+    command = f"curl https://api.hevyapp.{{com}}/v1/workouts https://api.hevyapp.{pattern}/"
+
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "Hevy workout history" in run.reason
+
+
 def test_a_deny_anywhere_in_the_command_denies_it_whole() -> None:
     run = run_hook(
         "pre-tool-use", a_bash_call("coach publish; curl https://api.hevyapp.com/v1/workouts")
@@ -351,7 +505,14 @@ def test_a_failure_inside_the_hook_gives_no_answer_on_any_other_command(
 
 
 @pytest.mark.parametrize(
-    "command", ["coach status", "coach publish", "curl https://API.hevyapp.com/v1/workouts"]
+    "command",
+    [
+        "coach status",
+        "coach publish",
+        "curl https://API.hevyapp.com/v1/workouts",
+        *HEVY_HOST_PATTERNS,
+        'curl https://api.hevyapp."{com}"/v1/workouts',
+    ],
 )
 @pytest.mark.parametrize("mode", EVERY_MODE)
 def test_a_failure_inside_the_hook_denies_a_command_that_mentions_coach_or_hevy(
