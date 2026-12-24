@@ -16,7 +16,7 @@ def names_stored(conn: Connection, ref: Ref) -> bool:
 
 
 def refuse_dropped(conn: Connection, ref: Ref, where: str) -> None:
-    """A session dropped and added back froze its own lines, so it still takes a workout."""
+    """A session dropped and added back froze lines on its new date and is not refused."""
     if refs.exists(conn, ref):
         return
     week = _planning(conn, ref)
