@@ -91,6 +91,19 @@ one line (`query exposures`, the check-in card's top set, the best set, a milest
 assistance when a line of the version in force has the exercise on an `assistance_ladder`. A band
 load gives no e1RM.
 
+The scheme and the cuts move a band load only between the bands the session location lists
+(`instance.md`):
+
+- **Bands listed**, on every scheme but the two ladders: the list is the line's rack, with every
+  rounding rule here. A step-up goes to the next band; a return band, light cut or `linear` reset
+  goes to the heaviest band at or under its target, or the lightest where none is. A start load,
+  pin or logged load off the list is off the rack like any other.
+- **No bands listed**: nothing says which band is next, so a hit, a return band, a light cut and a
+  `linear` reset all hold the band. The set cut and the RPE cap still apply, and nothing is raised.
+- **On the ladders**, listed or not, the list is never read. An `assistance_ladder` moves by its
+  rungs alone. No cut changes the load of an `exercise_ladder`'s band rung, since the engine cannot
+  tell whether that band helps or resists; the steps back, the set cut and the RPE cap still apply.
+
 **Days off per lift** = `max(layoff, exposure age − usual interval)`, where the layoff is the
 gap since the last lifting exposure of any kind (coach-led counts), the usual interval is the
 median of the lift's last four gaps clamped to 7–14 days (opinion), and 10 days of grace apply
@@ -290,7 +303,7 @@ and `cadence_slow` relies on it surviving the Block boundary (`goals.md`). The m
 | Scheme | Metric | The rule's own response |
 | --- | --- | --- |
 | `double_progression` | total reps at or under the authored RPE at the anchor load | none: hold. Sets, a deload or a swap are the agent's (`goals.md`, the cadence table at the boundary) |
-| `linear` | a miss | the **reset**: the second consecutive miss at one load (`misses_before_reset = 2`, Starting Strength's "the 2nd time in a row", rn:training-level §2) sets the load to `reset_factor` × the anchor load, rounded **down** to the rack. Both are `linear` params (`program.md`); the registry default `reset_factor = 0.9` is the over-40 reset (5 % under 40, 10 % over 40, rn:training-level §2), so a coach names `reset_factor = 0.95` on the line for a younger athlete. The miss count restarts once an exposure at a lighter load is logged. Resets per lift are derived from history; `cadence_slow` reads them |
+| `linear` | a miss | the **reset**: the second consecutive miss at one load (`misses_before_reset = 2`, Starting Strength's "the 2nd time in a row", rn:training-level §2) sets the load to `reset_factor` × the anchor load, rounded **down** to the rack. Both are `linear` params (`program.md`); the registry default `reset_factor = 0.9` is the over-40 reset (5 % under 40, 10 % over 40, rn:training-level §2), so a coach names `reset_factor = 0.95` on the line for a younger athlete. A reset that finds no lighter load (the lightest row, or a band with no list) is a hold, and is reported as one. The miss count restarts once an exposure at a lighter load is logged. Resets per lift are derived from history; `cadence_slow` reads them |
 | `timed_load` | the top load, then the seconds held at it: a heavier load is a gain whatever the seconds | none: hold |
 | `assistance_ladder` | the rung, the top group's on a line with back-offs | hold the rung |
 | `exercise_ladder` | total reps, or seconds on a duration rung, at or under the authored RPE on the standing rung, reading only exposures that count on the rung (from the day after its Decision) | hold the rung |
@@ -348,7 +361,8 @@ The light cut's shape is the version's `[deload]` table (`set_cut_pct`, `load_cu
 `rpe_cap`; `program.md`, filled from the emphasis), as restated for the week by the `light_week`
 override (`overrides.md`). The load cut multiplies the working load step 1 produced (the anchor's
 move, the `top_backoff` top, the wave loads of the training max), so it is defined for every
-scheme, and back-offs follow their top; at 0 the load is held. A `hold` line is cut like any
+scheme, and back-offs follow their top; at 0 the load is held, as is a band with no list to step
+down (**Band loads**, above). A `hold` line is cut like any
 other (ADR 0017).
 
 Illness is not a cut and not a week kind here: an `ill` span caps every set of the line at RPE 7
@@ -388,14 +402,15 @@ The bands are rn:detraining-return.3, load factors as targets before rounding:
 | 43+ | ×0.85 | −1 | ≤ 7 |
 
 Per scheme: `assistance_ladder` steps back 0/1/2/3 rungs by band instead of a load cut, and
-assistance is never cut; `exercise_ladder` steps back the same count of rungs (never below the
+assistance is never cut, nor a band with no list to step down (**Band loads**, above); `exercise_ladder` steps back the same count of rungs (never below the
 first) and prescribes the earlier rung's exercise and sets for the return weeks with the band's
 set delta and RPE cap, no Decision written, its days off read across every rung's exercise; `wave_531` multiplies the training max by the band factor for the
 return week only, with no rep-out set. A return line whose band, load, set delta and RPE cap do
 not all derive together (an override fought the band) is `return_band_disagrees`.
 
 A load-bearing rung a return band steps back to reads no exposure, so it opens on its own
-`start_load` (the line's on the first rung) with the band's load factor; its log never anchors
+`start_load` (the line's on the first rung) with the band's load factor, except a `band` rung, which
+keeps its load; its log never anchors
 the standing rung, which returns at the load it held before the layoff (`program.md`, **Start
 loads**).
 

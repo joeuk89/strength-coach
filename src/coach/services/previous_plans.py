@@ -9,6 +9,7 @@ from coach.core.flag import Flag
 from coach.core.instant import parse_instant
 from coach.core.load import LoadMode
 from coach.core.prescription import PlanOverride, SessionPrescription
+from coach.core.program.form import ProgramForm, Session
 from coach.core.rack import Rack
 from coach.core.second_week import (
     FrozenLineFacts,
@@ -86,6 +87,7 @@ def _covered(conn: Connection, monday: datetime.date) -> frozenset[LineOverride]
 def _previous(conn: Connection, row: Row) -> PreviousPlan:
     plan_id = str(row["id"])
     locations = _locations(conn)
+    schemes = _schemes(conn)
     library = {str(e["id"]): e for e in exercises.every(conn)}
     lines = tuple(
         FrozenLineFacts(
@@ -98,6 +100,7 @@ def _previous(conn: Connection, row: Row) -> PreviousPlan:
             load_mode=cast(
                 LoadMode, _column(library, str(r["exercise_id"]), "load_mode") or "total"
             ),
+            scheme=schemes.get((str(r["session_id"]), str(r["exercise_id"])), ""),
         )
         for r in week_plans.prescriptions(conn, plan_id)
     )
@@ -114,9 +117,22 @@ def _locations(conn: Connection) -> dict[str, str]:
     version = programs.latest(conn)
     if version is None:
         return {}
-    default = version.form.location
-    sessions = (*version.form.sessions, *niggles.open_rehab_sessions(conn))
-    return {s.id: s.location or default for s in sessions}
+    return {s.id: s.location or version.form.location for s in _sessions(conn, version.form)}
+
+
+def _sessions(conn: Connection, form: ProgramForm) -> tuple[Session, ...]:
+    return (*form.sessions, *niggles.open_rehab_sessions(conn))
+
+
+def _schemes(conn: Connection) -> dict[tuple[str, str], str]:
+    """The scheme of each line in force, by its session and every exercise it may prescribe."""
+    version = programs.latest(conn)
+    return {
+        (session.id, exercise): line.scheme.name
+        for session in (_sessions(conn, version.form) if version else ())
+        for line in session.lines
+        for exercise in (line.exercise, *line.rung_exercises)
+    }
 
 
 def _version_since(conn: Connection, row: Row) -> bool:

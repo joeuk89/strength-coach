@@ -55,7 +55,7 @@ from coach.core.program.form import (
     SetGroup,
 )
 from coach.core.program.line_weeks import longest_scheduled_gap
-from coach.core.rack import Rack, Rounding, next_row_up, round_to_rack
+from coach.core.rack import Rack, Rounding, line_rack, next_row_up, round_to_rack
 from coach.core.scheme_moves import Move, SchemeInput, SchemeMoves
 from coach.core.too_heavy import UnprovenTop, too_heavy, unproven_top
 from coach.core.too_light import TooLight, too_light
@@ -143,7 +143,7 @@ class _Derivation:
             return self._prescription(
                 authored, None, self._groups(authored, None, unloaded), "held"
             )
-        rack = self._rack(exercise, mode)
+        rack = self._rack(authored, exercise, mode)
         start = None if authored.start_load is None else Load(authored.start_load, mode)
         found = anchor(
             self.request.exposures if self.anchor_exposures is None else self.anchor_exposures,
@@ -470,9 +470,9 @@ class _Derivation:
         read: E1rmRead,
         unproven: UnprovenTop | None,
     ) -> TooLight | None:
-        """`load_too_heavy`, else `load_too_light`, never both. Neither on a line a return band
-        cuts: a pin over the band is `return_band_disagrees`."""
-        if rack is None or prescribed is None:
+        """`load_too_heavy`, else `load_too_light`, never both, and only in a rack mode. Neither
+        on a line a return band cuts: a pin over the band is `return_band_disagrees`."""
+        if rack is None or prescribed is None or prescribed.mode not in RACK_MODES:
             return None
         if return_band(self._days_off(line.exercise).days) is not None:
             return None
@@ -505,11 +505,15 @@ class _Derivation:
             self.flags.append(light.flag)
         return light
 
-    def _rack(self, exercise: ExerciseFacts, mode: LoadMode) -> Rack | None:
-        if mode not in RACK_MODES:
+    def _rack(self, line: Line, exercise: ExerciseFacts, mode: LoadMode) -> Rack | None:
+        if mode not in RACK_MODES and mode != "band":
             return None
-        racks = self.request.racks.get(self.request.planned.location, {})
-        return racks.get(exercise.equipment_kind)
+        return line_rack(
+            self.request.racks.get(self.request.planned.location, {}),
+            equipment_kind=exercise.equipment_kind,
+            mode=mode,
+            scheme=line.scheme.name,
+        )
 
     def _prescription(
         self,

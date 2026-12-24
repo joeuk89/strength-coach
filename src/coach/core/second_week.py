@@ -13,7 +13,7 @@ from coach.core.frozen_prescription import dose, frozen_groups
 from coach.core.load import Load, LoadMode
 from coach.core.pages import PageNames
 from coach.core.prescription import PlanOverride, SessionPrescription
-from coach.core.rack import Rack, round_to_rack
+from coach.core.rack import Rack, line_rack, round_to_rack
 
 PERSISTING_KINDS = frozenset({"swap_exercise", "restate_sets", "hold", "drop_line"})
 PERSISTING_PLANS = 3
@@ -24,7 +24,8 @@ type LineOverride = tuple[str, str, str]
 
 @dataclass(frozen=True)
 class FrozenLineFacts:
-    """A line of the previous WeekPlan as frozen, with what the rack check needs."""
+    """A line of the previous WeekPlan as frozen, with what the rack check needs. `scheme` is
+    empty for a line the version in force no longer has."""
 
     session_id: str
     exercise_id: str
@@ -33,6 +34,7 @@ class FrozenLineFacts:
     location: str | None = None
     equipment_kind: str | None = None
     load_mode: LoadMode = "total"
+    scheme: str = ""
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,12 @@ def frozen_load_off_rack(
     for line in previous.lines:
         if line.location is None or line.equipment_kind is None:
             continue
-        rack = racks.get(line.location, {}).get(line.equipment_kind)
+        rack = line_rack(
+            racks.get(line.location, {}),
+            equipment_kind=line.equipment_kind,
+            mode=line.load_mode,
+            scheme=line.scheme,
+        )
         if rack is None:
             continue
         for group in line.set_groups:

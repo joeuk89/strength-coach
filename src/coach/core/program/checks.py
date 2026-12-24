@@ -24,7 +24,7 @@ from coach.core.program.form import (
     Session,
     SetGroup,
 )
-from coach.core.rack import Rack, on_rack, rows_beside
+from coach.core.rack import Rack, line_rack, on_rack, rows_beside
 from coach.core.registries.flags import FLAGS
 from coach.core.registries.hevy import HEVY_EQUIPMENT, HEVY_EXERCISE_TYPES, HEVY_MUSCLE_GROUPS
 from coach.core.registries.program import LOAD_MODES, MUSCLES, PATTERNS
@@ -55,6 +55,7 @@ class _StartLoadRead:
     exercise_id: str
     exercise: Mapping[str, object]
     mode: str
+    scheme: str
     start_load: Number | None
     key_path: str
     missing_because: str | None
@@ -546,6 +547,7 @@ class _Checks:
                 exercise_id=line.exercise,
                 exercise=exercise,
                 mode=line.load_mode or str(exercise.get("load_mode")),
+                scheme=line.scheme.name,
                 start_load=line.start_load,
                 key_path=f"session.{session.id}.line.{line.exercise}.start_load",
                 missing_because=(
@@ -581,6 +583,7 @@ class _Checks:
                 exercise_id=rung.exercise,
                 exercise=exercise,
                 mode=str(exercise.get("load_mode")),
+                scheme=line.scheme.name,
                 start_load=rung.start_load,
                 key_path=key_path,
                 missing_because=(
@@ -618,11 +621,13 @@ class _Checks:
             )
         location = session.location or self.form.location
         racks = self.context.racks.get(location)
-        if loaded.mode not in RACK_MODES or racks is None:
+        if racks is None or (loaded.mode not in RACK_MODES and loaded.mode != "band"):
             return
         kind = str(loaded.exercise.get("equipment_kind"))
-        rack = racks.get(kind)
+        rack = line_rack(racks, equipment_kind=kind, mode=loaded.mode, scheme=loaded.scheme)
         if rack is None:
+            if loaded.mode == "band":
+                return
             self.raise_(
                 "equipment_unsupplied",
                 scope,

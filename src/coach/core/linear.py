@@ -1,5 +1,5 @@
 """The `linear` reset (docs/spec/prescription.md, "Stalls"): the second consecutive miss at one
-load resets to `reset_factor` × that load, rounded down to the rack."""
+load resets to `reset_factor` × that load, rounded down to the rack. A band with no list holds."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -36,6 +36,8 @@ def misses_at(line: Line, history: Sequence[Exposure], load: Load, rack: Rack | 
 
 
 def reset_load(line: Line, load: Load, rack: Rack | None) -> Load:
+    if rack is None and load.mode == "band":
+        return load
     factor = number(line.scheme, "reset_factor")
     target = Load(round(load.amount * factor, PRECISION), load.mode)
     return target if rack is None else round_to_rack(rack, target, "cut").load

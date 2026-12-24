@@ -20,6 +20,7 @@ LIBRARY: dict[str, dict[str, object]] = {
     "dead_hang": {"load_mode": "duration", "equipment_kind": "bodyweight"},
     "weighted_negative": {"load_mode": "total", "equipment_kind": "vest"},
     "db_negative": {"load_mode": "per_hand_x2", "equipment_kind": "dumbbell"},
+    "band_pull_up": {"load_mode": "band", "equipment_kind": "band"},
     "assisted_negative": {"load_mode": "assisted", "equipment_kind": "machine"},
 }
 RACKS = {
@@ -244,3 +245,9 @@ def test_a_rung_start_load_beside_logged_history_warns_no_start_load_ignored() -
     warnings = adopt_warnings(parsed_form(a_ladder(weighted())).form, LOGGED_CONTEXT)
 
     assert "start_load_ignored" not in [f.code for f in warnings]
+
+
+def test_a_band_rung_is_not_checked_against_the_locations_band_list() -> None:
+    context = replace(CONTEXT, racks={"home": {"band": ListedRack((RackRow(10), RackRow(20)))}})
+
+    assert flags_of(a_ladder(weighted(60, "band_pull_up")), context=context) == []
