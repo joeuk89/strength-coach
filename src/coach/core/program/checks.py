@@ -13,7 +13,7 @@ from coach.core.goal import Goal
 from coach.core.muscles import read_muscles
 from coach.core.program.form import (
     LOAD_BEARING_MODES,
-    RACK_MODES,
+    RACK_READING_MODES,
     Advance,
     ExerciseLadder,
     Line,
@@ -621,7 +621,7 @@ class _Checks:
             )
         location = session.location or self.form.location
         racks = self.context.racks.get(location)
-        if racks is None or (loaded.mode not in RACK_MODES and loaded.mode != "band"):
+        if racks is None or loaded.mode not in RACK_READING_MODES:
             return
         kind = str(loaded.exercise.get("equipment_kind"))
         rack = line_rack(racks, equipment_kind=kind, mode=loaded.mode, scheme=loaded.scheme)

@@ -31,9 +31,7 @@ GYM = {
 
 
 def a_config(*, hevy: bool = False, units: str = "lb", **athlete: Any) -> Config:
-    document = a_coach_toml(pin="0.3.0", hevy=hevy, location={"home": HOME, "gym": GYM})
-    document["athlete"] |= {"units": units, **athlete}
-    return parse_config(document)
+    return _a_config_at(HOME, hevy=hevy, units=units, **athlete)
 
 
 def a_banded_config() -> Config:
@@ -43,8 +41,12 @@ def a_banded_config() -> Config:
         "implements": {**HOME["implements"], "band": "bands"},
         "implement": {**HOME["implement"], "bands": {"rack": [10, 20, 30, 40]}},
     }
-    document = a_coach_toml(pin="0.3.0", hevy=False, location={"home": home, "gym": GYM})
-    document["athlete"] |= {"units": "lb"}
+    return _a_config_at(home, hevy=False, units="lb")
+
+
+def _a_config_at(home: dict[str, Any], *, hevy: bool, units: str, **athlete: Any) -> Config:
+    document = a_coach_toml(pin="0.3.0", hevy=hevy, location={"home": home, "gym": GYM})
+    document["athlete"] |= {"units": units, **athlete}
     return parse_config(document)
 
 
