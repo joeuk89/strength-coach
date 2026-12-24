@@ -72,6 +72,31 @@ NIGGLE_STATUSES = terms(
     "niggle-statuses", "reported", "aggravated", "easing", "chronic", "resolved"
 )
 FOLLOW_UP_EVENTS = terms("follow-up-events", "deferred", "kept", "resolved", "dropped")
+
+
+@dataclass(frozen=True)
+class FollowUpCondition:
+    """`measured` is whether the engine can tell that it is met."""
+
+    name: str
+    params: tuple[str, ...]
+    measured: bool = True
+
+    def describe(self) -> Row:
+        return {"name": self.name, "params": list(self.params), "measured": self.measured}
+
+
+# docs/spec/goals.md, "Next steps".
+FOLLOW_UP_CONDITIONS = Registry(
+    "follow-up-conditions",
+    (
+        FollowUpCondition("ladder_finished", ("session", "exercise")),
+        FollowUpCondition("target_reached", ("exercise", "target")),
+        FollowUpCondition("bodyweight_at_or_below", ("value",)),
+        FollowUpCondition("bodyweight_at_or_above", ("value",)),
+        FollowUpCondition("athletes_word", ("text",), measured=False),
+    ),
+)
 CHECK_IN_STATUSES = terms("check-in-statuses", "current", "superseded")
 CHECK_IN_TIERS = terms("check-in-tiers", "light", "deep")
 READINESS = terms("readiness", "poor", "ok", "good")

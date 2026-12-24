@@ -153,7 +153,39 @@ def m0007(conn: sqlite3.Connection) -> None:
     rebuild_table(conn, "program_line", PROGRAM_LINE_V8)
 
 
-MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006, m0007)
+FOLLOW_UP_EVENT_V9 = """CREATE TABLE follow_up_event (             -- the raising event is 'kept' with the first due date or condition, if any
+  id           TEXT PRIMARY KEY,
+  follow_up_id TEXT NOT NULL REFERENCES follow_up(id),
+  date         TEXT NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('deferred','kept','resolved','dropped')),
+  due          TEXT,                       -- kept: the due date set or confirmed; deferred: moved later than the previous due (a record-time check)
+  condition_kind TEXT CHECK (condition_kind IN ('ladder_finished','target_reached','bodyweight_at_or_below','bodyweight_at_or_above','athletes_word')),
+  condition    TEXT,                       -- JSON by kind: {session, exercise}, {exercise, target}, {value} or {text} (goals.md)
+  text         TEXT,
+  check_in     TEXT REFERENCES check_in(id),
+  draft_hash   TEXT NOT NULL,
+  recorded_at  TEXT NOT NULL,
+  CHECK (due IS NULL OR condition_kind IS NULL),
+  CHECK ((condition_kind IS NULL) = (condition IS NULL)),
+  CHECK (kind <> 'deferred' OR due IS NOT NULL OR condition_kind IS NOT NULL)
+)"""  # noqa: E501
+
+
+FOLLOW_UP_CURRENT_V9 = """CREATE VIEW follow_up_current AS           -- latest event per follow-up
+  SELECT f.id AS follow_up_id, f.text, f.about, e.kind, e.due, e.condition_kind, e.condition
+  FROM follow_up f JOIN follow_up_event e ON e.follow_up_id = f.id
+  WHERE e.id = (SELECT id FROM follow_up_event WHERE follow_up_id = f.id ORDER BY date DESC, id DESC LIMIT 1)"""  # noqa: E501
+
+
+def m0008(conn: sqlite3.Connection) -> None:
+    """A follow-up event with a due date, a condition or neither. Every event already held keeps
+    its due date and carries no condition."""
+    conn.execute("DROP VIEW follow_up_current")
+    rebuild_table(conn, "follow_up_event", FOLLOW_UP_EVENT_V9)
+    conn.execute(FOLLOW_UP_CURRENT_V9)
+
+
+MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008)
 
 
 def widen_checks(

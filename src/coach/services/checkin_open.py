@@ -13,6 +13,7 @@ from coach.core.check_in_card import Card, CardField
 from coach.core.clock import Clock
 from coach.core.closed_week.adherence import adherence
 from coach.core.closed_week.week import ClosedWeek
+from coach.core.condition import NextStep
 from coach.core.config import DEFAULT_CHECKIN_CADENCE_DAYS, Units
 from coach.core.e1rm import e1rm
 from coach.core.exposure import Exposure, ExposureSet
@@ -30,6 +31,7 @@ from coach.services.closed_weeks import WeekLog
 from coach.services.fatigue import Fatigue
 from coach.services.hevy_notes import read_hevy_notes
 from coach.services.ladders import ladder_reads
+from coach.services.next_steps import next_steps
 from coach.services.status import check_in_due_on
 from coach.store import (
     annotations,
@@ -141,6 +143,9 @@ def _card(
     logged = activities(conn, log)
     phase = phases.in_force(conn)
     hevy_notes = read_hevy_notes(conn, units)
+    steps = next_steps(
+        conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
+    )
     session_reads = _session_reads(log, window, closing, hevy_notes)
     fields: list[CardField | None] = [
         card.header(window, chosen, None if plan is None else str(plan["id"])),
@@ -191,12 +196,14 @@ def _card(
             ],
         ),
         card.niggles(_niggle_reads(conn)),
-        card.follow_ups(_follow_up_reads(conn), on=on, deep=chosen == "deep"),
+        card.follow_ups(_follow_up_reads(conn, steps), on=on, deep=chosen == "deep"),
         card.notes(_note_reads(conn, window)),
         card.deep_tier(_deep_read(conn), tier=chosen),
     ]
     warnings = (
-        *check_in_warnings(conn, log, window, on=on, bodyweight_units=bodyweight_units),
+        *check_in_warnings(
+            conn, log, window, on=on, bodyweight_units=bodyweight_units, steps=steps
+        ),
         *cadence_signals(conn, closed, units=units, on=on, zone=zone),
     )
     return Card(window, chosen, card.assemble(fields), warnings)
@@ -370,12 +377,14 @@ def _niggle_reads(conn: Connection) -> list[card.NiggleRead]:
     ]
 
 
-def _follow_up_reads(conn: Connection) -> list[card.FollowUpRead]:
+def _follow_up_reads(conn: Connection, steps: Sequence[NextStep]) -> list[card.FollowUpRead]:
+    by_id = {step.id: step for step in steps}
     return [
         card.FollowUpRead(
             str(f["id"]),
             str(f["text"]),
             None if f["due"] is None else datetime.date.fromisoformat(str(f["due"])),
+            by_id.get(str(f["id"])),
         )
         for f in follow_ups.every(conn)
         if f["kind"] in ("kept", "deferred")

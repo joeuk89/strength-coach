@@ -33,6 +33,7 @@ def run(call: InstanceCall) -> Outcome:
         else {"id": block.id, "start": block.start.isoformat(), "end": block.end.isoformat()},
         "priority_lifts": [_lift(lift) for lift in found.lifts],
         "milestones": [_milestone(m) for m in found.milestones],
+        "next_steps": [step.describe() for step in found.next_steps],
         "ladders": [ladder_row(r) for r in found.ladders],
         "dose": {"target": dict(found.dose_target), "weeks": [_week(w) for w in found.dose]},
         "adherence": _adherence(found.adherence),
@@ -123,6 +124,31 @@ def _history(line: LineHistory) -> Json:
     }
 
 
+NEXT_STEP_SCHEMA: Json = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "text": {"type": "string"},
+        "condition": {"type": "object"},
+        "set_on": {"type": "string", "format": "date"},
+        "met": {
+            "description": "the first day the condition held since it was set; a target's is the "
+            "day the lift first reached it",
+            "type": ["string", "null"],
+            "format": "date",
+        },
+        "value": {"description": "what met it", "type": ["object", "null"]},
+        "to_go": {
+            "description": "rungs, load, reps, multiple or bodyweight to go; null once met",
+            "type": ["object", "null"],
+        },
+        "unmeasured": {
+            "description": "why the engine cannot tell; line_gone when a later version took the "
+            "line or its ladder out",
+            "enum": ["athletes_word", "line_gone", "manual_rung", "not_enough_logged", None],
+        },
+    },
+}
 NULLABLE_NUMBER: Json = {"type": ["number", "null"]}
 
 DECLARATION = Declaration(
@@ -131,7 +157,8 @@ DECLARATION = Declaration(
         "The block-boundary report: per priority lift the e1RM now and at the end of each of "
         "the last three closed Blocks, its change over the closed Block and over those three, "
         "the best set, the stall streak and resets under the current scheme and any cadence "
-        "signal; each milestone's reached date or what is to go; each ladder line's standing "
+        "signal; each milestone's reached date or what is to go; each open next step with the "
+        "day its condition was first met or what is to go; each ladder line's standing "
         "rung, its exposures toward the criterion and whether it is met; hard sets by muscle and "
         "priority lift for each week of the closed Block against target; core adherence and "
         "misses by tag; the Phase and its 14-day bodyweight trend; the Goal with its `why` "
@@ -194,6 +221,11 @@ DECLARATION = Declaration(
                         },
                     },
                 },
+            },
+            "next_steps": {
+                "type": "array",
+                "description": "every open follow-up with a condition",
+                "items": NEXT_STEP_SCHEMA,
             },
             "ladders": {
                 "type": "array",
@@ -263,6 +295,7 @@ DECLARATION = Declaration(
             "block",
             "priority_lifts",
             "milestones",
+            "next_steps",
             "dose",
             "adherence",
             "phase",

@@ -70,6 +70,9 @@ warning recurring unchanged takes a standing `leave_warning` Decision, its key u
   so, only acknowledge it and the load repeats.
 - **Rack.** `frozen_load_off_rack`: a load in the plan in force is gone from the location's
   rack. Say which planned loads move and to what, each load from the Draft.
+- **Next steps.** `followup_condition_met`: a move agreed for later is ready. It takes no
+  acknowledgement. Ask the athlete; on their yes make the move, in the program version when it
+  changes the program, and record the follow-up `resolved`, or `deferred` or `dropped` on a no.
 - **Drift.** `routine_drift`: the athlete changed a routine in Hevy. Its changes name the
   session, the exercise, the set and the planned and found values. Keep the change with the
   athlete's reason, or let this week's plan replace it; ask them which, in those words, when

@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "engine_version": "1.0.0",
   "tables": {
     "acknowledgement": 0,

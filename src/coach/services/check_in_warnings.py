@@ -9,12 +9,14 @@ from coach.core.activity_rules import LoggedActivity, activity_cap_exceeded, run
 from coach.core.check_in import Window
 from coach.core.closed_week.match import conditioning_activity
 from coach.core.closed_week.sessions import session_near_empty
+from coach.core.condition import NextStep
 from coach.core.config import Units
 from coach.core.flag import Flag
 from coach.core.ledger_flags import followup_due, niggle_unconstrained, training_max_unused
 from coach.core.phase_trend import WeighIns, phase_condition_met, phase_trend_off
 from coach.core.planned_week import DAYS_IN_WEEK, week_monday
 from coach.services.closed_weeks import WeekLog
+from coach.services.next_steps import met_warnings
 from coach.store import decisions, follow_ups, niggles, phases, programs, readings
 from coach.store.connection import Connection
 
@@ -30,9 +32,12 @@ def check_in_warnings(
     *,
     on: datetime.date,
     bodyweight_units: Units,
+    steps: Sequence[NextStep],
 ) -> tuple[Flag, ...]:
+    """`steps` are the open next steps as they stand on `on`."""
     return (
         *_ledger_warnings(conn, on),
+        *met_warnings(steps),
         *_phase_warnings(conn, weigh_ins(conn), on, bodyweight_units),
         *_activity_warnings(activities(conn, log), window, on),
         *_near_empty_warnings(log, window),

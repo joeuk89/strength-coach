@@ -496,6 +496,9 @@ OUTSIDE_WARNINGS = (
     ),
     outside_warning("workout_reappeared", ("workout",), ("noticed_at", "updated_at")),
     outside_warning("followup_due", ("instance",), ("follow_up_id", "due")),
+    outside_warning(
+        "followup_condition_met", ("instance",), ("follow_up_id", "condition", "value", "met")
+    ),
     outside_warning("niggle_unconstrained", ("instance",), ("niggle_id", "opened")),
     outside_warning("engine_pin_dev", ("instance",), ("pinned_version", "running_version")),
     outside_warning("generated_file_drift", ("instance",), ("file", "engine_version")),

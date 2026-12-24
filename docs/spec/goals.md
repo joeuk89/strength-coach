@@ -37,7 +37,8 @@ immutable.
 
 ### Milestone
 
-A strength target on one exercise with no date. A dated target is a Follow-up (ADR 0009).
+A strength target on one exercise with no date. A dated target is a Follow-up (ADR 0009); a
+move agreed for when a target is reached is a next step (**Next steps**).
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -76,6 +77,39 @@ that file is the confirmation. No `phase` verb. A reached `until` condition rais
 `phase_condition_met` at the next check-in; it never closes the phase on its own. Bodyweight
 conditions read the 14-day Weigh-in average. No waist or body-fat condition in v1 (nutrition is
 out of scope, ADR 0004).
+
+### Next steps
+
+A next step is a Follow-up with a condition in place of a due date (ADR 0014): "move to a loaded
+dip once the band ladder is finished". The athlete agrees to it when it is recorded, and nothing
+changes on its own when its condition is met. A `[[follow_up]]` record, raising or `kept` or
+`deferred`, carries `due`, `condition` or neither, never both.
+
+| `condition.kind` | Fields | Met when |
+| --- | --- | --- |
+| `ladder_finished` | `session`, `exercise` (the line's own, its first rung's) | the last rung of the line's `exercise_ladder` has met its criterion, or the last rung of its `assistance_ladder` is hit: what `ladder_top` reads |
+| `target_reached` | `exercise`, `target` (a Milestone's, the same three forms) | the Milestone would be **Reached** |
+| `bodyweight_at_or_below`, `bodyweight_at_or_above` | `value`, in athlete bodyweight units | the 14-day Weigh-in average is there, read only on two weigh-ins or more (opinion) |
+| `athletes_word` | `text` | never evaluated: a deep check-in asks the athlete |
+
+A condition naming an exercise the library lacks, or a line on no ladder in the version in force,
+is refused when recorded. A `kept` restates the due date or condition that stands, or replaces
+it. A `deferred` takes a later due date or a different condition.
+
+**Met** is derived, never stored: the first day the condition held since it was set. A target's is
+the day the lift first reached it, which can be earlier. It stays met if the weight moves back or
+the line is taken out. A met condition raises `followup_condition_met` until the follow-up is
+deferred, resolved or dropped.
+
+**To go** is what remains while unmet: rungs (the standing one included until it is met), load,
+reps, a bodyweight multiple or bodyweight. `unmeasured` says why the engine cannot tell:
+
+| `unmeasured` | When |
+| --- | --- |
+| `athletes_word` | the condition is the athlete's word |
+| `line_gone` | a later version took the line or its ladder out; the step stays open |
+| `manual_rung` | the ladder's last rung is `manual`, so a deep check-in asks as it does for the athlete's word |
+| `not_enough_logged` | fewer than two weigh-ins in the 14 days |
 
 ## Writing a Goal
 
@@ -228,6 +262,7 @@ Compact summary by default; `--full` adds per-line history.
 | --- | --- |
 | Priority lifts | per lift: e1RM now, change over the closed block and over the last three, best load for reps, the scheme, stall streak and resets under the current scheme, cadence signal if any. The scheme, the date it took over, the stall streak and resets all read the lift's first line in a session that is not a `practice`; an `exercise_ladder` line's stall streak reads its standing rung's exercise. A lift on two such lines shows the first one's resets, per lift, under the current scheme. A lift only on a `practice` line shows no scheme, and a stall streak and resets of 0 |
 | Milestones | per milestone: distance (load, reps or ×BW to go) or the date reached |
+| Next steps | per open next step: what it waits for, the first day its condition was met with the value that met it, or how far it has to go, or why the engine cannot tell |
 | Ladders | per `exercise_ladder` line (ADR 0023): the standing rung, the exposures toward its criterion that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), whether it is met and whether an acknowledgement holds the offer (`held`); the same rows as the check-in card's Ladders field |
 | Dose | per muscle and per priority lift: hard sets achieved against target, by week of the block |
 | Adherence | core sessions by tier, misses by tag |
@@ -299,6 +334,7 @@ niggle, answered by a swap or a Niggle, never a scheme.
 | Code | Raised by | Scope | Params |
 | --- | --- | --- | --- |
 | `phase_condition_met` | `checkin open`, every check-in | instance | phase id, condition, value |
+| `followup_condition_met` | `checkin open`, `status`, `plan draft` | instance | follow-up id, condition, the value that met it, the day it was met |
 | `phase_trend_off` | `checkin open`, every check-in | instance | phase id, target rate, observed rate, rate units, window |
 
 ## What the skills ask, judge and explain

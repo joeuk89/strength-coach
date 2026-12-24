@@ -185,7 +185,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 | `program adopt` | version number, kind, Block reset or kept, acknowledgements frozen, `pull`; `plan_behind_program` in `warnings[]` when the version leaves this week's plan in force behind, so the week is redrafted and applied again |
 | `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed |
 | `goal adopt --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
-| `progress` | `goals.md`'s view: per priority lift e1RM trend and cadence signal, milestones, Phase status, Block, `pull` |
+| `progress` | `goals.md`'s view: per priority lift e1RM trend and cadence signal, milestones, open next steps, Phase status, Block, `pull` |
 | `query` | `rows[]`, `count`, `truncated` |
 | `publish` | commit hash, files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
 | `upgrade`, `init` | ADR 0007 and `instance.md`, and `init`'s `pull`; with `--dry-run`, the migrations and files `upgrade` would touch, the tree `init` would write |
@@ -228,7 +228,7 @@ check-in file adds its own header (`date`, `tier`, `read`; `check-in.md`).
 | Kind | Table | Writes | Reserved to the check-in |
 | --- | --- | --- | --- |
 | niggle | `[[niggle]]` | a Niggle status event, with its load constraint and rehab session link (ADR 0010) | |
-| follow_up | `[[follow_up]]` | a Follow-up event: deferred, kept, resolved, dropped | |
+| follow_up | `[[follow_up]]` | a Follow-up event: deferred, kept, resolved, dropped; a `due` date, a `condition` or neither (`goals.md`, **Next steps**) | |
 | decision | `[[decision]]` | a Decision of any of the eleven kinds in `overrides.md` (`override`, `park_session`, `resume_session`, `leave_warning`, `training_max`, `safety_ceiling`, `activity_cap`, `decline_ceiling`, `defer_deep_review`, `against_research`, `ladder_rung`), or a `retire` of one | |
 | annotation | `[[annotation]]` | an Annotation, or the withdrawal of one | |
 | note | `[[note]]` | an Athlete note with its optional `about` ref | |

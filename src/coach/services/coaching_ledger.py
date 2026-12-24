@@ -10,9 +10,11 @@ from coach.core.coaching_records import (
     NiggleRecord,
     supersede_subject,
 )
+from coach.core.condition import Condition
 from coach.core.draft_fields import required
 from coach.core.errors import Invalid
 from coach.core.exercise_ladder import ladder_of
+from coach.core.next_step import line_of, on_a_ladder
 from coach.core.ref import Ref
 from coach.core.withdrawal import withdrawable
 from coach.services import record_columns
@@ -28,6 +30,7 @@ from coach.store import (
 )
 from coach.store.connection import Connection
 from coach.store.ids import next_ids
+from coach.store.rows import Row
 
 # overrides.md, "Decision kinds": an override Decision lasts at most eight weeks.
 OVERRIDE_DECISION_DAYS = 56
@@ -127,6 +130,8 @@ def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> No
     if record.follow_up is None:
         if record.about:
             w.stored_ref(record.about, "[[follow_up]] about")
+        if record.condition:
+            _check_condition(w.conn, record.condition)
         follow_ups.insert_follow_up(
             w.conn, w.row(id=follow_up_id, **record_columns.follow_up(record, w.resolve))
         )
@@ -134,8 +139,8 @@ def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> No
         raise Invalid(
             "draft_ref_unresolved", f"[[follow_up]] names {follow_up_id}, which is not stored"
         )
-    elif record.kind == "deferred":
-        _check_deferred(w.conn, follow_up_id, record)
+    elif record.kind in ("kept", "deferred"):
+        _check_kept_open(w.conn, follow_up_id, record)
     (event_id,) = next_ids(w.conn, "follow_up_event", "fe-", 1)
     follow_ups.insert_event(
         w.conn,
@@ -147,14 +152,57 @@ def write_follow_up(w: Writing, record: FollowUpRecord, follow_up_id: str) -> No
     )
 
 
-def _check_deferred(conn: Connection, follow_up_id: str, record: FollowUpRecord) -> None:
-    previous = follow_ups.last_due(conn, follow_up_id)
+def _check_kept_open(conn: Connection, follow_up_id: str, record: FollowUpRecord) -> None:
+    """The event against what the follow-up waits for so far. An unchanged condition may name a
+    line a later version removed: the step stays open."""
+    previous = follow_ups.last_kept(conn, follow_up_id)
+    condition = None if record.condition is None else record.condition.describe()
+    if record.condition is not None and condition != previous["condition"]:
+        _check_condition(conn, record.condition)
+    if record.kind == "deferred":
+        _check_deferred(follow_up_id, record, previous)
+    elif record.due is None and condition is None and (previous["due"] or previous["condition"]):
+        raise Invalid(
+            "state_conflict",
+            f"[[follow_up]] kept {follow_up_id} names neither its due date nor its condition; "
+            "restate the one that stands or give its replacement",
+        )
+
+
+def _check_deferred(follow_up_id: str, record: FollowUpRecord, previous: Row) -> None:
+    if record.condition is not None:
+        if record.condition.describe() == previous["condition"]:
+            raise Invalid(
+                "state_conflict",
+                f"[[follow_up]] deferred {follow_up_id} to the condition it already has; a "
+                "deferral gives a later due date or a different condition",
+            )
+        return
     due = record.due.isoformat() if record.due else ""
-    if previous is not None and due <= previous:
+    earliest = str(previous["due"] or record.date.isoformat())
+    if due <= earliest:
+        named = "due date" if previous["due"] else "deferral on"
         raise Invalid(
             "state_conflict",
             f"[[follow_up]] deferred {follow_up_id} to {due}, which is not later than its "
-            f"due date {previous}; a deferral moves the due date later",
+            f"{named} {earliest}; a deferral moves the due date later",
+        )
+
+
+def _check_condition(conn: Connection, condition: Condition) -> None:
+    exercise = condition.exercise
+    if condition.kind == "target_reached":
+        _library_exercise(conn, str(exercise), "[[follow_up]] condition")
+    if condition.kind != "ladder_finished":
+        return
+    version = programs.latest(conn)
+    session = str(condition.session)
+    line = None if version is None else line_of(version.form, session, str(exercise))
+    if not on_a_ladder(line):
+        raise Invalid(
+            "state_conflict",
+            f"[[follow_up]] condition names {session}/{exercise}, which is no ladder line of the "
+            "version in force; a ladder line is named by its first rung's exercise",
         )
 
 

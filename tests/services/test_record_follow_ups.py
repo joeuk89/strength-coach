@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import pytest
 from support.clock import FixedClock
+from support.ladders import a_ladder_program
 from support.ledger import a_store, an_exercise
 
 from coach.core.errors import Invalid
@@ -19,6 +20,10 @@ raised = 2026-10-24
 text = "Re-test the deadlift single once the hamstring settles"
 due = 2026-11-14
 """
+
+
+CONDITION = 'condition = { kind = "bodyweight_at_or_below", value = 80 }\n'
+UNDATED = RAISE.replace("due = 2026-11-14\n", "")
 
 
 def run(conn: Connection, text: str) -> RecordResult:
@@ -110,7 +115,18 @@ def test_resolved_and_dropped_follow_ups_leave_the_open_list() -> None:
         an_event("deferred", "2026-11-01"),
         an_event("resolved", "2026-11-01", "2026-12-01"),
         an_event("snoozed", "2026-11-01", "2026-12-01"),
-        RAISE.replace("due = 2026-11-14\n", ""),
+        RAISE + CONDITION,
+        an_event("kept", "2026-11-01", "2026-12-01") + CONDITION,
+        an_event("deferred", "2026-11-01", "2026-12-01") + CONDITION,
+        an_event("resolved", "2026-11-01") + CONDITION,
+        an_event("kept", "2026-11-01") + 'condition = { kind = "when_ready" }\n',
+        an_event("kept", "2026-11-01") + 'condition = { kind = "athletes_word" }\n',
+        an_event("kept", "2026-11-01")
+        + 'condition = { kind = "bodyweight_at_or_below", value = 0 }\n',
+        an_event("kept", "2026-11-01")
+        + 'condition = { kind = "target_reached", exercise = "bb_deadlift" }\n',
+        an_event("kept", "2026-11-01")
+        + 'condition = { kind = "ladder_finished", exercise = "bb_deadlift" }\n',
         RAISE + 'kind = "kept"\n',
     ],
 )
@@ -120,6 +136,110 @@ def test_a_follow_up_row_off_its_shape_is_refused(text: str) -> None:
 
     with pytest.raises(Invalid):
         run(conn, text)
+
+
+def test_a_follow_up_with_both_a_date_and_a_condition_is_refused() -> None:
+    conn = a_store()
+
+    with pytest.raises(Invalid) as raised:
+        run(conn, RAISE + CONDITION)
+
+    assert raised.value.code == "invalid_argument"
+    assert "not both" in raised.value.message
+    assert follow_ups(conn) == []
+
+
+def test_a_follow_up_may_wait_for_a_condition_or_for_nothing() -> None:
+    conn = a_store()
+
+    run(conn, UNDATED + CONDITION + UNDATED)
+
+    [bare, waiting] = follow_ups(conn, open_=True)
+    condition = {"kind": "bodyweight_at_or_below", "value": 80}
+    assert (waiting["due"], waiting["condition"]) == (None, condition)
+    assert events(waiting)[0]["condition"] == condition
+    assert (bare["due"], bare["condition"]) == (None, None)
+
+
+def test_a_kept_event_restates_what_the_follow_up_waits_for() -> None:
+    conn = a_store()
+    run(conn, UNDATED + CONDITION)
+
+    with pytest.raises(Invalid) as raised:
+        run(conn, an_event("kept", "2026-11-01"))
+    assert raised.value.code == "state_conflict"
+
+    run(conn, an_event("kept", "2026-11-01", "2026-12-01"))
+    [row] = follow_ups(conn)
+    assert (row["due"], row["condition"]) == ("2026-12-01", None)
+
+
+def test_a_follow_up_waiting_for_nothing_can_be_kept_as_it_is() -> None:
+    conn = a_store()
+    run(conn, UNDATED)
+
+    run(conn, an_event("kept", "2026-11-01"))
+
+    assert len(events(follow_ups(conn)[0])) == 2
+
+
+def test_a_deferral_to_the_condition_already_waited_for_is_refused() -> None:
+    conn = a_store()
+    run(conn, UNDATED + CONDITION)
+
+    with pytest.raises(Invalid) as raised:
+        run(conn, an_event("deferred", "2026-11-01") + CONDITION)
+    assert raised.value.code == "state_conflict"
+
+    run(conn, an_event("deferred", "2026-11-01") + CONDITION.replace("80", "78"))
+    assert follow_ups(conn)[0]["condition"] == {"kind": "bodyweight_at_or_below", "value": 78}
+
+
+def test_a_condition_deferred_to_a_date_takes_a_date_after_the_deferral() -> None:
+    conn = a_store()
+    run(conn, UNDATED + CONDITION)
+
+    with pytest.raises(Invalid) as raised:
+        run(conn, an_event("deferred", "2026-11-10", "2026-11-10"))
+    assert raised.value.code == "state_conflict"
+
+    run(conn, an_event("deferred", "2026-11-10", "2026-11-11"))
+    assert follow_ups(conn)[0]["due"] == "2026-11-11"
+
+
+@pytest.mark.parametrize(
+    ("condition", "code"),
+    [
+        (
+            '{ kind = "target_reached", exercise = "no_such_lift", '
+            'target = { kind = "e1rm", value = 100 } }',
+            "unknown_exercise",
+        ),
+        (
+            '{ kind = "ladder_finished", session = "lower", exercise = "no_such_lift" }',
+            "state_conflict",
+        ),
+        ('{ kind = "ladder_finished", session = "push", exercise = "dead_bug" }', "state_conflict"),
+        (
+            '{ kind = "ladder_finished", session = "lower", exercise = "bb_back_squat" }',
+            "state_conflict",
+        ),
+        (
+            '{ kind = "ladder_finished", session = "lower", exercise = "ab_wheel" }',
+            "state_conflict",
+        ),
+    ],
+)
+def test_a_condition_on_an_exercise_or_ladder_line_that_does_not_exist_is_refused(
+    condition: str, code: str
+) -> None:
+    conn = a_ladder_program()
+
+    with pytest.raises(Invalid) as raised:
+        run(conn, UNDATED + f"condition = {condition}\n")
+
+    assert raised.value.code == code
+    assert follow_ups(conn) == []
 
 
 def test_an_event_on_a_follow_up_that_is_not_stored_is_refused() -> None:

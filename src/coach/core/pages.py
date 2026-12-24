@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from coach.core.check_in import Window
 from coach.core.check_in_card import Card
+from coach.core.condition import Condition
 from coach.core.config import Athlete, ImplementChoice, Location, Units
 from coach.core.exercise_ladder import RungShape
 from coach.core.names import named
@@ -137,6 +138,7 @@ class FollowUpRead:
     id: str
     text: str
     due: str | None
+    condition: Condition | None = None
 
 
 @dataclass(frozen=True)

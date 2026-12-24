@@ -62,6 +62,27 @@ def test_the_verb_keeps_exercise_ids_where_the_page_shows_names(instance: Path) 
     assert run.envelope["warnings"][0]["message"].startswith("pull_up on double_progression")
 
 
+def test_progress_lists_each_open_next_step(instance: Path) -> None:
+    draft = instance / "drafts" / "step.toml"
+    draft.parent.mkdir(exist_ok=True)
+    draft.write_text(
+        '[[follow_up]]\nraised = 2026-12-01\ntext = "add a second bench day"\n'
+        'condition = { kind = "target_reached", exercise = "bb_bench_press", '
+        'target = { kind = "load_x_reps", load = 135, reps = 5 } }\n'
+    )
+    assert coach("record", str(draft)).code == 0
+
+    [step] = coach("progress").envelope["result"]["next_steps"]
+
+    # The best set of 5 is at 115 lb, 52.16 kg; the instance reads in kg.
+    assert (step["id"], step["met"], step["to_go"]) == ("f-0001", None, {"load": 82.84})
+    assert step["condition"] == {
+        "kind": "target_reached",
+        "exercise": "bb_bench_press",
+        "target": {"kind": "load_x_reps", "load": 135, "reps": 5},
+    }
+
+
 def test_the_phase_names_its_rate_units(instance: Path) -> None:
     phase = coach("progress").envelope["result"]["phase"]
 
