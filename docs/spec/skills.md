@@ -118,6 +118,12 @@ skill. It exists because the yes in the conversation is the approval (ADR 0006):
 permission prompt attaches to any verb, and the code cannot enforce a conversational yes. It
 covers `plan apply` too, so no skill quotes an approval sentence of its own.
 
+`check-in`, `program` and `plan-week` add one paragraph after it, the same in all three: the
+session ends with `coach publish` once its records are written, and a push that fails is told as
+"saved here but not backed up". The yes to the records covers the publish, so it takes no yes of
+its own, and a session that recorded nothing does not publish. It is a skill's line and not a
+verb's work because one session may write several records and is saved once.
+
 ## Never in a skill
 
 The review checklist for any skill edit. Each item has a home elsewhere, named here so the edit
@@ -266,8 +272,12 @@ it will contain; the plan does that.
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
-`coach status`, `coach checkin open`, `coach checkin record`, `coach query`
+`coach status`, `coach checkin open`, `coach checkin record`, `coach query`, `coach publish`
 ```
 
 ## Worked example: `program`
@@ -359,9 +369,13 @@ revision, lead with what the report says changed and what this version does abou
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach record`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`, `coach publish`
 ```
 
 ## Worked example: `kit`

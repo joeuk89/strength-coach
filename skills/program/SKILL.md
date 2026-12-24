@@ -97,6 +97,10 @@ lead with what changed over the block and what this program does about it.
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach record`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`, `coach publish`

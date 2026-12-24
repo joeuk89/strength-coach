@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-26
-amended: 2026-10-31 by wayfinder #46 (the Approval record is `approved_at` and `write_plan_hash` on the `week_plan` row, no route); 2026-10-31 by wayfinder #43 (the hook gates every verb declared `writes: hevy` or `git` through its dry run; the Hevy deny is every method on `/v1/workouts*`, ADR 0011); 2026-11-07 by wayfinder #230 (the gate also covers `writes: github`, the `report` verb; its prompt shows the full issue body the athlete approves and is exempt from the 40-line budget, `docs/spec/voice.md`); 2026-11-08 by wayfinder #277 (a ladder line below the top rung ends with the next rung's exercise name, in the Hevy note's wording); 2026-11-09 by the owner's review of PR #305 (a ladder line carries its rung label and the next rung's, not the next exercise's name; a line the return band steps back shows that week's rung label and no next rung); 2026-12-24 by the owner on #410 (reverses the permission prompt: the yes in the conversation is the approval, and the hook refuses or stays silent and never asks)
+amended: 2026-10-31 by wayfinder #46 (the Approval record is `approved_at` and `write_plan_hash` on the `week_plan` row, no route); 2026-10-31 by wayfinder #43 (the hook gates every verb declared `writes: hevy` or `git` through its dry run; the Hevy deny is every method on `/v1/workouts*`, ADR 0011); 2026-11-07 by wayfinder #230 (the gate also covers `writes: github`, the `report` verb; its prompt shows the full issue body the athlete approves and is exempt from the 40-line budget, `docs/spec/voice.md`); 2026-11-08 by wayfinder #277 (a ladder line below the top rung ends with the next rung's exercise name, in the Hevy note's wording); 2026-11-09 by the owner's review of PR #305 (a ladder line carries its rung label and the next rung's, not the next exercise's name; a line the return band steps back shows that week's rung label and no next rung); 2026-12-24 by the owner on #410 (reverses the permission prompt: the yes in the conversation is the approval, and the hook refuses or stays silent and never asks); 2026-12-24 by #411 (the yes to a session's records covers the `publish` that saves them)
 ---
 
 # Approval is the human's yes to the one gated write, bound by a Write plan hash
@@ -99,7 +99,9 @@ holds for every athlete; no setting brings the prompts back.
   Re-running the same command resumes the push and refuses if the hash changed.
 - **Saying no** leaves no record. The agent takes the reason from the conversation, edits the
   file, and returns with a new hash. There is no partial approval.
-- **`publish`** (export plus one git commit) is its own verb with its own yes. It
-  also follows block close, check-ins and imports, so it is not folded into `plan apply`.
+- **`publish`** (export, one git commit and a push to the upstream) is its own verb. It also
+  follows block close, check-ins and imports, so it is not folded into `plan apply`. At the end
+  of a check-in, program or planning session the athlete's yes to the records covers it, since it
+  only saves what they agreed to; anywhere else it takes its own yes.
 - The shell-command parser ports trimmed from the old `gate.py`; it is the hook's only logic of
   its own (ADR 0002).
