@@ -65,6 +65,9 @@ warning recurring unchanged takes a standing `leave_warning` Decision, its key u
   `pin_load_no_effect`: the line bears no load. Remove the pin.
   `load_too_light`: offer its suggested load; on the athlete's yes pin it, or the load they name,
   and acknowledge the warning. Never invent the load.
+  `load_too_heavy`: the last top set was too heavy, so the load holds. Ask whether it was a one-off,
+  unless the check-in's notes say. If not, pin the suggested load and acknowledge the warning; if
+  so, only acknowledge it and the load repeats.
 - **Rack.** `frozen_load_off_rack`: a load in the plan in force is gone from the location's
   rack. Say which planned loads move and to what, each load from the Draft.
 - **Drift.** `routine_drift`: the athlete changed a routine in Hevy. Its changes name the
