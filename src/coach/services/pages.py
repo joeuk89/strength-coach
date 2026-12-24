@@ -310,8 +310,23 @@ def _record(
         readiness=row.readiness,
         read=check_ins.read_of(conn, row.id),
         card=record_card(conn, row, units=units, bodyweight_units=bodyweight_units, zone=zone),
-        decisions=tuple(_decision(d) for d in every_decision if d["check_in"] == row.id),
+        decisions=tuple(_decision(d) for d in _sourced(conn, row, every_decision)),
     )
+
+
+def _sourced(
+    conn: Connection, row: check_ins.StoredCheckIn, every_decision: Sequence[Row]
+) -> list[Row]:
+    """The Decisions of the check-in and of those it superseded, since a carried one keeps its
+    first stamp; without the earlier ones a corrected file replaced."""
+    versions = {version.id for version in check_ins.versions_on(conn, row.date)}
+    recorded = [d for d in every_decision if d["check_in"] in versions]
+    ids = {d["id"] for d in recorded}
+    return [
+        d
+        for d in recorded
+        if d["check_in"] == row.id or not {d["superseded_by"], d["retired_by"]} & ids
+    ]
 
 
 def _decision(row: Row) -> DecisionRead:
