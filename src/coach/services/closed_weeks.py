@@ -126,10 +126,14 @@ class PlannedWeek:
     @property
     def kept(self) -> tuple[PlannedSession, ...]:
         """The sessions the week trains: a dropped session left out."""
-        return tuple(s for s in self.sessions if not self.drops((s.date, s.session_id)))
+        return tuple(s for s in self.sessions if not self.drops(_ref_of(s)))
 
     def refs(self) -> frozenset[PlannedRef]:
-        return frozenset((s.date, s.session_id) for s in self.sessions)
+        return frozenset(_ref_of(s) for s in self.sessions)
+
+
+def _ref_of(session: PlannedSession) -> PlannedRef:
+    return (session.date, session.session_id)
 
 
 def _dropped_ids(overrides: Sequence[PlanOverride]) -> frozenset[str]:
@@ -374,15 +378,14 @@ class WeekLog:
         return tuple(
             PlannedWork(
                 s,
-                targets.get((s.date, s.session_id), {}),
-                dropped=week.drops((s.date, s.session_id)),
-                returned=returned.get((s.date, s.session_id), frozenset()),
+                targets.get(_ref_of(s), {}),
+                dropped=week.drops(_ref_of(s)),
+                returned=returned.get(_ref_of(s), frozenset()),
                 held=frozenset(
                     e for session, e in hold_lines if session == s.session_id and e is not None
                 ),
-                lines=lines.get((s.date, s.session_id))
-                or frozenset(line.exercise for line in s.lines),
-                orders=orders.get((s.date, s.session_id), {}),
+                lines=lines.get(_ref_of(s)) or frozenset(line.exercise for line in s.lines),
+                orders=orders.get(_ref_of(s), {}),
             )
             for s in week.sessions
         )
@@ -426,12 +429,8 @@ def _without_replaced(
     is the added one."""
     dropped = _dropped_ids(overrides)
     replaced = {ref for ref in _added_refs(overrides) if ref[1] in dropped}
-    last = {(s.date, s.session_id): n for n, s in enumerate(sessions)}
-    return tuple(
-        s
-        for n, s in enumerate(sessions)
-        if (s.date, s.session_id) not in replaced or last[(s.date, s.session_id)] == n
-    )
+    last = {_ref_of(s): s for s in sessions}
+    return tuple(s for s in sessions if _ref_of(s) not in replaced or s is last[_ref_of(s)])
 
 
 def trained_without_sets(
@@ -440,7 +439,11 @@ def trained_without_sets(
     """The session dates trained with no logged sets: each `trained_unlogged` Annotation and each
     hand-entered Workout with no sets."""
     return (
-        *(SessionTrained(*_planned_ref(a.target)) for a in live if a.kind == "trained_unlogged"),
+        *(
+            SessionTrained(*planned_ref(Ref.parse(a.target)))
+            for a in live
+            if a.kind == "trained_unlogged"
+        ),
         *(
             SessionTrained(_day(v.date), sessions.get(v.id))
             for v in current
@@ -522,16 +525,16 @@ def _claims(
         planned = annotation.params.get("planned_session")
         if annotation.kind == "match" and isinstance(planned, str):
             workout_id = Ref.parse(annotation.target).id.partition("/")[0]
-            found[workout_id] = _planned_ref(planned)
+            found[workout_id] = planned_ref(Ref.parse(planned))
     return found
 
 
 def _planned_refs(live: Sequence[Annotation], kind: str) -> frozenset[PlannedRef]:
-    return frozenset(_planned_ref(a.target) for a in live if a.kind == kind)
+    return frozenset(planned_ref(Ref.parse(a.target)) for a in live if a.kind == kind)
 
 
-def _planned_ref(text: str) -> PlannedRef:
-    day, _, session_id = Ref.parse(text).id.partition("/")
+def planned_ref(ref: Ref) -> PlannedRef:
+    day, _, session_id = ref.id.partition("/")
     return (_day(day), session_id)
 
 
