@@ -77,6 +77,9 @@ On a milestone's `not_enough_weigh_ins`, ask for a weigh-in.
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Milestones.** A new one counts from the day it is adopted, a restated one keeps its date. On
+  `milestone_already_met`, ask whether the athlete is winning the level back or it should count, and
+  set `counts_from` to suit.
 - **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
   record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
   `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a

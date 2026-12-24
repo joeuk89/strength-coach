@@ -27,9 +27,10 @@ for confirmation, never asked.
   have. Say what each costs before they name it: a strength scheme, its own weekly dose, first
   place in its session, a test single every light week, the first question at every check-in. A
   lift possible only at a second location is a milestone, not a priority.
-- **Milestones.** Each measurable on one lift with no date; a dated target waits for the first
-  check-in as a follow-up. Set them from the history where there is one, from the athlete's
-  words where not, and never from a formula.
+- **Milestones.** Each measurable on one lift with no deadline; a dated target waits for the first
+  check-in as a follow-up. Each counts from the day it is adopted, so a lost level can be won back;
+  set `counts_from` earlier only when an old best should count. Set them from the history where
+  there is one, from the athlete's words where not, and never from a formula.
 - **Phase.** Deficit when the athlete wants to be leaner and the trend is flat or rising;
   surplus when they want to be bigger, are lean by their own account and the trend is flat;
   maintenance when unsure, in the first weeks of coaching, or when weight is not the point,
