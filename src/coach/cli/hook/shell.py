@@ -135,7 +135,7 @@ def _may_run_next(before: list[str]) -> bool:
     """False when the words `before` one show that it is text or a path, not a program."""
     if not before:
         return True
-    if before[1:] == ["in"]:  # `for name in`, whose `for` is already stripped
+    if before[1:2] == ["in"]:  # `for name in`, whose `for` is already stripped
         return False
     program = os.path.basename(before[0])
     if program == "git":

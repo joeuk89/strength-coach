@@ -323,6 +323,7 @@ def test_a_program_or_hevy_url_known_only_when_the_shell_runs_is_denied(command:
         "find . -exec true \\; -ok coach $V \\;",
         "git bisect run coach $V",
         "git -C repo submodule --quiet foreach coach $V",
+        "for V in publish; do coach $V; done",
     ],
 )
 def test_a_verb_known_only_when_the_shell_runs_is_denied_without_a_dry_run(command: str) -> None:
@@ -370,6 +371,7 @@ def test_a_verb_known_only_when_the_shell_runs_is_denied_without_a_dry_run(comma
         "test -e coach -o $X",
         "[ -e coach -o $X ]",
         "for d in src/coach tests/*; do ls $d; done",
+        "for d in tests src/coach docs/*; do ls $d; done",
     ],
 )
 def test_a_command_whose_words_name_no_writing_verb_gets_no_answer(command: str) -> None:
