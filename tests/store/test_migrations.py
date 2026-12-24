@@ -224,7 +224,7 @@ def test_m0002_numbers_a_v2_stores_rows_across_each_plan_in_the_order_readers_sh
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007")
+    assert migrated.steps == ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
 
@@ -234,7 +234,7 @@ def test_a_v1_store_with_prescriptions_migrates_through_every_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007")
+    assert migrated.steps == tuple(f"m000{n}" for n in range(1, 9))
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
 
 
@@ -274,7 +274,7 @@ def test_m0004_gives_a_v4_stores_rows_no_rung_and_keeps_the_rest() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007")
+    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007", "m0008")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert {r["rung"] for r in week_plans.prescriptions(conn, "wp-2026-11-02")} == {None}
 
@@ -324,7 +324,7 @@ def test_m0005_keeps_a_v5_stores_rows_and_refuses_a_second_row_at_one_position_i
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0005", "m0006", "m0007")
+    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008")
     assert schema_version(conn) == ENGINE.version
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
@@ -380,7 +380,7 @@ def test_m0006_leaves_every_existing_status_span_without_a_stated_end() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0006", "m0007")
+    assert migrated.steps == ("m0006", "m0007", "m0008")
     assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     assert conn.execute("SELECT id FROM status_span_current").fetchall() == [("ss-0002",)]
@@ -441,10 +441,10 @@ def test_m0007_leaves_every_existing_program_line_in_every_week() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0007",)
-    assert schema_version(conn) == 8
+    assert migrated.steps == ("m0007", "m0008")
+    assert schema_version(conn) == ENGINE.version
     assert program_lines(conn) == IN_EVERY_WEEK
-    assert schema_of(conn) == schema_of(at_version(ENGINE, 8))
+    assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
 
 
 def test_an_export_written_at_v7_rebuilds_with_its_lines_in_every_week(tmp_path: Path) -> None:
@@ -456,7 +456,7 @@ def test_an_export_written_at_v7_rebuilds_with_its_lines_in_every_week(tmp_path:
 
     assert rebuilt == Rebuilt(schema_version=7)
     conn = connect(database)
-    assert schema_version(conn) == 8
+    assert schema_version(conn) == ENGINE.version
     assert program_lines(conn) == IN_EVERY_WEEK
 
 
@@ -484,13 +484,103 @@ def test_m0003_gives_a_v3_stores_seeded_rows_the_muscles_the_catalogue_now_holds
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007")
+    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007", "m0008")
     assert stored_muscles(conn, "burpee") == '{"primary":[],"secondary":[]}'
     assert stored_muscles(conn, "jump_rope") == '{"primary":[],"secondary":["calves"]}'
     assert (
         export(conn, "0.6.0").files["exercise.jsonl"]
         == export(a_fresh_catalogue(), "0.6.0").files["exercise.jsonl"]
     )
+
+
+V8_FOLLOW_UP = (
+    "INSERT INTO follow_up (id, raised, text, about, draft_hash, recorded_at) "
+    "VALUES (?, '2026-10-24', ?, ?, 'sha256:x', '2026-10-24T12:00:00Z')"
+)
+V8_FOLLOW_UPS = [
+    ("f-0001", "retest the deadlift", "exercise:bb_deadlift"),
+    ("f-0002", "ask about the knee", None),
+]
+V8_EVENT = (
+    "INSERT INTO follow_up_event (id, follow_up_id, date, kind, due, text, draft_hash, "
+    "recorded_at) VALUES (?, ?, ?, ?, ?, ?, 'sha256:x', '2026-10-24T12:00:00Z')"
+)
+V8_EVENTS = [
+    ("fe-0001", "f-0001", "2026-10-24", "kept", "2026-11-14", None),
+    ("fe-0002", "f-0001", "2026-11-14", "deferred", "2026-11-28", "no news yet"),
+    ("fe-0003", "f-0002", "2026-10-24", "kept", "2026-10-31", None),
+    ("fe-0004", "f-0002", "2026-10-31", "resolved", None, "settled"),
+]
+
+
+def a_v8_store_with_follow_ups() -> sqlite3.Connection:
+    conn = at_version(ENGINE, 8)
+    with conn:
+        conn.executemany(V8_FOLLOW_UP, V8_FOLLOW_UPS)
+        conn.executemany(V8_EVENT, V8_EVENTS)
+    return conn
+
+
+def assert_every_follow_up_kept_with_no_condition(conn: sqlite3.Connection) -> None:
+    assert schema_version(conn) == ENGINE.version
+    assert conn.execute("SELECT id, text, about FROM follow_up ORDER BY id").fetchall() == (
+        V8_FOLLOW_UPS
+    )
+    assert conn.execute(
+        "SELECT id, follow_up_id, date, kind, due, text, condition_kind, condition "
+        "FROM follow_up_event ORDER BY id"
+    ).fetchall() == [(*event, None, None) for event in V8_EVENTS]
+    assert conn.execute(
+        "SELECT follow_up_id, kind, due FROM follow_up_current ORDER BY follow_up_id"
+    ).fetchall() == [("f-0001", "deferred", "2026-11-28"), ("f-0002", "resolved", None)]
+
+
+def test_m0008_keeps_every_follow_up_event_with_its_due_date_and_no_condition() -> None:
+    conn = a_v8_store_with_follow_ups()
+
+    migrated = migrate(conn)
+
+    assert migrated.steps == ("m0008",)
+    assert_every_follow_up_kept_with_no_condition(conn)
+    assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
+
+
+def test_an_export_written_at_v8_rebuilds_with_no_condition_on_its_follow_ups(
+    tmp_path: Path,
+) -> None:
+    files = export(a_v8_store_with_follow_ups(), "0.10.0").files
+    assert "condition" not in json.loads(files["follow_up_event.jsonl"].splitlines()[0])
+    database = tmp_path / "coach.db"
+
+    rebuilt = rebuild_missing(database, an_export_dir(tmp_path, files))
+
+    assert rebuilt == Rebuilt(schema_version=8)
+    assert_every_follow_up_kept_with_no_condition(connect(database))
+
+
+@pytest.mark.parametrize(
+    ("kind", "due", "condition_kind", "condition"),
+    [
+        ("kept", "2026-11-14", "athletes_word", '{"text":"when the shoulder feels ready"}'),
+        ("kept", None, "athletes_word", None),
+        ("kept", None, None, "{}"),
+        ("kept", None, "when_ready", "{}"),
+        ("deferred", None, None, None),
+    ],
+)
+def test_the_store_refuses_a_follow_up_event_off_its_shape(
+    kind: str, due: str | None, condition_kind: str | None, condition: str | None
+) -> None:
+    conn = a_v8_store_with_follow_ups()
+    migrate(conn)
+
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        conn.execute(
+            "INSERT INTO follow_up_event (id, follow_up_id, date, kind, due, condition_kind, "
+            "condition, draft_hash, recorded_at) "
+            "VALUES ('fe-0009', 'f-0001', '2026-12-01', ?, ?, ?, ?, 'sha256:x', 'now')",
+            (kind, due, condition_kind, condition),
+        )
 
 
 def test_the_nine_seeded_rows_are_the_only_ones_a_v3_store_holds_with_a_retired_muscle() -> None:
@@ -559,8 +649,8 @@ def test_m0003_leaves_a_row_the_catalogue_did_not_seed_alone(source: str) -> Non
 @pytest.mark.parametrize(
     ("version", "steps"),
     [
-        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007")),
-        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007")),
+        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")),
+        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")),
     ],
     ids=["v1", "v2"],
 )
