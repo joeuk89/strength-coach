@@ -69,8 +69,9 @@ DECLARATION = Declaration(
         Argument(
             "--dry-run",
             "show the diff against the version in force, filled defaults marked, each start "
-            "load in athlete units with its Hevy kg, each session's time estimate beside its "
-            "minutes, and the warnings as left or not; write nothing",
+            "load in athlete units with its Hevy kg, each session's time estimate, scaled by "
+            "how long the athlete's own sessions take, beside its minutes, and the warnings "
+            "as left or not; write nothing",
             takes_value=False,
         ),
         Argument("--position", "the rotation week a redesign starts at (default: the first)"),
@@ -100,8 +101,20 @@ DECLARATION = Declaration(
                         "id": {"type": "string"},
                         "minutes": {"type": ["integer", "null"]},
                         "estimate": {"type": ["integer", "null"]},
+                        "unadjusted_estimate": {"type": ["integer", "null"]},
+                        "ratio": {"type": "number"},
+                        "ratio_sessions": {"type": "integer"},
+                        "calibrated": {"type": "boolean"},
                     },
-                    "required": ["id", "minutes", "estimate"],
+                    "required": [
+                        "id",
+                        "minutes",
+                        "estimate",
+                        "unadjusted_estimate",
+                        "ratio",
+                        "ratio_sessions",
+                        "calibrated",
+                    ],
                 },
             },
         },

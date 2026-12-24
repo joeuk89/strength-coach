@@ -257,7 +257,13 @@ def _card(
     ]
     warnings = (
         *check_in_warnings(
-            conn, log, window, on=on, bodyweight_units=bodyweight_units, steps=steps
+            conn,
+            log,
+            window,
+            on=on,
+            bodyweight_units=bodyweight_units,
+            steps=steps,
+            closed=closed.weeks,
         ),
         *cadence_signals(conn, closed, units=units, on=on, zone=zone),
     )

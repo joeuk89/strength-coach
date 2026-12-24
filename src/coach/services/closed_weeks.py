@@ -19,7 +19,7 @@ from coach.core.config import Units
 from coach.core.days_off import SessionTrained
 from coach.core.exposure import Annotation, Exposure, LoggedWorkout, Matched, lifting_reads, resolve
 from coach.core.load_order import LoadOrder
-from coach.core.log import WorkoutVersion
+from coach.core.log import StoredSet, WorkoutVersion
 from coach.core.muscles import read_muscles
 from coach.core.planned_week import DAYS_IN_WEEK, choose_sessions, planned_sessions, week_monday
 from coach.core.prescription import PlannedSession, PlanOverride, StatusSpan
@@ -58,7 +58,7 @@ class ClosedWeeks:
 
 
 def closed_weeks(conn: Connection, units: Units = "kg") -> ClosedWeeks:
-    return WeekLog(conn, units).closed_by(check_ins.current_windows(conn))
+    return WeekLog(conn, units).closed()
 
 
 def status_spans(conn: Connection) -> tuple[StatusSpan, ...]:
@@ -165,9 +165,10 @@ class WeekLog:
         self.conn = conn
         self.redesigns = [datetime.date.fromisoformat(d) for d in programs.redesigns(conn)]
         self._weeks: dict[datetime.date, ClosedWeek] = {}
-        library = exercises.library(conn)
+        library = self._library = exercises.library(conn)
         live = annotations.live(conn)
         current = workouts.current_workouts(conn)
+        self.stored_sets = {v.id: v.sets for v in current}
         rpes = workouts.session_rpes(conn)
         sessions = workouts.sessions_of_current(conn)
         exposures = resolve(
@@ -214,6 +215,10 @@ class WeekLog:
             *(t.date for t in self.trained),
         ]
 
+    def closed(self) -> ClosedWeeks:
+        """The weeks the recorded Check-ins closed."""
+        return self.closed_by(check_ins.current_windows(self.conn))
+
     def closed_by(self, windows: WindowList) -> ClosedWeeks:
         if not self.redesigns:
             return ClosedWeeks()
@@ -224,6 +229,10 @@ class WeekLog:
         if monday not in self._weeks:
             self._weeks[monday] = close_week(self.facts(monday))
         return self._weeks[monday]
+
+    def exercise_of(self, logged: StoredSet) -> str | None:
+        entry = self._library.get(logged.hevy_template_id or "")
+        return entry.exercise_id if entry else None
 
     def workout(self, workout_id: str) -> WeekWorkout:
         return self._by_id[workout_id]

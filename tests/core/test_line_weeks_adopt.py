@@ -143,9 +143,8 @@ def test_a_sessions_time_estimate_is_its_longest_weeks() -> None:
     together = [ROW, {**BENCH, "weeks": ["B", "D"]}]
 
     assert warned(a_rotation(*alternating, minutes=10), "session_over_minutes") == []
-    assert warned(a_rotation(*together, minutes=10), "session_over_minutes") == [
-        {"estimate": 16, "minutes": 10}
-    ]
+    [over] = warned(a_rotation(*together, minutes=10), "session_over_minutes")
+    assert (over["estimate"], over["unadjusted_estimate"], over["minutes"]) == (16, 16, 10)
 
 
 def test_superset_rests_are_compared_only_between_lines_that_run_together() -> None:

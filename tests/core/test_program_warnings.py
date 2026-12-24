@@ -320,14 +320,23 @@ def test_a_session_whose_rest_and_sets_run_past_its_minutes_warns_session_over_m
         flags = warnings_of(a_draft(a_session("push", line, minutes=minutes)))
         return the("session_over_minutes", flags)
 
+    def params(estimate: int, minutes: int, *set_times: list[int]) -> dict[str, object]:
+        return {
+            "estimate": estimate,
+            "unadjusted_estimate": estimate,
+            "ratio": 1.0,
+            "set_times": {"bb_bench_press": list(set_times)},
+            "minutes": minutes,
+        }
+
     working = {"count": 4, "reps": [6, 8], "rpe": 8}
     held = {"count": 3, "duration_s": 60, "rpe": 8}
 
     assert over(10, working) == [
-        ("session_over_minutes@session:push", {"estimate": 11, "minutes": 10})
+        ("session_over_minutes@session:push", params(11, 10, [4, 40, 120]))
     ]
     assert over(11, working) == []
-    assert over(8, held) == [("session_over_minutes@session:push", {"estimate": 9, "minutes": 8})]
+    assert over(8, held) == [("session_over_minutes@session:push", params(9, 8, [3, 60, 120]))]
 
 
 def test_a_session_on_a_weekday_the_athlete_cannot_train_warns_session_on_unavailable_day() -> None:
