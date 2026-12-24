@@ -13,6 +13,7 @@ from support.closed_weeks import a_check_in
 from support.history import a_logged_workout
 from support.ledger import a_store, a_weigh_in
 from support.pages import the_pages
+from support.program_drafts import a_line
 
 from coach.core.check_in import CheckInDue, DeepReason
 from coach.core.check_in_card import Ask, Card
@@ -77,6 +78,21 @@ def a_deep_check_in_then_a_stall_two_weeks_later() -> Connection:
     checked_in(conn, "2026-11-08", "deep")
     checked_in(conn, "2026-11-15")
     checked_in(conn, "2026-11-22")
+    return conn
+
+
+def a_bench_at_one_load_deep_in_week_four(*reps: int) -> Connection:
+    """Three sets of bench at 100 lb each Monday from 2 Nov, at `reps[week]` a set in a 5 to 8
+    range, with a Check-in every Sunday but the last: deep on 29 Nov, light on the others."""
+    sets = [{"count": 3, "reps": [5, 8], "rpe": 8}]
+    conn = a_push_program(bench_line=a_line("bb_bench_press", sets=sets, start_load=100))
+    for week, count in enumerate(reps):
+        monday = day("2026-11-02") + week * 7 * DAY
+        logged = ((100 * KG_PER_LB, count, 8),) * 3
+        a_logged_workout(conn, f"h-{week}", monday.isoformat(), (BENCH_TEMPLATE, logged))
+        if week < len(reps) - 1:
+            sunday = (monday + 6 * DAY).isoformat()
+            checked_in(conn, sunday, "deep" if week == 3 else "light")
     return conn
 
 
@@ -173,6 +189,29 @@ def test_the_check_in_after_that_is_light_while_the_same_stall_stands() -> None:
     assert "stalls" in field_of(card, "long_view").facts
     found = due(conn, "2026-12-06")
     assert (found.tier, found.reasons) == ("light", ())
+
+
+def test_a_plateau_with_one_bad_session_brings_no_second_deep_check_in() -> None:
+    conn = a_bench_at_one_load_deep_in_week_four(6, 6, 6, 6, 5, 6, 6, 6)
+
+    card = opened(conn, day("2026-12-27"))
+
+    [stall] = cast(list[Mapping[str, object]], field_of(card, "long_view").facts["stalls"])
+    assert stall["opened"] == "2026-12-21"
+    assert (card.tier, reasons(card)) == ("light", [])
+    found = due(conn, "2026-12-27")
+    assert (found.tier, found.reasons) == ("light", ())
+
+
+def test_a_lift_that_beats_its_stalled_level_and_stalls_again_brings_a_deep_check_in() -> None:
+    conn = a_bench_at_one_load_deep_in_week_four(6, 6, 6, 6, 7, 7, 7)
+    again = DeepReason("stall_opened", "exercise:bb_bench_press", day("2026-12-14"))
+
+    card = opened(conn, day("2026-12-20"))
+
+    assert (card.tier, reasons(card)) == ("deep", [again.describe()])
+    found = due(conn, "2026-12-20")
+    assert (found.tier, found.reasons) == ("deep", (again,))
 
 
 def test_a_deferred_deep_review_holds_a_stall_back_until_its_date() -> None:
