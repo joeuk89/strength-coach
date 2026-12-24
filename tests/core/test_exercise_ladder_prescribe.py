@@ -263,6 +263,32 @@ def test_a_duration_rung_reads_the_logged_seconds() -> None:
     assert [code for code, _ in ladder_flags(derive(board, clean, held))] == ["rung_met"]
 
 
+def test_an_unrated_hold_offers_no_climb_until_its_effort_is_given() -> None:
+    board = ladder_line(
+        Rung("board_stand", (SetGroup(2, duration_s=30, rpe=6),)),
+        Rung("board_tilt", (SetGroup(2, duration_s=60, rpe=6),)),
+    )
+
+    def held(rpe: float | None) -> tuple[Exposure, ...]:
+        return tuple(
+            logged("board_stand", on, (30, rpe), (30, rpe), duration=True)
+            for on in ("2026-10-19", "2026-10-26")
+        )
+
+    assert ladder_flags(derive(board, *held(None))) == []
+    assert [code for code, _ in ladder_flags(derive(board, *held(6)))] == ["rung_met"]
+    assert [code for code, _ in ladder_flags(derive(board, *held(5)))] == ["rung_met"]
+    assert ladder_flags(derive(board, *held(7))) == []
+
+
+def test_a_reps_rung_counts_a_set_with_no_rpe_as_on_target() -> None:
+    unrated = (
+        logged("negative_pull_up", on, *[(5, None)] * 3) for on in ("2026-10-19", "2026-10-26")
+    )
+
+    assert [code for code, _ in ladder_flags(derive(PULL_UP_LADDER, *unrated))] == ["rung_met"]
+
+
 def test_rung_mets_hash_holds_through_a_third_qualifying_exposure_and_moves_with_the_rung() -> None:
     two = derive(PULL_UP_LADDER, negatives("2026-10-12"), negatives("2026-10-19"))
     three = derive(
