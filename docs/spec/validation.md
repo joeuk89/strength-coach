@@ -245,7 +245,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `rotation_unconfirmed` | week | inferred position, source | the agent confirming the rotation position in the Draft | `null` |
 | `goal_missing` | version | none | `goal adopt` | `null` |
 | `priority_lifts_required` | version | emphasis | a Goal with priority lifts, or a different emphasis | `null` |
-| `unknown_key` | version | key path | removing the key from the program Draft | `null` |
+| `unknown_key` | version | key path | removing the key from the program Draft, or moving a first rung's `start_load` to the line, as the message says (`program.md`, "Start loads") | `null` |
 | `unknown_exercise` | line | exercise id | an `[exercise.<id>]` declaration in the Draft, or a library id | `null` |
 | `unknown_scheme` | line, session | scheme name, param | a registry scheme and its params | `null` |
 | `unknown_load_mode` | line | load mode | a glossary load mode | `null` |
@@ -271,7 +271,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `template_untimed` | line | exercise id, its `hevy_exercise_type` (null when unknown), the type the scheme needs (`weight_duration`) | an exercise on a `weight_duration` template, or another scheme (`program.md`, ADR 0026) | `null` |
 | `rung_exercise_unknown` | version | rung index, exercise id | an `[exercise.<id>]` declaration in the Draft, or a library id (`program.md`, "Schemes") | `null` |
 | `ladder_too_short` | line | rung count | a second rung, or another scheme | `null` |
-| `rung_repeated` | line | rung index, the previous rung's index | a rung that differs from the one before it in `sets` or `cues`; only neighbours are compared (ADR 0025) | `null` |
+| `rung_repeated` | line | rung index, the previous rung's index | a rung that differs from the one before it in `sets`, `cues` or `start_load` (the line's on the first rung); only neighbours are compared (ADR 0025) | `null` |
 | `advance_criterion_off_rung` | line | rung index, criterion key | a criterion key the rung can read: `reps` on a reps rung, `duration_s` on a duration rung, `manual` alone | `null` |
 | `acknowledgement_unmatched` | version | the first stale flag key, every stale flag key in Draft order | removing the stale `[[acknowledge]]` entries | `null` |
 | `counted_variant_unknown` | version | lift, exercise id | an `[exercise.<id>]` declaration in the Draft, a library id, or removing it from the lift's `counts` (`program.md`, "Dose and deload") | `null` |
