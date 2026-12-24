@@ -146,8 +146,8 @@ DECLARATION = Declaration(
                                     "session and date it quotes with the logged sets (load, "
                                     "reps, rpe), the prescribed sets (reps, reps_top, rpe, "
                                     "load), on exposures_disagree each one's e1rm, and on "
-                                    "effort_missing each set's position and seconds, the "
-                                    "prescribed seconds and the repair target"
+                                    "rpe_missing and effort_missing each set's position and "
+                                    "seconds, the prescribed seconds and the repair target"
                                 ),
                                 "properties": {
                                     "ask": {"type": "string"},

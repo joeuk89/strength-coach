@@ -21,6 +21,7 @@ RPE_MISSING: Reason = "rpe_missing"
 REPS_SHORT_AT_LOW_RPE: Reason = "reps_short_at_low_rpe"
 EXPOSURES_DISAGREE: Reason = "exposures_disagree"
 EFFORT_MISSING: Reason = "effort_missing"
+ANSWERED_BY_REPAIR = (RPE_MISSING, EFFORT_MISSING)
 # Opinion: e1RMs from two exposures of a lift more than a fifth apart cannot both be right,
 # beyond the day-to-day swing a rated RPE carries.
 DISAGREE_SHARE = 0.2
@@ -31,8 +32,8 @@ class LoggedLine:
     """One lift's sets in one session of the window beside the prescription, from the
     plan-against-log read. `rpe_on` is where the line's scheme reads RPE; a `capped` line took a
     return band, whose RPE cap sits under the prescribed RPE, so no RPE gap is read on it. An
-    `effort_asked` line's template takes no RPE, so its effort is asked of the athlete and
-    stored on `workout_id`'s sets."""
+    `effort_asked` line's template takes no RPE, so its effort is asked of the athlete.
+    `exposures` are what the line's sets were logged in, one per workout in workout order."""
 
     session_id: str | None
     date: datetime.date
@@ -40,7 +41,7 @@ class LoggedLine:
     rpe_on: RpeOn
     capped: bool = False
     effort_asked: bool = False
-    workout_id: str | None = None
+    exposures: tuple[Exposure, ...] = ()
 
     @property
     def exercise(self) -> str:
@@ -102,24 +103,19 @@ def logged_lines(outcome: SessionOutcome) -> tuple[LoggedLine, ...]:
     for line in outcome.lines:
         if not line.logged:
             continue
-        first = next(
-            (
-                w
-                for w in outcome.workouts
-                if any(e.exercise_id == line.exercise for e in w.exposures)
-            ),
-            None,
+        exposures = tuple(
+            e for w in outcome.workouts for e in w.exposures if e.exercise_id == line.exercise
         )
         scheme = _scheme(session.lines, line.exercise)
         found.append(
             LoggedLine(
                 session.session_id,
-                session.date if first is None else first.date,
+                exposures[0].date,
                 line,
                 "every_working" if scheme is None else scheme.rpe_on,
                 line.exercise in outcome.work.returned,
-                scheme is not None and scheme.effort_asked,
-                None if first is None else first.id,
+                scheme is not None and _effort_asked(scheme, line),
+                exposures,
             )
         )
     return tuple(found)
@@ -167,6 +163,14 @@ def _far_apart(lines: Sequence[LoggedLine]) -> tuple[LoggedLine, ...]:
 
 def _well_under(off: float) -> bool:
     return off <= -RPE_GAP + ROUNDING
+
+
+def _effort_asked(scheme: Scheme, line: LineAgainst) -> bool:
+    """`timed_load`, and an `exercise_ladder` line prescribed on a duration rung."""
+    on_duration_rung = scheme.name == "exercise_ladder" and any(
+        t.seconds is not None for t in line.targets
+    )
+    return scheme.effort_asked or on_duration_rung
 
 
 def _scheme(lines: Sequence[Line], exercise: str) -> Scheme | None:
