@@ -39,8 +39,7 @@ def judged_priority_lifts(
 ) -> tuple[JudgedLift, ...]:
     """The current Goal's priority lifts in its order. `log` is the closed-week log already built
     for the same store, if any."""
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     if stored is None:
         return ()
     log = log or WeekLog(conn, units)

@@ -315,8 +315,7 @@ def _number(value: object) -> float:
 
 
 def _priority_lifts(conn: Connection) -> tuple[str, ...]:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     return stored.goal.priority_lifts if stored else ()
 
 

@@ -3,9 +3,8 @@
 import itertools
 from collections.abc import Collection
 
+from coach.core.planned_week import DAYS_IN_WEEK
 from coach.core.program.form import WEEKDAYS, Line, ProgramForm, Session
-
-DAYS_IN_WEEK = len(WEEKDAYS)
 
 
 def longest_scheduled_gap(

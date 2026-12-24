@@ -27,7 +27,7 @@ from coach.core.progress import (
     milestone_read,
 )
 from coach.services.cadence import cadence_signals, closed_spans
-from coach.services.closed_weeks import ClosedWeeks, closed_weeks
+from coach.services.closed_weeks import ClosedWeeks, WeekLog
 from coach.services.history import read_history
 from coach.services.ladders import ladder_reads
 from coach.services.lift_stalls import JudgedLift, judged_priority_lifts, stall_steps_taken
@@ -47,26 +47,26 @@ def progress(
     bodyweight_units: Units,
     zone: datetime.tzinfo,
     full: bool = False,
+    log: WeekLog | None = None,
 ) -> Progress:
-    closed = closed_weeks(conn, units)
+    """`log` is the closed-week log already built for the same store, if any."""
+    log = log or WeekLog(conn, units)
+    closed = log.closed_by(check_ins.current_windows(conn))
     spans = closed_spans(closed)
     block = spans[-1] if spans else None
     dosed = _weeks_in(closed, block)
-    exposures = read_history(conn, units).lifting
+    exposures = read_history(conn, units, log).lifting
     version = programs.latest(conn)
     form = version.form if version else None
-    stored = _goal(conn)
+    stored = goals.current(conn)
     signals = cadence_signals(conn, closed, units=units, on=on, zone=zone)
     by_exercise = {str(s.scope.exercise_id): s.code for s in signals}
-    weigh_ins = {
-        datetime.date.fromisoformat(str(r["date"])): float(str(r["kg"]))
-        for r in readings.live(conn, "weigh_in")
-    }
+    weigh_ins = readings.weigh_ins(conn)
     return Progress(
         block=block,
         lifts=tuple(
             _lift(lift, form, exposures, spans, on, by_exercise.get(lift.exercise_id))
-            for lift in judged_priority_lifts(conn, on=on, units=units, zone=zone)
+            for lift in judged_priority_lifts(conn, on=on, units=units, zone=zone, log=log)
         ),
         stall_steps=stall_steps_taken(conn, on=on, zone=zone),
         milestones=tuple(
@@ -74,7 +74,7 @@ def progress(
             for m in (stored.goal.milestones if stored else ())
         ),
         next_steps=next_steps(
-            conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone
+            conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
         ),
         ladders=ladder_reads(conn, units=units, on=on, zone=zone),
         dose=_dose(dosed),
@@ -93,17 +93,12 @@ def newest_day(conn: Connection, units: Units, zone: datetime.tzinfo) -> datetim
     phase = phases.in_force(conn)
     days = [
         *(e.date for e in read_history(conn, units).exposures),
-        *(datetime.date.fromisoformat(str(r["date"])) for r in readings.live(conn, "weigh_in")),
+        *readings.weigh_ins(conn),
         *(end for _, end in check_ins.current_windows(conn)),
         *(step.on for step in decisions.stall_steps(conn, zone)),
         *((phase.opened,) if phase else ()),
     ]
     return max(days, default=None)
-
-
-def _goal(conn: Connection) -> goals.StoredGoal | None:
-    goal_id = goals.current_id(conn)
-    return goals.get(conn, goal_id) if goal_id else None
 
 
 def _lift(

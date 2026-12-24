@@ -42,9 +42,7 @@ def next_steps(
     built for the same store, if any."""
     facts = _Facts(conn, units, bodyweight_units, zone, log)
     return tuple(
-        _next_step(row, facts, on)
-        for row in follow_ups.every(conn)
-        if row["kind"] in ("kept", "deferred") and row["condition"]
+        _next_step(row, facts, on) for row in follow_ups.still_open(conn) if row["condition"]
     )
 
 
@@ -76,10 +74,7 @@ class _Facts:
 
     @cached_property
     def weigh_ins(self) -> WeighIns:
-        return {
-            datetime.date.fromisoformat(str(r["date"])): float(str(r["kg"]))
-            for r in readings.live(self.conn, "weigh_in")
-        }
+        return readings.weigh_ins(self.conn)
 
     @cached_property
     def ladders(self) -> LadderHistory:

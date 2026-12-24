@@ -276,8 +276,8 @@ def check_in_due_on(
 def _follow_ups_due(conn: Connection, today: datetime.date) -> tuple[str, ...]:
     return tuple(
         str(f["id"])
-        for f in follow_ups.every(conn)
-        if f["kind"] in ("kept", "deferred") and f["due"] and str(f["due"]) <= today.isoformat()
+        for f in follow_ups.still_open(conn)
+        if f["due"] and str(f["due"]) <= today.isoformat()
     )
 
 
@@ -299,8 +299,7 @@ def _export_state(
 
 
 def _current_goal(conn: Connection) -> CurrentGoal | None:
-    goal_id = goals.current_id(conn)
-    stored = goals.get(conn, goal_id) if goal_id else None
+    stored = goals.current(conn)
     if stored is None:
         return None
     return CurrentGoal(stored.id, stored.goal.kind, stored.goal.priority_lifts)

@@ -367,8 +367,7 @@ def _athlete(
                 cast(str | None, f["due"]),
                 None if f["condition"] is None else stored_condition(cast(Json, f["condition"])),
             )
-            for f in follow_ups.every(conn)
-            if f["kind"] in ("kept", "deferred")
+            for f in follow_ups.still_open(conn)
         ),
         observations=tuple(
             str(o["text"]) for o in observations.every(conn) if o["retired_at"] is None

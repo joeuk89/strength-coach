@@ -48,6 +48,19 @@ def rungs_to_go(
     """The rungs still to hit, the one the line's anchor exposure stands on included until it is
     hit; every rung from the start load's with no exposure to read."""
     ladder = rungs(line)
+    standing = _anchor_rung(line, exposures, scope=scope, on=on)
+    if standing is not None:
+        exposure, rung = standing
+        hit = judge(line, exposure, rung).hit
+        return sum(1 for r in ladder if r <= rung.amount) - int(hit)
+    start = ladder[0] if line.start_load is None else rung_of(line.start_load, ladder)
+    return sum(1 for r in ladder if r <= start)
+
+
+def _anchor_rung(
+    line: Line, exposures: Iterable[Exposure], *, scope: Scope, on: datetime.date
+) -> tuple[Exposure, Load] | None:
+    """The line's anchor exposure and the rung it stands on; None with no exposure to read."""
     found = anchor(
         exposures,
         exercise_id=line.exercise,
@@ -55,13 +68,10 @@ def rungs_to_go(
         on=on,
         start_load=None,
     )
-    if not isinstance(found, StartLoad):
-        rung = logged_rung(line, found.exposure)
-        if rung is not None:
-            hit = judge(line, found.exposure, rung).hit
-            return sum(1 for r in ladder if r <= rung.amount) - int(hit)
-    start = ladder[0] if line.start_load is None else rung_of(line.start_load, ladder)
-    return sum(1 for r in ladder if r <= start)
+    if isinstance(found, StartLoad):
+        return None
+    rung = logged_rung(line, found.exposure)
+    return None if rung is None else (found.exposure, rung)
 
 
 def back_off_load(top: Load, line: Line) -> Load:
@@ -77,24 +87,16 @@ def top_met(
     """`ladder_top` when the line's anchor exposure is a hit on the last rung."""
     if line.scheme.name != "assistance_ladder":
         return None
-    found = anchor(
-        exposures,
-        exercise_id=line.exercise,
-        session_id=str(scope.session_id),
-        on=on,
-        start_load=None,
-    )
-    if isinstance(found, StartLoad):
+    standing = _anchor_rung(line, exposures, scope=scope, on=on)
+    if standing is None:
         return None
-    rung = logged_rung(line, found.exposure)
-    if rung is None or next_rung(rung.amount, rungs(line)) is not None:
-        return None
-    if not judge(line, found.exposure, rung).hit:
+    exposure, rung = standing
+    if next_rung(rung.amount, rungs(line)) is not None or not judge(line, exposure, rung).hit:
         return None
     return raise_flag(
         "ladder_top",
         scope,
         {"rung": {"load": rung.amount, "load_mode": rung.mode}},
         f"the {rung.amount:g} {rung.mode} rung, the ladder's last, was hit on "
-        f"{found.exposure.ref}; the version may hold it or move the line on",
+        f"{exposure.ref}; the version may hold it or move the line on",
     )

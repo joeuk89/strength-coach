@@ -57,6 +57,11 @@ def every(conn: Connection) -> list[Row]:
     return rows
 
 
+def still_open(conn: Connection) -> list[Row]:
+    """Those of `every` neither resolved nor dropped."""
+    return [row for row in every(conn) if row["kind"] in ("kept", "deferred")]
+
+
 def _decoded(row: Row) -> Row:
     """The condition as one table, `kind` first, in place of its two columns."""
     kind = row.pop("condition_kind")

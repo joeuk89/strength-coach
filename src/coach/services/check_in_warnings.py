@@ -38,18 +38,11 @@ def check_in_warnings(
     return (
         *_ledger_warnings(conn, on),
         *met_warnings(steps),
-        *_phase_warnings(conn, weigh_ins(conn), on, bodyweight_units),
+        *_phase_warnings(conn, readings.weigh_ins(conn), on, bodyweight_units),
         *_activity_warnings(activities(conn, log), window, on),
         *_near_empty_warnings(log, window),
         *_training_max_warnings(conn),
     )
-
-
-def weigh_ins(conn: Connection) -> dict[datetime.date, float]:
-    return {
-        datetime.date.fromisoformat(str(r["date"])): float(str(r["kg"]))
-        for r in readings.live(conn, "weigh_in")
-    }
 
 
 def activities(conn: Connection, log: WeekLog) -> list[LoggedActivity]:
@@ -84,8 +77,8 @@ def activities(conn: Connection, log: WeekLog) -> list[LoggedActivity]:
 def _ledger_warnings(conn: Connection, on: datetime.date) -> list[Flag]:
     found = [
         followup_due(str(f["id"]), str(f["due"]))
-        for f in follow_ups.every(conn)
-        if f["kind"] in ("kept", "deferred") and f["due"] and str(f["due"]) <= on.isoformat()
+        for f in follow_ups.still_open(conn)
+        if f["due"] and str(f["due"]) <= on.isoformat()
     ]
     found.extend(
         niggle_unconstrained(str(n["id"]), str(n["opened"]))
