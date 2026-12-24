@@ -128,7 +128,32 @@ def m0006(conn: sqlite3.Connection) -> None:
     rebuild_table(conn, "status_span", STATUS_SPAN_V7)
 
 
-MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006)
+PROGRAM_LINE_V8 = """CREATE TABLE program_line (
+  version_id  TEXT NOT NULL,
+  session_id  TEXT NOT NULL,
+  exercise_id TEXT NOT NULL REFERENCES exercise(id),
+  position    INTEGER NOT NULL,            -- order within the session
+  load_mode   TEXT,                        -- NULL means the exercise's
+  set_groups  TEXT NOT NULL,               -- JSON [{count, type, reps|duration_s, rpe}]
+  rest_s      INTEGER,
+  cues        TEXT,
+  scheme      TEXT NOT NULL,               -- JSON {name, ...params}, filled
+  start_load  REAL,                        -- athlete units, per hand where per hand
+  superset    TEXT,
+  weeks       TEXT,                        -- JSON [rotation week name]; NULL means every week
+  PRIMARY KEY (version_id, session_id, exercise_id),
+  FOREIGN KEY (version_id, session_id) REFERENCES program_session(version_id, session_id),
+  UNIQUE (version_id, session_id, position)
+)"""
+
+
+def m0007(conn: sqlite3.Connection) -> None:
+    """The rotation weeks a program line runs in. Every line already held names none, so it runs in
+    every week, as it did."""
+    rebuild_table(conn, "program_line", PROGRAM_LINE_V8)
+
+
+MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006, m0007)
 
 
 def widen_checks(

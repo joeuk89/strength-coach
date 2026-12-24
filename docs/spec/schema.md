@@ -141,6 +141,7 @@ CREATE TABLE program_line (
   scheme      TEXT NOT NULL,               -- JSON {name, ...params}, filled
   start_load  REAL,                        -- athlete units, per hand where per hand
   superset    TEXT,
+  weeks       TEXT,                        -- JSON [rotation week name]; NULL means every week
   PRIMARY KEY (version_id, session_id, exercise_id),
   FOREIGN KEY (version_id, session_id) REFERENCES program_session(version_id, session_id),
   UNIQUE (version_id, session_id, position)
