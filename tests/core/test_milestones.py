@@ -227,6 +227,62 @@ def test_a_band_on_an_assistance_ladder_does_not_reach_an_unassisted_milestone()
     assert (read.reached, read.to_go) == (None, {"load": 30})
 
 
+PULL_UP_5 = Milestone("pull_up", Target("load_x_reps", load=0, reps=5))
+ONLY_20_BY_3 = (pull_ups("2026-09-01", 20, 3),)
+
+
+@pytest.mark.parametrize(
+    ("history", "to_go"),
+    [
+        (ONLY_20_BY_3, {"load": 20, "reps": 2}),
+        ((*ONLY_20_BY_3, pull_ups("2026-09-08", 50, 4)), {"load": 20, "reps": 2}),
+        ((*ONLY_20_BY_3, pull_ups("2026-09-08", 20, 4)), {"load": 20, "reps": 1}),
+        ((*ONLY_20_BY_3, pull_ups("2026-09-08", 50, 5)), {"load": 50}),
+        ((*ONLY_20_BY_3, pull_ups("2026-09-08", None, 1)), {"reps": 4}),
+    ],
+    ids=["one set", "more reps at more assistance", "more reps", "at the reps", "at the load"],
+)
+def test_assisted_sets_short_of_an_unassisted_milestone_show_what_is_left(
+    history: tuple[Exposure, ...], to_go: dict[str, float]
+) -> None:
+    read = milestone_read(PULL_UP_5, history, {}, "kg")
+
+    assert (read.reached, read.to_go) == (None, to_go)
+
+
+def test_a_set_short_of_both_load_and_reps_shows_both_to_go() -> None:
+    milestone = Milestone("bb_bench_press", Target("load_x_reps", load=120, reps=5))
+
+    read = milestone_read(milestone, (an_exposure("2026-09-01", (110, 3, 9)),), {}, "kg")
+
+    assert (read.reached, read.to_go) == (None, {"load": 10, "reps": 2})
+
+
+def test_a_band_on_an_assistance_ladder_short_of_the_reps_is_measured_as_assistance() -> None:
+    milestone = Milestone("pull_up", Target("load_x_reps", load=0, reps=10))
+    history = (band_pull_ups("2026-09-01", 40), band_pull_ups("2026-09-08", 30))
+
+    read = milestone_read(milestone, history, {}, "kg", LoadOrder(band_assists=True))
+
+    assert (read.reached, read.to_go) == (None, {"load": 30, "reps": 2})
+
+
+@pytest.mark.parametrize(
+    "logged",
+    [ExposureSet(0, "warm_up", None, 5, None), ExposureSet(0, "working", None, None, None, 30)],
+    ids=["warm-up", "no reps"],
+)
+def test_a_load_for_reps_with_no_working_set_with_reps_is_not_computable(
+    logged: ExposureSet,
+) -> None:
+    history = (Exposure("w-1", "pull_up", day("2026-09-01"), (logged,)),)
+
+    read = milestone_read(PULL_UP_5, history, {}, "kg")
+
+    assert (read.reached, read.to_go) == (None, None)
+    assert read.reason == NotComputable("no_history", "no working set with reps logged")
+
+
 def test_the_best_set_on_a_band_is_the_least_assistance_or_the_most_resistance() -> None:
     history = (band_pull_ups("2026-09-01", 40), band_pull_ups("2026-09-08", 30))
 

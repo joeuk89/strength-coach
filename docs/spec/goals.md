@@ -57,12 +57,20 @@ milestone reached, and a changed target is a new milestone with a new date.
 reps) meets the target, with its date. The distance to go reads the same Exposures. Never stored.
 The progress report shows it as a figure; there is no `milestone_reached` code (`week.md`).
 
+On a `load_x_reps` target the distance is one of three, under assistance as on added load:
+
+| Logged | To go |
+| --- | --- |
+| a set at the target load, short of the reps | `reps`, from the most reps at that load |
+| no set at the target load, one at the target reps | `load`, from the hardest load for those reps |
+| neither | `load` and `reps`, both from the best set: the heaviest (under assistance, the least assistance), then the most reps at it |
+
 An unreached milestone the engine cannot measure is "not computable" and shown as such, with the
 first `reason` that applies, a code and a message holding the facts:
 
 | `reason` | When |
 | --- | --- |
-| `no_history` | no working set of the exercise is logged, or none since `counts_from` |
+| `no_history` | no working set of the exercise is logged, or none since `counts_from`; a `load_x_reps` target: no working set with reps |
 | `no_e1rm` | a bodyweight multiple: the latest exposure gives no e1RM; an `e1rm` target: no exposure gives one |
 | `not_enough_weigh_ins` | a bodyweight multiple: fewer than two weigh-ins in the 14 days up to the latest exposure (two weigh-ins is opinion) |
 
@@ -128,7 +136,8 @@ deferred, resolved or dropped, and brings the deep check-in forward once (`week.
 check-in is due").
 
 **To go** is what remains while unmet: rungs (the standing one included until it is met), load,
-reps, a bodyweight multiple or bodyweight. `unmeasured` says why the engine cannot tell:
+reps, load and reps together, a bodyweight multiple or bodyweight. `unmeasured` says why the engine
+cannot tell:
 
 | `unmeasured` | When |
 | --- | --- |
@@ -290,7 +299,7 @@ Compact summary by default; `--full` adds per-line history.
 | --- | --- |
 | Priority lifts | per lift: e1RM now, change over the closed block and over the last three, best load for reps, the scheme, stall streak and resets under the current scheme, cadence signal if any. The scheme, the date it took over, the stall streak and resets all read the lift's first line in a session that is not a `practice`; an `exercise_ladder` line's stall streak reads its standing rung's exercise. A lift on two such lines shows the first one's resets, per lift, under the current scheme. A lift only on a `practice` line shows no scheme, and a stall streak and resets of 0 |
 | Stalls | on a priority lift with a stall open, `stall`: the day it opened, its state, the stall steps taken in it and the one that comes next with the day it is due from; and `stall_steps`, every stall step taken, on any lift and in any stall, with its date and reason (**Stall steps**) |
-| Milestones | per milestone: distance (load, reps or ×BW to go), the date reached, or why it is not computable with the last figure that was; the date it counts from; its exercise's all-time best set and, where lower, the current level |
+| Milestones | per milestone: distance (load, reps, both or ×BW to go), the date reached, or why it is not computable with the last figure that was; the date it counts from; its exercise's all-time best set and, where lower, the current level |
 | Next steps | per open next step: what it waits for, the first day its condition was met with the value that met it, or how far it has to go, or why the engine cannot tell |
 | Ladders | per `exercise_ladder` line (ADR 0023): the standing rung, the exposures toward its criterion that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), whether it is met and whether an acknowledgement holds the offer (`held`); the same rows as the check-in card's Ladders field |
 | Dose | per muscle and per priority lift: hard sets achieved against target, by week of the block |

@@ -50,7 +50,8 @@ NEXT_STEP_SCHEMA: Json = {
         },
         "value": {"description": "what met it", "type": ["object", "null"]},
         "to_go": {
-            "description": "rungs, load, reps, multiple or bodyweight to go; null once met",
+            "description": "rungs, load, reps, load and reps together, multiple or "
+            "bodyweight to go; null once met",
             "type": ["object", "null"],
         },
         "unmeasured": {
@@ -197,8 +198,8 @@ DECLARATION = Declaration(
                         },
                         "reached": {"type": ["string", "null"], "format": "date"},
                         "to_go": {
-                            "description": "load, reps or multiple to go; null once reached; "
-                            "`not computable` with a reason",
+                            "description": "load, reps, load and reps together, or multiple to go; "
+                            "null once reached; `not computable` with a reason",
                             "type": ["object", "string", "null"],
                         },
                         "reason": {
