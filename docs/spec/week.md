@@ -251,8 +251,9 @@ The 42 days are the longest gap: the last two rules bring the deep check-in forw
   is after that date: the day of the third flat exposure (`prescription.md`, **Stalls**) at that
   level. A dip and the climb back leave the day alone, though the stall may end and open again, so
   one plateau brings one deep check-in forward. Only what ends the stall steps (`goals.md`, **Stall
-  steps**), such as a gain, moves it, to the day the next stall opens. So a lift that drops a long way and
-  stalls again below its old level brings no early deep check-in; the 42 days still do.
+  steps**), such as a gain, moves it, to the day the next stall opens. So a lift that drops
+  a long way and stalls again below its old level brings no early deep check-in; the 42 days still
+  do.
 - With no deep row yet, both count from the first approved WeekPlan's Monday, as the 42 days do.
 
 `checkin open` and `status` give every reason that holds as `reasons`:
