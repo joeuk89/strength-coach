@@ -15,11 +15,13 @@ from coach.core.closed_week.adherence import adherence
 from coach.core.closed_week.week import ClosedWeek
 from coach.core.config import DEFAULT_CHECKIN_CADENCE_DAYS, Units
 from coach.core.e1rm import e1rm
-from coach.core.exposure import Exposure
+from coach.core.exposure import Exposure, ExposureSet
 from coach.core.hevy_notes import HevyNotes
 from coach.core.lift_doubts import LoggedLine, logged_lines, unmatched_line
+from coach.core.load_order import LoadOrder
 from coach.core.phase_trend import fourteen_day_average, observed_rate
 from coach.core.planned_week import DAYS_IN_WEEK, week_monday
+from coach.core.program.form import ProgramForm
 from coach.core.registries.program import COMPOUND_PATTERNS
 from coach.core.units import from_kg
 from coach.services.cadence import cadence_signals
@@ -155,7 +157,7 @@ def _card(
         None if version is None else card.adherence(adherence(closed.weeks, on)),
         card.dose(closing, closed.weeks),
         card.lifts(
-            _lift_reads(conn, log, window, hevy_notes),
+            _lift_reads(conn, log, window, version.form if version else None, hevy_notes),
             emphasis=version.form.emphasis if version else "hypertrophy",
             lines=_logged_lines(log, window, session_reads),
         ),
@@ -273,8 +275,19 @@ def _logged_lines(
     ]
 
 
+def _top_set(exposure: Exposure, order: LoadOrder) -> ExposureSet:
+    return max(
+        exposure.working,
+        key=lambda s: (order.band_hardness(s.load) if s.load else 0, s.reps or 0),
+    )
+
+
 def _lift_reads(
-    conn: Connection, log: WeekLog, window: Window, hevy_notes: HevyNotes
+    conn: Connection,
+    log: WeekLog,
+    window: Window,
+    form: ProgramForm | None,
+    hevy_notes: HevyNotes,
 ) -> list[card.LiftRead]:
     every = log.exposures
     inside = sorted(_trained(log, window), key=lambda e: e.date)
@@ -293,7 +306,7 @@ def _lift_reads(
             )
     reads: list[card.LiftRead] = []
     for exercise_id, exposure in latest.items():
-        top = max(exposure.working, key=lambda s: (s.load.amount if s.load else 0, s.reps or 0))
+        top = _top_set(exposure, LoadOrder.of_lift(form, exercise_id))
         after = e1rm(every, exercise_id, window.end + _DAY)
         before = e1rm(every, exercise_id, window.start)
         reads.append(

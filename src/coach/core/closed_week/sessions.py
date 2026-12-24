@@ -16,6 +16,7 @@ from coach.core.closed_week.against import (
 from coach.core.closed_week.match import PlannedRef, WeekWorkout, in_start_order
 from coach.core.exposure import ExposureSet
 from coach.core.flag import Flag, Scope, raise_flag
+from coach.core.load_order import LoadOrder
 from coach.core.planned_week import week_monday
 from coach.core.prescription import PlannedSession, StatusSpan
 from coach.core.rpe_gap import RPE_GAP
@@ -33,7 +34,8 @@ class PlannedWork:
     """A planned session with its prescribed working sets by exercise in plan order; `held`
     names the `hold` lines among them. A dropped core session stays in the week as a Miss and
     takes no workout. `returned` names the lines that took a return band; `lines` every frozen
-    exercise of the session, `hold` lines included, which Match reads."""
+    exercise of the session, `hold` lines included, which Match reads. `orders` holds each frozen
+    line's LoadOrder."""
 
     session: PlannedSession
     targets: Mapping[str, tuple[TargetSet, ...]] = field(
@@ -43,6 +45,7 @@ class PlannedWork:
     returned: frozenset[str] = frozenset()
     held: frozenset[str] = frozenset()
     lines: frozenset[str] = frozenset()
+    orders: Mapping[str, LoadOrder] = field(default_factory=dict[str, LoadOrder])
 
     @property
     def scheme_targets(self) -> Mapping[str, tuple[TargetSet, ...]]:

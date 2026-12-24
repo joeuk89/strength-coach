@@ -1,13 +1,16 @@
 import datetime
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, cast
 
 import pytest
+from support.check_in_cards import field_of, opened
 from support.clock import FixedClock
+from support.closed_weeks import a_check_in, monday
 from support.history import Logged, a_logged_workout
 from support.kit_fixtures import kit_files
 from support.ledger import a_store, an_exercise
 from support.plan_drafts import a_plan_draft
-from support.plans import a_squat_program
+from support.plans import a_frozen_prescription, a_squat_program, an_approved_plan
 from support.program_drafts import a_ladder_line, a_line, a_rung, a_session
 from support.programs import a_config, a_goal
 
@@ -48,8 +51,8 @@ def training(line: dict[str, Any]) -> Connection:
     return conn
 
 
-def log(conn: Connection, on: str, *sets: tuple[float, int]) -> None:
-    kg: tuple[Logged, ...] = tuple((round(lb * KG_PER_LB, 4), reps, 8) for lb, reps in sets)
+def log(conn: Connection, on: str, *sets: tuple[float, int], rpe: float = 8) -> None:
+    kg: tuple[Logged, ...] = tuple((round(lb * KG_PER_LB, 4), reps, rpe) for lb, reps in sets)
     a_logged_workout(conn, f"h-{on}", on, (TEMPLATE, kg))
 
 
@@ -222,3 +225,75 @@ def test_a_band_on_a_ladder_leaves_an_unassisted_milestone_open_and_shows_the_be
     assert (milestone.reached, milestone.to_go) == (None, {"load": 40})
     assert lift.best is not None
     assert lift.best.load == 40
+
+
+RESISTED = a_line("band_pull_up", sets=SETS, scheme={"name": "hold"}, start_load=40)
+
+
+@pytest.mark.parametrize(("line", "top"), [(LADDER, 40), (RESISTED, 60)], ids=["ladder", "hold"])
+def test_the_check_in_card_shows_the_hardest_band_as_the_top_set(
+    line: dict[str, Any], top: float
+) -> None:
+    conn = training(line)
+    an_approved_plan(conn, monday(0))
+    log(conn, monday(0), (60, 5), (40, 5), (40, 4))
+
+    rows = cast(list[Mapping[str, object]], field_of(opened(conn), "lifts").facts["rows"])
+
+    [row] = [r for r in rows if r["exercise"] == "band_pull_up"]
+    assert cast(Mapping[str, object], row["top_set"])["load"] == top
+
+
+def four_weeks_prescribed_40(
+    conn: Connection, last_band: float, *steps: Mapping[str, object]
+) -> list[object]:
+    """Two steady weeks on the 40 band, then two over the target RPE on `last_band`: the
+    triggers the check-in after them reads."""
+    for n, (band, rpe) in enumerate(((40, 8), (40, 8), (last_band, 9), (last_band, 9))):
+        a_frozen_prescription(
+            conn,
+            an_approved_plan(conn, monday(n)),
+            "lower",
+            monday(n),
+            "band_pull_up",
+            set_groups=[{"type": "working", "count": 3, "load": 40.0, "reps": 5, "rpe": 8}],
+            steps=steps,
+            change="held",
+        )
+        log(conn, monday(n), *[(band, 5)] * 3, rpe=rpe)
+    a_check_in(conn, monday(0), "2026-11-22")
+    card = opened(conn, datetime.date(2026, 11, 29))
+    return cast(list[object], field_of(card, "block").facts["triggers"])
+
+
+DRIFT = {
+    "trigger": "rpe_drift",
+    "evidence": [f"exposure:h-{monday(n)}/band_pull_up" for n in (2, 3)],
+}
+
+
+@pytest.mark.parametrize(
+    ("last_band", "triggers"), [(60, [DRIFT]), (30, [])], ids=["easier", "harder"]
+)
+def test_rpe_drift_on_a_band_ladder_leaves_out_only_the_harder_band(
+    last_band: float, triggers: list[object]
+) -> None:
+    assert four_weeks_prescribed_40(training(LADDER), last_band) == triggers
+
+
+def test_rpe_drift_reads_a_band_swapped_onto_a_ladder_as_assistance() -> None:
+    assisted = {**BAND_PULL_UP, "name": "Machine Pull Up", "load_mode": "assisted"}
+    conn = a_squat_program(
+        a_session("lower", {**LADDER, "exercise": "machine_pull_up"}),
+        exercise={"machine_pull_up": assisted, "band_pull_up": BAND_PULL_UP},
+    )
+    with conn:
+        exercises.update(conn, "band_pull_up", {"hevy_template_id": TEMPLATE})
+    swap = {
+        "step": "override",
+        "from": "machine_pull_up",
+        "to": "band_pull_up",
+        "cause": "swap_exercise",
+    }
+
+    assert four_weeks_prescribed_40(conn, 60, swap) == [DRIFT]

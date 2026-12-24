@@ -31,6 +31,11 @@ class LoadOrder:
         """Assistance counts as minus its amount, so a larger number is always harder."""
         return -load.amount if self.assists(load.mode) else load.amount
 
+    def band_hardness(self, load: Load) -> float:
+        """`hardness` for a band; any other load, an `assisted` one included, by its plain
+        amount, as the check-in card's top set and the drift read take it."""
+        return self.hardness(load) if load.mode == "band" else load.amount
+
     def harder(self, a: Load, b: Load) -> bool:
         """Whether `a` is a heavier dose than `b`."""
         return a.amount < b.amount if self.assists(a.mode) else a.amount > b.amount

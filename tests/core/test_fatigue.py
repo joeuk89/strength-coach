@@ -1,5 +1,7 @@
 import datetime
 
+import pytest
+
 from coach.core.check_in import Window
 from coach.core.closed_week.against import TargetSet
 from coach.core.cut import LightShape
@@ -16,6 +18,7 @@ from coach.core.fatigue import (
     short_sleep_week,
 )
 from coach.core.load import Load
+from coach.core.load_order import LoadOrder
 from coach.core.prescription import PlanOverride
 from coach.core.program.form import Deload
 
@@ -162,6 +165,41 @@ def test_a_heavier_set_than_prescribed_is_not_judged() -> None:
     heavier = an_exposure(14, 9, 9, load=105)
 
     assert rpe_drift([STEADY, an_exposure(7, 9, 9), heavier], WINDOW) is None
+
+
+@pytest.mark.parametrize(
+    ("band_assists", "logged", "judged"),
+    [
+        (True, 60, True),
+        (True, 40, True),
+        (True, 30, False),
+        (False, 60, False),
+        (False, 40, True),
+        (False, 30, True),
+    ],
+)
+def test_a_band_harder_than_prescribed_is_not_judged(
+    band_assists: bool, logged: float, judged: bool
+) -> None:
+    done = ExposureSet(1, "working", Load(logged, "band"), 5, 9)
+    exposure = DriftExposure(
+        "band_pull_up",
+        CHECK_IN,
+        "exposure:h-1/band_pull_up",
+        ((done, TargetSet(reps=5, rpe=8, top=5, load=40)),),
+        order=LoadOrder(band_assists),
+    )
+
+    assert exposure.judged is judged
+
+
+def test_more_assistance_than_prescribed_on_an_assisted_lift_is_still_not_judged() -> None:
+    done = ExposureSet(1, "working", Load(60, "assisted"), 5, 9)
+    target = TargetSet(reps=5, rpe=8, top=5, load=40)
+
+    exposure = DriftExposure("pull_up", CHECK_IN, "exposure:h-1/pull_up", ((done, target),))
+
+    assert not exposure.judged
 
 
 def test_a_longer_set_than_prescribed_is_not_judged() -> None:
