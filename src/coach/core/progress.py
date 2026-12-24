@@ -15,6 +15,7 @@ from coach.core.flag import Flag
 from coach.core.goal import Milestone
 from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.phase_trend import AVERAGE_DAYS, WeighIns, fourteen_day_average
+from coach.core.stall_steps import StallRead, StallStep
 from coach.core.units import from_kg
 
 # Two weigh-ins in the 14 days is the engine's opinion (goals.md, "Milestone").
@@ -166,6 +167,7 @@ class LiftProgress:
     stall_streak: int
     resets: int
     signal: str | None
+    stall: StallRead | None = None
 
 
 @dataclass(frozen=True)
@@ -214,8 +216,11 @@ class LineHistory:
 
 @dataclass(frozen=True)
 class Progress:
+    """`stall_steps` is every one taken, whatever became of its lift or its stall."""
+
     block: BlockSpan | None
     lifts: tuple[LiftProgress, ...] = ()
+    stall_steps: tuple[StallStep, ...] = ()
     milestones: tuple[MilestoneRead, ...] = ()
     next_steps: tuple[NextStep, ...] = ()
     ladders: tuple[LadderRead, ...] = ()
@@ -226,3 +231,6 @@ class Progress:
     goal: GoalRead | None = None
     history: tuple[LineHistory, ...] = ()
     signals: tuple[Flag, ...] = ()
+
+    def in_open_stall(self, step: StallStep) -> bool:
+        return any(step in lift.stall.taken for lift in self.lifts if lift.stall is not None)

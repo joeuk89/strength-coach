@@ -427,6 +427,11 @@ fast: resets taken, stall streak and the e1RM trend over the block. A warning, n
 names the moves the next program version may and may not make on that exercise.
 _Avoid_: level, training age, experience, graduation
 
+**Stall step**:
+One move in the fixed order a stalled priority lift is worked through: check, sets, variation, last
+resort. Each one taken is a Decision; which comes next, and from what day, is derived.
+_Avoid_: next step (which is a follow-up with a condition), stage, escalation
+
 **Hard set**:
 A working set at RPE above 5. Counted as one for the muscle it targets directly and a half for a
 muscle it works indirectly.
@@ -484,8 +489,8 @@ stored; the `check-in` skill carries none of it.
 _Avoid_: form (which is a Draft), questionnaire, check-in (which is the event)
 
 **Long view**:
-The part of the Card that looks past the week: the open next steps, the stalled priority lifts and
-the Phase. Shown at every check-in, for noticing.
+The part of the Card that looks past the week: the open next steps, the stalled priority lifts
+with their stall steps, and the Phase. Shown at every check-in, for noticing.
 _Avoid_: big picture, roadmap, outlook
 
 **Coach's read**:
@@ -533,9 +538,9 @@ _Avoid_: block (a run of hard weeks), cut, bulk (fine in prose), diet, strategy
 **Decision**:
 A coaching choice recorded with its reason at the moment it is made; its kind is the outcome.
 An override with an until date, a parked session, a training max, a safety ceiling, an activity
-cap, a declined ceiling, a deferred deep review, a warning left until a date, or going against a
-research claim. Superseded by a later one on the same subject or retired with a reason, never
-deleted.
+cap, a declined ceiling, a deferred deep review, a warning left until a date, a stall step, or
+going against a research claim. Superseded by a later one on the same subject or retired with a
+reason, never deleted.
 _Avoid_: note, rationale, flag, proposal (which is on the card, not in the ledger)
 
 **Niggle**:

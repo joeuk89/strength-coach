@@ -79,7 +79,7 @@ def page_facts(
         athlete=_athlete(conn, config, profile, records),
         progress=progress(
             conn,
-            on=newest_day(conn, units) or _ANY_DAY,
+            on=newest_day(conn, units, zone) or _ANY_DAY,
             units=units,
             bodyweight_units=bodyweight_units,
             zone=zone,

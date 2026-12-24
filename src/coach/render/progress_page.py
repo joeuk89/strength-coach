@@ -7,9 +7,11 @@ from coach.core.config import Units
 from coach.core.flag import Flag
 from coach.core.pages import PageNames
 from coach.core.progress import Progress
+from coach.core.registries.ledger import STALL_STEPS
 from coach.core.registries.program import MUSCLES
 from coach.core.registries.registry import title_of
 from coach.core.registries.schemes import CADENCE_SIGNALS, SCHEMES
+from coach.core.stall_steps import StallRead, StallState
 from coach.render.markdown import (
     MANUAL_CLIMB,
     bullets,
@@ -23,6 +25,11 @@ from coach.render.markdown import (
 from coach.render.next_steps import condition_text, target_text, to_go_text
 
 PER_MUSCLE = "per_muscle"
+STALL_STATES: Mapping[StallState, str] = {
+    "flat": "flat",
+    "falling": "falling",
+    "holding": "holding in a deficit",
+}
 SCHEME_CODE = re.compile(r"\b(?:" + "|".join(SCHEMES.names()) + r")\b")
 
 
@@ -70,6 +77,7 @@ def progress_page(
                 ],
             ),
         ),
+        section("Stall steps", _stall_steps(report, names)),
         section(
             "Milestones",
             table(
@@ -184,6 +192,37 @@ def progress_page(
         ),
         section("Signals", bullets([_signal(s, names, pin) for s in report.signals])),
     )
+
+
+def _stall_steps(report: Progress, names: PageNames) -> str:
+    stalled = [
+        _stall(names.exercise(lift.exercise_id), lift.stall)
+        for lift in report.lifts
+        if lift.stall is not None
+    ]
+    taken = table(
+        ["lift", "step", "date", "because", "text", "this stall"],
+        [
+            [
+                names.exercise(s.exercise_id),
+                title_of(STALL_STEPS, s.step),
+                s.on.isoformat(),
+                s.because,
+                s.text,
+                report.in_open_stall(s),
+            ]
+            for s in report.stall_steps
+        ],
+    )
+    return "\n\n".join(part for part in (bullets(stalled), taken) if part)
+
+
+def _stall(lift: str, read: StallRead) -> str:
+    text = f"{lift}: {STALL_STATES[read.state]}, stalled since {read.stall.opened.isoformat()}"
+    if read.next is None:
+        return f"{text}; no step is next"
+    step = title_of(STALL_STEPS, read.next.step)
+    return f"{text}; next, from {read.next.due_from.isoformat()}: {step}"
 
 
 def _named(by_exercise: Mapping[str, int], names: PageNames) -> str:

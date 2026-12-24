@@ -19,6 +19,7 @@ from coach.core.registries.ledger import (
     NIGGLE_STATUSES,
     READINESS,
     REASONS,
+    STALL_STEPS,
 )
 from coach.core.registries.log import (
     ANNOTATION_KINDS,
@@ -52,6 +53,7 @@ REGISTRIES: tuple[Registry[Entry], ...] = (
     RECORD_KINDS,
     VIEWS,
     DECISION_KINDS,
+    STALL_STEPS,
     OVERRIDE_KINDS,
     REASONS,
     ANNOTATION_KINDS,

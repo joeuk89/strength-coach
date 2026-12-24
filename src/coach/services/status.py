@@ -19,7 +19,7 @@ from coach.core.instant import utc_instant
 from coach.core.kit import KitFiles, TablesState, tables_state
 from coach.core.planned_week import RotationPosition, week_monday
 from coach.core.routine_projection import row_in_routine
-from coach.core.stall import Stall
+from coach.core.stall_steps import StallRead
 from coach.services.cadence import cadence_signals
 from coach.services.check_in_warnings import check_in_warnings
 from coach.services.closed_weeks import ClosedWeeks, WeekLog
@@ -224,7 +224,9 @@ def _check_in_due(
     return check_in_due_on(conn, today, cadence_days, since_deep, light_week_proposed=True)
 
 
-def deep_events(steps: Sequence[NextStep], stalls: Mapping[str, Stall]) -> tuple[DeepReason, ...]:
+def deep_events(
+    steps: Sequence[NextStep], stalls: Mapping[str, StallRead]
+) -> tuple[DeepReason, ...]:
     """What can bring a deep check-in forward: every met next step and stalled priority lift,
     with the day it happened."""
     return (
@@ -234,8 +236,8 @@ def deep_events(steps: Sequence[NextStep], stalls: Mapping[str, Stall]) -> tuple
             if step.met_from is not None
         ),
         *(
-            DeepReason("stall_opened", f"exercise:{exercise}", stall.opened)
-            for exercise, stall in stalls.items()
+            DeepReason("stall_opened", f"exercise:{exercise}", read.stall.opened)
+            for exercise, read in stalls.items()
         ),
     )
 

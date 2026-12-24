@@ -35,7 +35,7 @@ from coach.core.lift_doubts import (
 from coach.core.phase_trend import RATE_UNITS
 from coach.core.progress import Progress
 from coach.core.progress_facts import ladder_row, progress_facts
-from coach.core.stall import Stall
+from coach.core.stall_steps import StallRead
 
 FIELDS = (
     "header",
@@ -706,13 +706,14 @@ def notes(reads: Sequence[NoteRead]) -> CardField | None:
 
 def long_view(
     steps: Sequence[NextStep],
-    stalls: Mapping[str, Stall],
+    stalls: Mapping[str, StallRead],
     phase: PhaseRead | None,
     *,
     deep: bool,
 ) -> CardField | None:
-    """The open next steps, the stalled priority lifts by exercise and the open Phase, asking only
-    where there is a decision to make. A deep card asks about each step under its follow-ups."""
+    """The open next steps, the stalled priority lifts by exercise, each with its state and next
+    stall step, and the open Phase, asking only where there is a decision to make. A deep card asks
+    about each next step under its follow-ups."""
     facts: dict[str, object] = {}
     asks: list[Ask] = []
     if steps:
@@ -723,10 +724,10 @@ def long_view(
         facts["stalls"] = [
             {
                 "exercise": exercise,
-                "stall_streak": len(stall.streak),
-                "opened": stall.opened.isoformat(),
+                "stall_streak": len(read.stall.streak),
+                **read.describe(),
             }
-            for exercise, stall in stalls.items()
+            for exercise, read in stalls.items()
         ]
     if phase is not None:
         facts["phase"] = {**_phase_row(phase), "met": phase.met}

@@ -65,6 +65,11 @@ show. One message; follow up only for a gap that blocks the design.
   Decision citing the flag. A stalled double-progression line wants sets, a swap or a new rep
   range, never a new scheme. RPE rising everywhere is fatigue for the deload policy; on one
   line it is technique or a niggle.
+- **Stall steps.** On a stalled priority lift, make the change its current stall step names: the
+  newest taken if the program does not have it yet, or `next` once due. `check` changes nothing,
+  then come `sets`, a `variation`, and only as the `last_resort` a swap, or a new scheme a signal
+  lists. Record it as a `stall_step` Decision with the reason, unless the check-in already did.
+  `falling`: settle recovery first. `holding`: no step.
 - **Emphasis and Phase.** The Goal's kind unless this block serves it better another way
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the

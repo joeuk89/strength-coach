@@ -30,9 +30,9 @@ from coach.services.cadence import cadence_signals, closed_spans
 from coach.services.closed_weeks import ClosedWeeks, closed_weeks
 from coach.services.history import read_history
 from coach.services.ladders import ladder_reads
-from coach.services.lift_stalls import JudgedLift, judged_priority_lifts
+from coach.services.lift_stalls import JudgedLift, judged_priority_lifts, stall_steps_taken
 from coach.services.next_steps import next_steps
-from coach.store import annotations, check_ins, goals, phases, programs, readings
+from coach.store import annotations, check_ins, decisions, goals, phases, programs, readings
 from coach.store.connection import Connection
 
 BLOCKS_READ = 3
@@ -68,6 +68,7 @@ def progress(
             _lift(lift, form, exposures, spans, on, by_exercise.get(lift.exercise_id))
             for lift in judged_priority_lifts(conn, on=on, units=units, zone=zone)
         ),
+        stall_steps=stall_steps_taken(conn, on=on, zone=zone),
         milestones=tuple(
             milestone_read(m, exposures, weigh_ins, units, LoadOrder.of_lift(form, m.exercise))
             for m in (stored.goal.milestones if stored else ())
@@ -86,14 +87,15 @@ def progress(
     )
 
 
-def newest_day(conn: Connection, units: Units) -> datetime.date | None:
+def newest_day(conn: Connection, units: Units, zone: datetime.tzinfo) -> datetime.date | None:
     """The newest day the store records a logged exposure, a live weigh-in, a current
-    Check-in's window end or the open Phase's start."""
+    Check-in's window end, a stall step or the open Phase's start."""
     phase = phases.in_force(conn)
     days = [
         *(e.date for e in read_history(conn, units).exposures),
         *(datetime.date.fromisoformat(str(r["date"])) for r in readings.live(conn, "weigh_in")),
         *(end for _, end in check_ins.current_windows(conn)),
+        *(step.on for step in decisions.stall_steps(conn, zone)),
         *((phase.opened,) if phase else ()),
     ]
     return max(days, default=None)
@@ -123,9 +125,10 @@ def _lift(
         change_over_block=_change(exposures, exercise, read[-1:]),
         change_over_three=_change(exposures, exercise, read),
         best=best_set(exposures, exercise, LoadOrder.of_lift(form, exercise)),
-        stall_streak=len(lift.stall.streak) if lift.stall else 0,
+        stall_streak=len(lift.stall.stall.streak) if lift.stall else 0,
         resets=_resets(line, lift.history),
         signal=signal,
+        stall=lift.stall,
     )
 
 

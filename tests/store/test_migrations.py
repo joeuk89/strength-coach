@@ -224,7 +224,7 @@ def test_m0002_numbers_a_v2_stores_rows_across_each_plan_in_the_order_readers_sh
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")
+    assert migrated.steps == tuple(f"m000{n}" for n in range(2, 10))
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
 
@@ -234,7 +234,7 @@ def test_a_v1_store_with_prescriptions_migrates_through_every_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == tuple(f"m000{n}" for n in range(1, 9))
+    assert migrated.steps == tuple(f"m000{n}" for n in range(1, 10))
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
 
 
@@ -274,7 +274,7 @@ def test_m0004_gives_a_v4_stores_rows_no_rung_and_keeps_the_rest() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007", "m0008")
+    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007", "m0008", "m0009")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert {r["rung"] for r in week_plans.prescriptions(conn, "wp-2026-11-02")} == {None}
 
@@ -324,7 +324,7 @@ def test_m0005_keeps_a_v5_stores_rows_and_refuses_a_second_row_at_one_position_i
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008")
+    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008", "m0009")
     assert schema_version(conn) == ENGINE.version
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
@@ -380,7 +380,7 @@ def test_m0006_leaves_every_existing_status_span_without_a_stated_end() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0006", "m0007", "m0008")
+    assert migrated.steps == ("m0006", "m0007", "m0008", "m0009")
     assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     assert conn.execute("SELECT id FROM status_span_current").fetchall() == [("ss-0002",)]
@@ -441,7 +441,7 @@ def test_m0007_leaves_every_existing_program_line_in_every_week() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0007", "m0008")
+    assert migrated.steps == ("m0007", "m0008", "m0009")
     assert schema_version(conn) == ENGINE.version
     assert program_lines(conn) == IN_EVERY_WEEK
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
@@ -484,7 +484,7 @@ def test_m0003_gives_a_v3_stores_seeded_rows_the_muscles_the_catalogue_now_holds
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007", "m0008")
+    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")
     assert stored_muscles(conn, "burpee") == '{"primary":[],"secondary":[]}'
     assert stored_muscles(conn, "jump_rope") == '{"primary":[],"secondary":["calves"]}'
     assert (
@@ -540,7 +540,7 @@ def test_m0008_keeps_every_follow_up_event_with_its_due_date_and_no_condition() 
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0008",)
+    assert migrated.steps == ("m0008", "m0009")
     assert_every_follow_up_kept_with_no_condition(conn)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
 
@@ -649,8 +649,8 @@ def test_m0003_leaves_a_row_the_catalogue_did_not_seed_alone(source: str) -> Non
 @pytest.mark.parametrize(
     ("version", "steps"),
     [
-        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")),
-        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008")),
+        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")),
+        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")),
     ],
     ids=["v1", "v2"],
 )
@@ -664,3 +664,56 @@ def test_a_seeded_store_below_v3_reaches_the_current_version_with_the_new_muscle
     assert migrated.steps == steps
     assert schema_version(conn) == ENGINE.version
     assert stored_muscles(conn, "cycling") == '{"primary":[],"secondary":[]}'
+
+
+V9_DECISION = (
+    "INSERT INTO decision (id, kind, params, because, text, superseded_by, draft_hash, "
+    "recorded_at) VALUES (?, ?, ?, ?, ?, ?, 'sha256:x', '2026-10-24T12:00:00Z')"
+)
+V9_DECISIONS = [
+    ("d-0002", "ladder_rung", '{"rung":3}', "progress", "climbed again", None),
+    ("d-0001", "ladder_rung", '{"rung":2}', "progress", "climbed", "d-0002"),
+]
+
+
+def a_v9_store_with_decisions() -> sqlite3.Connection:
+    conn = at_version(ENGINE, 9)
+    with conn:
+        conn.executemany(V9_DECISION, V9_DECISIONS)
+    return conn
+
+
+def assert_the_decisions_stand_and_a_stall_step_is_taken(conn: sqlite3.Connection) -> None:
+    assert schema_version(conn) == ENGINE.version
+    assert (
+        conn.execute(
+            "SELECT id, kind, params, because, text, superseded_by FROM decision ORDER BY id DESC"
+        ).fetchall()
+        == V9_DECISIONS
+    )
+    assert conn.execute("SELECT id FROM decision_in_force").fetchall() == [("d-0002",)]
+    row = ("d-0003", "stall_step", '{"step":"check"}', "stall", "flat", None)
+    conn.execute(V9_DECISION, row)
+    assert conn.execute("SELECT count(*) FROM decision").fetchone() == (3,)
+
+
+def test_m0009_keeps_every_decision_and_admits_a_stall_step() -> None:
+    conn = a_v9_store_with_decisions()
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        conn.execute(V9_DECISION, ("d-0003", "stall_step", "{}", "stall", "flat", None))
+
+    migrated = migrate(conn)
+
+    assert migrated.steps == ("m0009",)
+    assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
+    assert_the_decisions_stand_and_a_stall_step_is_taken(conn)
+
+
+def test_an_export_written_at_v9_rebuilds_and_admits_a_stall_step(tmp_path: Path) -> None:
+    files = export(a_v9_store_with_decisions(), "0.10.0").files
+    database = tmp_path / "coach.db"
+
+    rebuilt = rebuild_missing(database, an_export_dir(tmp_path, files))
+
+    assert rebuilt == Rebuilt(schema_version=9)
+    assert_the_decisions_stand_and_a_stall_step_is_taken(connect(database))

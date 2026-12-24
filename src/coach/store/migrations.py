@@ -185,7 +185,26 @@ def m0008(conn: sqlite3.Connection) -> None:
     conn.execute(FOLLOW_UP_CURRENT_V9)
 
 
-MIGRATIONS: tuple[Migration, ...] = (m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008)
+DECISION_KINDS_V9 = "'against_research','ladder_rung','retire')"
+DECISION_KINDS_V10 = "'against_research','ladder_rung','stall_step','retire')"
+
+
+def m0009(conn: sqlite3.Connection) -> None:
+    """The Decision kind `stall_step`."""
+    widen_checks(conn, "decision", ((DECISION_KINDS_V9, DECISION_KINDS_V10),))
+
+
+MIGRATIONS: tuple[Migration, ...] = (
+    m0001,
+    m0002,
+    m0003,
+    m0004,
+    m0005,
+    m0006,
+    m0007,
+    m0008,
+    m0009,
+)
 
 
 def widen_checks(

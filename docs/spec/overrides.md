@@ -104,6 +104,7 @@ triple; `until` where the table says so. Ids are engine-assigned (`d-0001`) and 
 | `defer_deep_review` | none | required: the date it is due | the latest wins |
 | `against_research` | `ref` (`rn:…`) | none | nothing |
 | `ladder_rung` | `session`, `exercise` (the line's key, its first rung's exercise), `rung` (from 1, at most the ladder's length; ADR 0023); a climb names `rung_met`'s `next_rung` here | none | the earlier one on the same (session, exercise); moving down is allowed |
+| `stall_step` | `exercise` (a priority lift of the current Goal), `step` (`check`, `sets`, `variation` or `last_resort`; `goals.md`, **Stall steps**) | none | the earlier one on the same exercise, which still counts as taken; a retired one never was |
 | `retire` | `decision` id | none | ends the named Decision early |
 
 An override Decision applies itself to every WeekPlan in its span: `prescribe` reads it beside

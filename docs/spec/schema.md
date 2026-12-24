@@ -363,7 +363,7 @@ CREATE TABLE athlete_note (
 
 CREATE TABLE decision (
   id            TEXT PRIMARY KEY,
-  kind          TEXT NOT NULL CHECK (kind IN ('override','park_session','resume_session','leave_warning','training_max','safety_ceiling','activity_cap','decline_ceiling','defer_deep_review','against_research','ladder_rung','retire')),
+  kind          TEXT NOT NULL CHECK (kind IN ('override','park_session','resume_session','leave_warning','training_max','safety_ceiling','activity_cap','decline_ceiling','defer_deep_review','against_research','ladder_rung','stall_step','retire')),
   session_id    TEXT REFERENCES session(id),      -- pulled out of params: the supersede rule keys on it
   exercise_id   TEXT REFERENCES exercise(id),     -- likewise
   params        TEXT NOT NULL,             -- JSON, the kind's remaining params

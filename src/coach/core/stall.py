@@ -3,7 +3,7 @@ with no gain on the scheme's metric."""
 
 import datetime
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from coach.core.e1rm import point
 from coach.core.exposure import Exposure, line_top_load
@@ -61,10 +61,15 @@ def stall_streak(line: Line, history: Sequence[Exposure]) -> tuple[Exposure, ...
 @dataclass(frozen=True)
 class Stall:
     """An open `stall_streak`: its newest three exposures, oldest first, and the day the third
-    flat one opened it. Later flat exposures move the streak on and leave `opened` alone."""
+    flat one opened it. Later flat exposures move the streak on and leave `opened` alone.
+    `unbeaten_since` is the day the lift first stalled at a level it has not beaten since, which a
+    dip and the climb back leave alone too. `falling` is whether the streak ends on a lower e1RM
+    than it starts on."""
 
     streak: tuple[Exposure, ...]
     opened: datetime.date
+    unbeaten_since: datetime.date
+    falling: bool
 
 
 def open_stall(line: Line, history: Sequence[Exposure]) -> Stall | None:
@@ -78,7 +83,41 @@ def open_stall(line: Line, history: Sequence[Exposure]) -> Stall | None:
         if not earlier:
             break
         first = earlier
-    return Stall(streak, first[-1].date)
+    return Stall(streak, first[-1].date, _unbeaten_since(line, history), _falling(line, streak))
+
+
+def _unbeaten_since(line: Line, history: Sequence[Exposure]) -> datetime.date:
+    """For a `history` with a stall open."""
+    level: Exposure | None = None
+    since = history[0].date
+    for newest in reversed(range(len(history))):
+        if level is not None and _beats(line, history[newest], level):
+            level = None
+        if level is None and (streak := stall_streak(line, history[newest:])):
+            level, since = streak[0], history[newest].date
+    return since
+
+
+def _beats(line: Line, exposure: Exposure, level: Exposure) -> bool:
+    """Read over as many sets as `level` has, so a set added to the line is no gain by itself."""
+    if line.scheme.name == "linear":
+        return not _missed(line, exposure)
+    metric = _METRICS[line.scheme.name]
+    alike = replace(exposure, sets=exposure.working[: len(level.working)])
+    return metric(line, alike) > metric(line, level)
+
+
+def _falling(line: Line, streak: Sequence[Exposure]) -> bool:
+    """Each exposure on its own e1RM: the 42-day one would hide a fall inside the streak. A lift
+    with none is read on its scheme's metric."""
+    ends = (streak[0], streak[-1])
+    start, end = (_best_e1rm(line, exposure) for exposure in ends)
+    if (0,) in (start, end):
+        metric = _METRICS.get(line.scheme.name)
+        if metric is None:
+            return False
+        start, end = (metric(line, exposure) for exposure in ends)
+    return end < start
 
 
 def _missed(line: Line, exposure: Exposure) -> bool:
