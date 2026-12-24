@@ -31,24 +31,51 @@ def nights(*hours: float) -> dict[datetime.date, float]:
 
 
 def test_four_short_nights_of_four_measured_is_a_short_sleep_week() -> None:
-    trigger = short_sleep_week(nights(6, 6.5, 5, 6.9), CHECK_IN)
+    assert short_sleep_week(nights(6, 6.5, 5, 6.9), CHECK_IN, None) == Trigger(
+        "short_sleep_week", ("2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07")
+    )
 
-    assert trigger is not None
-    assert trigger.name == "short_sleep_week"
+
+def test_a_poor_sleep_answer_is_a_short_sleep_week_with_no_nights() -> None:
+    assert short_sleep_week({}, CHECK_IN, "poor") == Trigger("short_sleep_week", ("reported_poor",))
+
+
+def test_a_poor_answer_and_four_short_nights_are_one_trigger_naming_both() -> None:
+    assert short_sleep_week(nights(6, 6, 6, 6), CHECK_IN, "poor") == Trigger(
+        "short_sleep_week",
+        ("reported_poor", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"),
+    )
+
+
+def test_short_nights_too_few_to_count_are_not_evidence_beside_a_poor_answer() -> None:
+    assert short_sleep_week(nights(5, 5), CHECK_IN, "poor") == Trigger(
+        "short_sleep_week", ("reported_poor",)
+    )
+
+
+@pytest.mark.parametrize("answer", ["ok", "good", None])
+def test_an_answer_other_than_poor_with_no_short_nights_is_not_a_trigger(
+    answer: str | None,
+) -> None:
+    assert short_sleep_week({}, CHECK_IN, answer) is None
+
+
+def test_four_short_nights_hold_the_trigger_whatever_the_answer() -> None:
+    assert short_sleep_week(nights(6, 6, 6, 6), CHECK_IN, "good") is not None
 
 
 def test_three_measured_nights_are_too_few_whatever_they_say() -> None:
-    assert short_sleep_week(nights(5, 5, 5), CHECK_IN) is None
+    assert short_sleep_week(nights(5, 5, 5), CHECK_IN, None) is None
 
 
 def test_three_short_nights_of_seven_is_not_a_short_sleep_week() -> None:
-    assert short_sleep_week(nights(6, 6, 6, 7, 8, 7.5, 7), CHECK_IN) is None
+    assert short_sleep_week(nights(6, 6, 6, 7, 8, 7.5, 7), CHECK_IN, None) is None
 
 
 def test_nights_before_the_seven_do_not_count() -> None:
     old = {CHECK_IN - datetime.timedelta(days=9): 4.0}
 
-    assert short_sleep_week(nights(6, 6, 6, 8) | old, CHECK_IN) is None
+    assert short_sleep_week(nights(6, 6, 6, 8) | old, CHECK_IN, None) is None
 
 
 WINDOW = Window(datetime.date(2026, 11, 2), CHECK_IN)

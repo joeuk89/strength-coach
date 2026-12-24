@@ -29,6 +29,7 @@ COLUMN_REGISTRIES: Mapping[tuple[str, str], str] = {
     ("check_in", "status"): "check-in-statuses",
     ("check_in", "tier"): "check-in-tiers",
     ("check_in", "readiness"): "readiness",
+    ("check_in", "sleep"): "sleep-answers",
     ("decision", "kind"): "decision-kinds",
     ("decision", "because"): "reasons",
     ("niggle_event", "status"): "niggle-statuses",

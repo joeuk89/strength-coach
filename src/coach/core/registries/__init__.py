@@ -19,6 +19,7 @@ from coach.core.registries.ledger import (
     NIGGLE_STATUSES,
     READINESS,
     REASONS,
+    SLEEP_ANSWERS,
     STALL_STEPS,
 )
 from coach.core.registries.log import (
@@ -77,6 +78,7 @@ REGISTRIES: tuple[Registry[Entry], ...] = (
     CHECK_IN_STATUSES,
     CHECK_IN_TIERS,
     READINESS,
+    SLEEP_ANSWERS,
     NIGGLE_STATUSES,
     FOLLOW_UP_EVENTS,
     FOLLOW_UP_CONDITIONS,

@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from coach.core.draft_fields import Fields, draft_hash, required
 from coach.core.goal import PhaseClose, PhaseOpen, parse_phase_open
 from coach.core.ledger_draft import LedgerDraft, ledger_draft_of, load_draft
-from coach.core.registries.ledger import CHECK_IN_TIERS, READINESS
+from coach.core.registries.ledger import CHECK_IN_TIERS, READINESS, SLEEP_ANSWERS
 
-HEADER = ("date", "tier", "read", "readiness", "window_start")
+HEADER = ("date", "tier", "read", "readiness", "sleep", "window_start")
 VERB = "checkin record"
 
 
@@ -20,6 +20,7 @@ class CheckInFile:
     read: str
     draft: LedgerDraft
     readiness: str | None = None
+    sleep: str | None = None
     window_start: datetime.date | None = None
     phase: PhaseOpen | PhaseClose | None = None
 
@@ -37,6 +38,7 @@ def parse_check_in_file(data: bytes, *, file: str) -> CheckInFile:
             read=required(header.text("read", required=True)),
             draft=draft,
             readiness=header.term("readiness", READINESS),
+            sleep=header.term("sleep", SLEEP_ANSWERS),
             window_start=header.date("window_start"),
             phase=_phase(phase.table("phase")) if phase else None,
         )

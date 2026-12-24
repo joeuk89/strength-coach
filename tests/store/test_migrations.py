@@ -224,7 +224,7 @@ def test_m0002_numbers_a_v2_stores_rows_across_each_plan_in_the_order_readers_sh
 
     migrated = migrate(conn)
 
-    assert migrated.steps == tuple(f"m000{n}" for n in range(2, 10))
+    assert migrated.steps == tuple(f"m{n:04d}" for n in range(2, 11))
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
 
@@ -234,7 +234,7 @@ def test_a_v1_store_with_prescriptions_migrates_through_every_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == tuple(f"m000{n}" for n in range(1, 10))
+    assert migrated.steps == tuple(f"m{n:04d}" for n in range(1, 11))
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
 
 
@@ -274,7 +274,7 @@ def test_m0004_gives_a_v4_stores_rows_no_rung_and_keeps_the_rest() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007", "m0008", "m0009")
+    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007", "m0008", "m0009", "m0010")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert {r["rung"] for r in week_plans.prescriptions(conn, "wp-2026-11-02")} == {None}
 
@@ -324,7 +324,7 @@ def test_m0005_keeps_a_v5_stores_rows_and_refuses_a_second_row_at_one_position_i
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008", "m0009")
+    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008", "m0009", "m0010")
     assert schema_version(conn) == ENGINE.version
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
@@ -380,7 +380,7 @@ def test_m0006_leaves_every_existing_status_span_without_a_stated_end() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0006", "m0007", "m0008", "m0009")
+    assert migrated.steps == ("m0006", "m0007", "m0008", "m0009", "m0010")
     assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     assert conn.execute("SELECT id FROM status_span_current").fetchall() == [("ss-0002",)]
@@ -441,7 +441,7 @@ def test_m0007_leaves_every_existing_program_line_in_every_week() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0007", "m0008", "m0009")
+    assert migrated.steps == ("m0007", "m0008", "m0009", "m0010")
     assert schema_version(conn) == ENGINE.version
     assert program_lines(conn) == IN_EVERY_WEEK
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
@@ -484,7 +484,16 @@ def test_m0003_gives_a_v3_stores_seeded_rows_the_muscles_the_catalogue_now_holds
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")
+    assert migrated.steps == (
+        "m0003",
+        "m0004",
+        "m0005",
+        "m0006",
+        "m0007",
+        "m0008",
+        "m0009",
+        "m0010",
+    )
     assert stored_muscles(conn, "burpee") == '{"primary":[],"secondary":[]}'
     assert stored_muscles(conn, "jump_rope") == '{"primary":[],"secondary":["calves"]}'
     assert (
@@ -540,7 +549,7 @@ def test_m0008_keeps_every_follow_up_event_with_its_due_date_and_no_condition() 
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0008", "m0009")
+    assert migrated.steps == ("m0008", "m0009", "m0010")
     assert_every_follow_up_kept_with_no_condition(conn)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
 
@@ -649,8 +658,22 @@ def test_m0003_leaves_a_row_the_catalogue_did_not_seed_alone(source: str) -> Non
 @pytest.mark.parametrize(
     ("version", "steps"),
     [
-        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")),
-        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009")),
+        (
+            1,
+            (
+                "m0001",
+                "m0002",
+                "m0003",
+                "m0004",
+                "m0005",
+                "m0006",
+                "m0007",
+                "m0008",
+                "m0009",
+                "m0010",
+            ),
+        ),
+        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007", "m0008", "m0009", "m0010")),
     ],
     ids=["v1", "v2"],
 )
@@ -704,7 +727,7 @@ def test_m0009_keeps_every_decision_and_admits_a_stall_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0009",)
+    assert migrated.steps == ("m0009", "m0010")
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
     assert_the_decisions_stand_and_a_stall_step_is_taken(conn)
 
@@ -717,3 +740,61 @@ def test_an_export_written_at_v9_rebuilds_and_admits_a_stall_step(tmp_path: Path
 
     assert rebuilt == Rebuilt(schema_version=9)
     assert_the_decisions_stand_and_a_stall_step_is_taken(connect(database))
+
+
+V10_CHECK_INS = [
+    ("ci-2026-10-23", "poor", "worn out", "superseded", "ci-2026-10-23-2"),
+    ("ci-2026-10-23-2", "ok", "worn out, then better", "current", None),
+    ("ci-2026-10-30", None, "a steady week", "current", None),
+]
+
+
+def a_v10_store_with_check_ins() -> sqlite3.Connection:
+    conn = at_version(ENGINE, 10)
+    with conn:
+        for id_, readiness, read, status, superseded_by in reversed(V10_CHECK_INS):
+            date = id_[3:13]
+            conn.execute(
+                "INSERT INTO check_in (id, date, tier, window_start, window_end, readiness, read, "
+                "status, superseded_by, draft_hash, recorded_at) "
+                "VALUES (?, ?, 'light', ?, ?, ?, ?, ?, ?, 'sha256:x', '2026-10-30T12:00:00Z')",
+                (id_, date, date, date, readiness, read, status, superseded_by),
+            )
+        conn.execute(
+            "INSERT INTO sleep_night (id, night, hours, source, check_in, draft_hash, recorded_at) "
+            "VALUES ('sn-0001', '2026-10-29', 6, 'check_in', 'ci-2026-10-30', 'sha256:x', "
+            "'2026-10-30T12:00:00Z')"
+        )
+    return conn
+
+
+def assert_every_check_in_is_kept_with_no_sleep_answer(conn: sqlite3.Connection) -> None:
+    assert schema_version(conn) == ENGINE.version
+    kept = conn.execute(
+        "SELECT id, readiness, read, status, superseded_by FROM check_in ORDER BY id"
+    ).fetchall()
+    assert kept == V10_CHECK_INS
+    assert conn.execute("SELECT DISTINCT sleep FROM check_in").fetchall() == [(None,)]
+    assert conn.execute("SELECT check_in FROM sleep_night").fetchall() == [("ci-2026-10-30",)]
+
+
+def test_m0010_keeps_every_check_in_with_no_sleep_answer() -> None:
+    conn = a_v10_store_with_check_ins()
+
+    migrated = migrate(conn)
+
+    assert migrated.steps == ("m0010",)
+    assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
+    assert_every_check_in_is_kept_with_no_sleep_answer(conn)
+
+
+def test_an_export_written_at_v10_rebuilds_with_no_sleep_answer_on_its_check_ins(
+    tmp_path: Path,
+) -> None:
+    files = export(a_v10_store_with_check_ins(), "0.11.0").files
+    database = tmp_path / "coach.db"
+
+    rebuilt = rebuild_missing(database, an_export_dir(tmp_path, files))
+
+    assert rebuilt == Rebuilt(schema_version=10)
+    assert_every_check_in_is_kept_with_no_sleep_answer(connect(database))

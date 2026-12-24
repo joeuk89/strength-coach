@@ -72,6 +72,8 @@ def _field_text(field: CardField, names: PageNames) -> str:
             return _with_conditions(listed, names)
     if field.name == "block":
         facts = {key: value for key, value in facts.items() if key != "block"}
+    if field.name == "sleep":
+        facts = {key: value for key, value in facts.items() if key != "previous"}
     if field.name == "lifts":
         rows = cast(Sequence[Mapping[str, object]], facts["rows"])
         facts = {**facts, "rows": [_lift_row(r, names) for r in rows]}

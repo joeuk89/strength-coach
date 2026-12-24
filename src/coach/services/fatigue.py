@@ -1,13 +1,13 @@
 """The light-week proposal as a view of the store (docs/spec/week.md, "Fatigue triggers and the
 light-week proposal"). Nothing is stored: the proposal at each recorded check-in is derived
-again the way `checkin open` derived it, from its window, its own readiness and the Block count
-its window closes."""
+again the way `checkin open` derived it, from its window, the answers its row stores and the Block
+count its window closes."""
 
 import datetime
 from dataclasses import dataclass
 from typing import cast
 
-from coach.core.check_in import Window
+from coach.core.check_in import Answers, Window
 from coach.core.closed_week.block import Block
 from coach.core.fatigue import (
     DriftExposure,
@@ -76,14 +76,14 @@ class Fatigue:
             if d["kind"] == "decline_ceiling"
         ]
 
-    def opened(self, window: Window, readiness: str | None, windows: WindowList) -> Opened:
+    def opened(self, window: Window, answers: Answers, windows: WindowList) -> Opened:
         """`windows` are the check-in windows closed so far, this one included."""
         block = self.log.closed_by(windows).open_block
         triggers = (
-            readiness_trigger(readiness),
+            readiness_trigger(answers.readiness),
             rpe_drift(self._drift_exposures(window.end), window),
             niggle_trigger(self.niggles, window),
-            short_sleep_week(self.nights, window.end),
+            short_sleep_week(self.nights, window.end, answers.sleep),
         )
         proposal = propose(
             [t for t in triggers if t is not None],
@@ -94,10 +94,10 @@ class Fatigue:
 
     def opened_on(self, window: Window, on: datetime.date) -> Opened:
         """What a check-in dated `on` and reviewing `window` opens, after the rows before it, before
-        the athlete gives a readiness."""
+        the athlete has answered."""
         earlier = [r for r in self.check_ins if r.date < on]
         windows = [*((r.window.start, r.window.end) for r in earlier), (window.start, window.end)]
-        return self.opened(window, None, windows)
+        return self.opened(window, Answers(), windows)
 
     def standing(
         self, before: datetime.date | None = None, *, superseding: datetime.date | None = None
@@ -116,7 +116,7 @@ class Fatigue:
             row = rows[i]
             if cleared_on is not None and cleared_on >= row.date:
                 return None
-            proposal = self.opened(row.window, row.readiness, windows[: i + 1]).proposal
+            proposal = self.opened(row.window, row.answers, windows[: i + 1]).proposal
             if proposal.state == "propose":
                 return Standing(proposal, row.id)
         return None

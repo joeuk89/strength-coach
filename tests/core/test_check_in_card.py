@@ -154,32 +154,47 @@ def test_the_sleep_count_reads_the_seven_nights_before_the_check_in_on_a_ten_day
         datetime.date(2026, 11, 11): 4.0,
     }
 
-    found = card.sleep(nights, CHECK_IN)
+    found = card.sleep(nights, CHECK_IN, "ok", previous=None)
 
-    assert found.facts == {"nights": 4, "short_nights": 3, "short_sleep_week": False}
+    assert found.facts == {
+        "answer": "ok",
+        "previous": None,
+        "nights": 4,
+        "short_nights": 3,
+        "short_sleep_week": False,
+    }
     assert found.asks == ()
 
 
 def test_four_short_nights_in_the_seven_read_make_the_card_a_short_sleep_week() -> None:
     nights = {datetime.date(2026, 11, d): 6.0 for d in (4, 5, 7, 10)}
 
-    found = card.sleep(nights, CHECK_IN)
+    found = card.sleep(nights, CHECK_IN, "ok", previous=None)
 
-    assert found.facts == {"nights": 4, "short_nights": 4, "short_sleep_week": True}
+    assert found.facts == {
+        "answer": "ok",
+        "previous": None,
+        "nights": 4,
+        "short_nights": 4,
+        "short_sleep_week": True,
+    }
 
 
-def test_the_sleep_ask_states_the_threshold_and_the_nights_it_wants() -> None:
-    found = card.sleep({datetime.date(2026, 11, 3): 5.0}, CHECK_IN)
+def test_the_sleep_field_shows_the_answer_beside_the_previous_one_and_asks_nothing_more() -> None:
+    found = card.sleep({}, CHECK_IN, "poor", previous="good")
 
-    assert found.facts["nights"] == 0
-    assert found.asks == (
-        Ask(
-            "sleep_nights",
-            detail={
-                "record": "sleep_night",
-                "under_hours": 7,
-                "nights": [f"2026-11-{d:02d}" for d in range(4, 11)],
-                "give": "night and hours for every night under 7 hours; other nights optional",
-            },
-        ),
-    )
+    assert found.facts == {
+        "answer": "poor",
+        "previous": "good",
+        "nights": 0,
+        "short_nights": 0,
+        "short_sleep_week": True,
+    }
+    assert found.asks == ()
+
+
+@pytest.mark.parametrize("hours", [{}, {datetime.date(2026, 11, 10): 5.0}])
+def test_with_no_sleep_answer_the_field_asks_for_the_answer_and_never_for_hours(
+    hours: dict[datetime.date, float],
+) -> None:
+    assert card.sleep(hours, CHECK_IN, None, previous=None).asks == (Ask("sleep"),)

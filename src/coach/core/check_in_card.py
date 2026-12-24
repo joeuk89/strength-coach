@@ -16,10 +16,8 @@ from coach.core.condition import NextStep
 from coach.core.exercise_ladder import LadderRead
 from coach.core.exposure import ExposureSet
 from coach.core.fatigue import (
-    SHORT_NIGHT_HOURS,
     Proposal,
     measured_nights,
-    nights_read,
     short_night,
     short_sleep_week,
 )
@@ -63,13 +61,11 @@ type Facts = Mapping[str, object]
 
 @dataclass(frozen=True)
 class Ask:
-    """A question the card leaves for the athlete, about one record when it names one;
-    `detail` states the form the answer takes where the kind alone does not. `reason` names the
-    rule that fired it and `params` the evidence the coach quotes."""
+    """A question the card leaves for the athlete, about one record when it names one.
+    `reason` names the rule that fired it and `params` the evidence the coach quotes."""
 
     kind: str
     about: str | None = None
-    detail: Facts = field(default_factory=dict[str, object])
     reason: str | None = None
     params: Facts = field(default_factory=dict[str, object])
 
@@ -536,31 +532,24 @@ def readiness(previous: str | None) -> CardField:
     return CardField("readiness", {"previous": previous}, (Ask("readiness"),))
 
 
-def sleep(nights: Mapping[datetime.date, float], check_in: datetime.date) -> CardField:
-    """The nights the Short-sleep week reads; with none of them stored, the ask names those
-    nights and the hours under which a night is short."""
+def sleep(
+    nights: Mapping[datetime.date, float],
+    check_in: datetime.date,
+    answer: str | None,
+    *,
+    previous: str | None,
+) -> CardField:
+    """The athlete's sleep answer beside the nights the Short-sleep week reads. Only the answer is
+    asked for: hours are the athlete's to offer."""
     measured = measured_nights(nights, check_in)
     facts = {
+        "answer": answer,
+        "previous": previous,
         "nights": len(measured),
         "short_nights": sum(1 for hours in measured.values() if short_night(hours)),
-        "short_sleep_week": short_sleep_week(nights, check_in) is not None,
+        "short_sleep_week": short_sleep_week(nights, check_in, answer) is not None,
     }
-    return CardField("sleep", facts, () if measured else (_sleep_ask(check_in),))
-
-
-def _sleep_ask(check_in: datetime.date) -> Ask:
-    return Ask(
-        "sleep_nights",
-        detail={
-            "record": "sleep_night",
-            "under_hours": SHORT_NIGHT_HOURS,
-            "nights": [night.isoformat() for night in nights_read(check_in)],
-            "give": (
-                f"night and hours for every night under {SHORT_NIGHT_HOURS} hours; "
-                "other nights optional"
-            ),
-        },
-    )
+    return CardField("sleep", facts, (Ask("sleep"),) if answer is None else ())
 
 
 @dataclass(frozen=True)

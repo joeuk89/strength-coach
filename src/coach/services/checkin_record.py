@@ -1,7 +1,7 @@
 import datetime
 from dataclasses import dataclass, replace
 
-from coach.core.check_in import check_in_window
+from coach.core.check_in import Answers, check_in_window
 from coach.core.check_in_file import CheckInFile, parse_check_in_file
 from coach.core.clock import Clock
 from coach.core.errors import Invalid
@@ -61,6 +61,7 @@ def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> tuple[Stored
         first_plan_monday=week_plans.first_week(conn),
         file_start=checkin.window_start,
     )
+    answers = Answers(checkin.readiness, checkin.sleep)
     id_ = check_ins.next_id(conn, checkin.date)
     recorded_at = clock.now().astimezone(datetime.UTC).isoformat(timespec="seconds")
     check_ins.insert(
@@ -71,7 +72,8 @@ def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> tuple[Stored
             "tier": checkin.tier,
             "window_start": window.start.isoformat(),
             "window_end": window.end.isoformat(),
-            "readiness": checkin.readiness,
+            "readiness": answers.readiness,
+            "sleep": answers.sleep,
             "read": checkin.read,
             "status": "current",
             "superseded_by": None,
@@ -86,7 +88,7 @@ def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> tuple[Stored
     write_records(conn, checkin.draft, stamp, carried=carried.records)
     if carried.phase is None:
         _phase(conn, checkin, id_, recorded_at)
-    return StoredCheckIn(id_, checkin.date, checkin.tier, window, "current"), carried
+    return StoredCheckIn(id_, checkin.date, checkin.tier, window, "current", answers), carried
 
 
 def _phase(conn: Connection, checkin: CheckInFile, check_in: str, recorded_at: str) -> None:

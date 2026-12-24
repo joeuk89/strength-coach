@@ -173,7 +173,7 @@ Four triggers, read over the check-in's window:
 | readiness | the check-in's `readiness` is `poor`, given at `checkin open`; with none given the trigger does not hold | the Check-in row (`check-in.md`) |
 | RPE drift | a compound lift's logged RPE was 1 or more over target on 2 or more working sets in each of two consecutive exposures, each set against its own prescription with none extra, heavier, longer or with more reps, after an earlier steady exposure at the prescription, outside deload, light and return work | rn:autoregulation.4 |
 | niggle | a Niggle status event `aggravated` inside the window, or a niggle still `aggravated` on the window's first day | Niggle events |
-| Short-sleep week | at least 4 of the 7 calendar nights ending the day before the check-in measured under 7 hours, with at least 4 of those nights measured | Sleep nights; 7 hours is rn:sleep-dieting.1, 4 of 7 and the 4-night floor are opinion |
+| Short-sleep week | the check-in's `sleep` answer is `poor`, given at `checkin open`, or at least 4 of the 7 calendar nights ending the day before the check-in measured under 7 hours, with at least 4 of those nights measured; one trigger when both hold, and its evidence says which did: `reported_poor`, the short nights' dates or both; with no answer and no nights it does not hold | the Check-in row (`check-in.md`) and Sleep nights; 7 hours is rn:sleep-dieting.1, 4 of 7 and the 4-night floor are opinion |
 
 Two triggers in one window **propose** a light week; one is a **watch** (rn:deloads.5). Under 3
 completed hard weeks nothing is proposed and the card says `skipped (<n> hard weeks)`

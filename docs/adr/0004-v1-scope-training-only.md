@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-26
-amended: 2026-10-31 by ADR 0014 (the Phase is a record that moves the dose default within its band, `goals.md`; the Profile line is gone)
+amended: 2026-10-31 by ADR 0014 (the Phase is a record that moves the dose default within its band, `goals.md`; the Profile line is gone); 2026-12-24 by #409 (the Short-sleep week also holds on a `poor` sleep answer, with no nights typed in)
 ---
 
 # v1 is training only: nutrition, recipes and meal plans leave the engine
@@ -32,8 +32,9 @@ cited only from code.
   quality-bout cap `activity_cap_exceeded`, the run spike `run_spike`, and the concurrent-training
   spacing as `session_drop_suggested` with reason `quality_stack`. Cardio identity matching,
   associations, HR fields and the session-RPE load ladder go.
-- The Short-sleep week trigger stays and reads sleep nights; with no importer it fires only on
-  typed-in nights. The nutrition Sleep gate goes.
+- The Short-sleep week trigger stays and reads the athlete's sleep answer and sleep nights; with
+  no importer the only nights are typed-in ones. The nutrition Sleep gate goes. (Amended
+  2026-12-24: the original read sleep nights alone.)
 - Research notes live in the engine repo only, never imported into the store, never shipped as
   package data and never read by a running agent (ADR 0020); every threshold in code carries its
   `rn:` ref and one test in the repo resolves every ref to a current claim or a numbered section

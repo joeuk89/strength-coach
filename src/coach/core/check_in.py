@@ -26,6 +26,15 @@ class Window:
         return self.days > CATCH_UP_DAYS
 
 
+@dataclass(frozen=True)
+class Answers:
+    """How the athlete has recovered and slept since the last check-in, each None when they gave
+    none."""
+
+    readiness: str | None = None
+    sleep: str | None = None
+
+
 def check_in_window(
     date: datetime.date,
     *,
