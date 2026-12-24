@@ -83,6 +83,23 @@ def test_progress_lists_each_open_next_step(instance: Path) -> None:
     }
 
 
+def test_progress_gives_each_milestones_reason_in_the_declared_shape(instance: Path) -> None:
+    [_, multiple] = coach("progress").envelope["result"]["milestones"]
+    output = coach("schema", "progress").envelope["result"]["output"]
+
+    assert (multiple["to_go"], multiple["last"]) == ("not computable", None)
+    assert multiple["reason"] == {
+        "code": "not_enough_weigh_ins",
+        "message": "0 weigh-ins in the 14 days to 2026-12-07; two are needed",
+    }
+    declared = output["properties"]["milestones"]["items"]["properties"]
+    assert set(multiple) == set(declared)
+    assert declared["reason"]["properties"]["code"] == {
+        "enum": ["no_history", "no_e1rm", "not_enough_weigh_ins"]
+    }
+    assert set(declared["last"]["properties"]) == {"to_go", "date"}
+
+
 def test_the_phase_names_its_rate_units(instance: Path) -> None:
     phase = coach("progress").envelope["result"]["phase"]
 

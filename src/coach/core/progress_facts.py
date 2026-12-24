@@ -92,6 +92,12 @@ def _milestone(read: MilestoneRead) -> Facts:
         "target": read.milestone.target.describe(),
         "reached": None if read.reached is None else read.reached.isoformat(),
         "to_go": read.to_go if read.computable else "not computable",
+        "reason": None
+        if read.reason is None
+        else {"code": read.reason.code, "message": read.reason.message},
+        "last": None
+        if read.last is None
+        else {"to_go": read.last.to_go, "date": read.last.date.isoformat()},
     }
 
 
