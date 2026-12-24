@@ -76,7 +76,8 @@ _Avoid_: frequency, schedule type
 
 **Line**:
 One exercise in a session: the exercise, its load mode, set groups, rest, cues, progression
-scheme and start load. One exercise appears at most once per session.
+scheme and start load. One exercise appears at most once per session. It runs in every rotation
+week its session does, unless it names the weeks it runs in; in any other week it is off.
 _Avoid_: entry, item, session exercise
 
 **Scheme**:
@@ -257,8 +258,9 @@ days off; a whole-week layoff over 10 days makes the closed week `return`.
 _Avoid_: break (which is a week kind), absence, hiatus
 
 **Usual interval**:
-The median of a lift's last four gaps between exposures, clamped to 7 to 14 days. Exposure age
-beyond it counts as days off for that lift.
+The median of a lift's last four gaps between exposures, clamped to 7 to 14 days, and never less
+than the longest gap the schedule leaves a line that names its rotation weeks. Exposure age beyond
+it counts as days off for that lift.
 _Avoid_: frequency, cadence (which is a slot's)
 
 **Return band**:

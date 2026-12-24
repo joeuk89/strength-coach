@@ -80,6 +80,10 @@ def _summary(shown: ShowResult, last: int | None) -> Json:
         "count": len(sessions),
         "truncated": len(kept) < len(sessions),
         "ladders": [_ladder(ladder) for ladder in shown.ladders],
+        "line_weeks": [
+            {"session": line.session_id, "exercise": line.exercise, "weeks": list(weeks)}
+            for line, weeks in shown.line_weeks
+        ],
     }
 
 
@@ -106,7 +110,8 @@ DECLARATION = Declaration(
     name="program show",
     summary=(
         "The Program version in force: number, kind, emphasis, adopted date, because, its "
-        "sessions with line counts and every ladder rung by rung; with --draft, write it as a "
+        "sessions with line counts, every ladder rung by rung and the lines that run in only some "
+        "rotation weeks; with --draft, write it as a "
         "Draft to edit and return the path and hash; with --apply-plan, fold a week's line "
         "overrides into that Draft."
     ),
@@ -166,6 +171,18 @@ DECLARATION = Declaration(
                                 },
                             },
                         },
+                    },
+                },
+            },
+            "line_weeks": {
+                "type": "array",
+                "description": "every line that states the rotation weeks it runs in",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "session": {"type": "string"},
+                        "exercise": {"type": "string"},
+                        "weeks": {"type": "array", "items": {"type": "string"}},
                     },
                 },
             },

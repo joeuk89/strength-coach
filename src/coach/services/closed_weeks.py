@@ -10,11 +10,11 @@ from typing import cast
 from coach.core.closed_week.against import TargetSet
 from coach.core.closed_week.block import Block, blocks
 from coach.core.closed_week.close import WeekFacts, close_week, week_matches
-from coach.core.closed_week.dose import MuscleMap
+from coach.core.closed_week.dose import MuscleMap, off_week_dose
 from coach.core.closed_week.kind import is_return_week
 from coach.core.closed_week.match import PlannedRef, WeekWorkout, workout_class
 from coach.core.closed_week.sessions import PlannedWork
-from coach.core.closed_week.week import ClosedWeek
+from coach.core.closed_week.week import ClosedWeek, OffWeekDose
 from coach.core.config import Units
 from coach.core.days_off import SessionTrained
 from coach.core.exposure import Annotation, Exposure, LoggedWorkout, Matched, lifting_reads, resolve
@@ -291,6 +291,15 @@ class WeekLog:
             else {},
             dose_target=form.dose.per_muscle if form and form.dose else None,
             lift_dose=form.dose.lift if form and form.dose else {},
+            off=off_week_dose(
+                form,
+                plan.week.sessions,
+                self.muscles,
+                per_muscle=form.dose.per_muscle,
+                lifts=form.dose.lift,
+            )
+            if form and form.dose
+            else OffWeekDose(),
         )
 
     def _matched(self, monday: datetime.date) -> dict[str, PlannedSession]:
@@ -381,6 +390,7 @@ def plan_sessions(
         ),
         [o for o in overrides if o.kind != "drop_session"],
         form=form,
+        position=str(plan["position"]),
         monday=monday,
         rehab=open_rehab,
     )

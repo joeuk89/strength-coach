@@ -50,7 +50,9 @@ added lifting session counts toward the hard-week gate like any other.
 ### Draft shape
 
 Scope is given by which refs are present: none for the week, `session`, or `session` plus
-`exercise`. Kind params sit inline beside the reason fields. Acknowledgements keep their own
+`exercise`. Kind params sit inline beside the reason fields. An override on a line that is off
+in the plan's rotation week (`program.md`, **Line weeks**), or an `add_session` naming a session
+with no line that week, is refused with `state_conflict` and the reason. Acknowledgements keep their own
 `[[acknowledge]]` array, which the engine starts with an empty stub per warning
 (`validation.md`). The engine writes the Athlete notes since the last
 approved WeekPlan into the Draft as a `[[note]]` array (`date`, `text`, `about`), context the

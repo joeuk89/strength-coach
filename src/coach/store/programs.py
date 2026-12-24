@@ -94,7 +94,7 @@ def insert_version(conn: Connection, row: VersionRow) -> None:
         for position, line in enumerate(session.lines, start=1):
             written = line_document(line)
             conn.execute(
-                "INSERT INTO program_line VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO program_line VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     row.id,
                     session.id,
@@ -107,6 +107,7 @@ def insert_version(conn: Connection, row: VersionRow) -> None:
                     _json(written["scheme"]),
                     line.start_load,
                     line.superset,
+                    None if line.weeks is None else _json(list(line.weeks)),
                 ),
             )
 

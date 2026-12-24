@@ -98,6 +98,22 @@ No `status`: a parked session is a Decision, not a field (ADR 0010).
 | `scheme` | yes | `{ name = "...", ...params }`; the registry below. Authored by the `program` skill, never filled: adopt warns `scheme_off_emphasis` when it sits outside the emphasis band (`goals.md`) |
 | `start_load` | load-bearing lines only | Athlete units; per hand for per-hand modes. See **Start loads** |
 | `superset` | no | A label; lines sharing it in one session are performed together |
+| `weeks` | no | The rotation weeks the line runs in, `["D"]`; without it, every week its session is scheduled in. See **Line weeks** |
+
+**Line weeks.** In a rotation week its `weeks` does not name, a line is off: it is not planned,
+prescribed or pushed, so it is never skipped, missed or dropped, and the session's other lines
+derive as if it were not there. The session keeps its one routine, whose content each push
+replaces, so a line coming or going by schedule is not `routine_drift`. `weeks` names distinct
+weeks of `rotation` that schedule the session (`line_weeks_unscheduled`); an empty or repeated
+list is `invalid_argument`, as in `rotation`. Every week that schedules a session with lines runs
+at least one of them (`session_week_empty`).
+
+Adopt reads the whole rotation. A priority lift on a line with `weeks` is present
+(`priority_lift_absent`) and a muscle it trains has hard sets (`muscle_no_hard_sets`).
+`priority_lift_not_first` and `superset_rest_differs` judge the lines that run together in one
+week. A session's time estimate is its longest week's. The weekly volume warnings leave out what a
+line off that week would have filled (`week.md`, Dose), and the days between a line's scheduled
+weeks are never days off (`prescription.md`).
 
 ### Set group
 
@@ -348,7 +364,8 @@ validate, fill, upsert declared exercises, record the version, open or continue 
   athlete units with its Hevy kg (a ladder rung's with its index), and every session of the
   filled version, in version order, with its time estimate beside its filled `minutes`. The
   estimate sums `count × (duration_s + rest_s)` over each set group of the session's lines, with
-  40 s for a group that states no `duration_s`, and rounds up to whole minutes; it is null for a
+  40 s for a group that states no `duration_s`, and rounds up to whole minutes; where lines state
+  `weeks` it is the longest week's; it is null for a
   session with no lines or with no `minutes`, and it is the number `session_over_minutes`
   reports. The `program` skill shows this to the athlete and runs the real adopt on their yes.
 - **Kind.** `amend` continues the open Block and the rotation position. `redesign` closes the
@@ -378,6 +395,8 @@ validate, fill, upsert declared exercises, record the version, open or continue 
 | `duplicate_id` | version | two sessions share an id, one exercise appears twice in a session (a rung exercise of an `exercise_ladder` counts as one of its session's, once per line), or one session appears twice on a weekday |
 | `schedule_session_missing` | version | the schedule names a session the version lacks |
 | `session_unscheduled` | session | a session in no rotation week with no `cadence` |
+| `line_weeks_unscheduled` | line | `weeks` names a week the rotation lacks or one that does not schedule the session; any `weeks` in a session outside the rotation |
+| `session_week_empty` | session | no line of the session runs in a rotation week that schedules it |
 | `cadence_on_scheduled` | session | a scheduled session states a cadence |
 | `location_unknown` | version or session | a location with no `[location.<name>]` in `coach.toml` |
 | `equipment_unsupplied` | line | a `total`, `per_hand_x2` or `single_implement` line, or a later rung in one of those modes, whose equipment kind is not in the session location's `implements` (`instance.md`, ADR 0008) |

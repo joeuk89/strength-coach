@@ -224,7 +224,7 @@ def test_m0002_numbers_a_v2_stores_rows_across_each_plan_in_the_order_readers_sh
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0002", "m0003", "m0004", "m0005", "m0006")
+    assert migrated.steps == ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
 
@@ -234,7 +234,7 @@ def test_a_v1_store_with_prescriptions_migrates_through_every_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006")
+    assert migrated.steps == ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
 
 
@@ -274,7 +274,7 @@ def test_m0004_gives_a_v4_stores_rows_no_rung_and_keeps_the_rest() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0004", "m0005", "m0006")
+    assert migrated.steps == ("m0004", "m0005", "m0006", "m0007")
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert {r["rung"] for r in week_plans.prescriptions(conn, "wp-2026-11-02")} == {None}
 
@@ -324,7 +324,7 @@ def test_m0005_keeps_a_v5_stores_rows_and_refuses_a_second_row_at_one_position_i
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0005", "m0006")
+    assert migrated.steps == ("m0005", "m0006", "m0007")
     assert schema_version(conn) == ENGINE.version
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
@@ -380,8 +380,8 @@ def test_m0006_leaves_every_existing_status_span_without_a_stated_end() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0006",)
-    assert schema_version(conn) == 7
+    assert migrated.steps == ("m0006", "m0007")
+    assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     assert conn.execute("SELECT id FROM status_span_current").fetchall() == [("ss-0002",)]
 
@@ -395,10 +395,69 @@ def test_an_export_written_at_v6_rebuilds_with_no_stated_end_on_its_spans(tmp_pa
 
     assert rebuilt == Rebuilt(schema_version=6)
     conn = connect(database)
-    assert schema_version(conn) == 7
+    assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     first = json.loads(export(conn, "0.8.0").files["status_span.jsonl"].splitlines()[0])
     assert list(first)[:5] == ["id", "kind", "from_date", "to_date", "cap_ends"]
+
+
+def a_v7_store_with_a_program_line() -> sqlite3.Connection:
+    conn = at_version(ENGINE, 7)
+    with conn:
+        conn.execute(
+            "INSERT INTO exercise (id, name, load_mode, equipment_kind, pattern, muscles, source) "
+            "VALUES ('pull_up', 'Pull up', 'bodyweight', 'bodyweight', 'vertical_pull', '{}', "
+            "'record')"
+        )
+        conn.execute(
+            "INSERT INTO program_version VALUES ('pv-1', 1, 'Test', 'redesign', 'first', "
+            "'strength', 'home', 'A', '2026-10-30', '{}', '{}', '{}', '{}', 'sha256:x', "
+            "'2026-10-30T12:00:00Z')"
+        )
+        conn.execute("INSERT INTO session VALUES ('pull', 'pv-1')")
+        conn.execute(
+            "INSERT INTO program_session VALUES "
+            "('pv-1', 'pull', 'Pull', 'lifting', 'core', 'weekly', NULL, 60, NULL, NULL)"
+        )
+        conn.execute(
+            "INSERT INTO program_line VALUES ('pv-1', 'pull', 'pull_up', 1, NULL, '[]', 120, "
+            "'dead hang', '{}', 10, 'a')"
+        )
+    return conn
+
+
+def program_lines(conn: sqlite3.Connection) -> list[tuple[object, ...]]:
+    return conn.execute(
+        "SELECT session_id, exercise_id, position, rest_s, cues, start_load, superset, weeks "
+        "FROM program_line"
+    ).fetchall()
+
+
+IN_EVERY_WEEK = [("pull", "pull_up", 1, 120, "dead hang", 10, "a", None)]
+
+
+def test_m0007_leaves_every_existing_program_line_in_every_week() -> None:
+    conn = a_v7_store_with_a_program_line()
+
+    migrated = migrate(conn)
+
+    assert migrated.steps == ("m0007",)
+    assert schema_version(conn) == 8
+    assert program_lines(conn) == IN_EVERY_WEEK
+    assert schema_of(conn) == schema_of(at_version(ENGINE, 8))
+
+
+def test_an_export_written_at_v7_rebuilds_with_its_lines_in_every_week(tmp_path: Path) -> None:
+    files = export(a_v7_store_with_a_program_line(), "0.10.0").files
+    assert "weeks" not in json.loads(files["program_line.jsonl"].splitlines()[0])
+    database = tmp_path / "coach.db"
+
+    rebuilt = rebuild_missing(database, an_export_dir(tmp_path, files))
+
+    assert rebuilt == Rebuilt(schema_version=7)
+    conn = connect(database)
+    assert schema_version(conn) == 8
+    assert program_lines(conn) == IN_EVERY_WEEK
 
 
 def a_fresh_catalogue() -> sqlite3.Connection:
@@ -425,7 +484,7 @@ def test_m0003_gives_a_v3_stores_seeded_rows_the_muscles_the_catalogue_now_holds
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006")
+    assert migrated.steps == ("m0003", "m0004", "m0005", "m0006", "m0007")
     assert stored_muscles(conn, "burpee") == '{"primary":[],"secondary":[]}'
     assert stored_muscles(conn, "jump_rope") == '{"primary":[],"secondary":["calves"]}'
     assert (
@@ -500,8 +559,8 @@ def test_m0003_leaves_a_row_the_catalogue_did_not_seed_alone(source: str) -> Non
 @pytest.mark.parametrize(
     ("version", "steps"),
     [
-        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006")),
-        (2, ("m0002", "m0003", "m0004", "m0005", "m0006")),
+        (1, ("m0001", "m0002", "m0003", "m0004", "m0005", "m0006", "m0007")),
+        (2, ("m0002", "m0003", "m0004", "m0005", "m0006", "m0007")),
     ],
     ids=["v1", "v2"],
 )

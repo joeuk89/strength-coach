@@ -290,6 +290,7 @@ class _Checks:
                 f"location {session.location!r} has no [location.{session.location}]",
             )
         self._session_scheme(session, scope)
+        self._line_weeks(session, scope)
         if session.kind != "coach_led":
             for line in session.lines:
                 self.line(session, line)
@@ -309,6 +310,27 @@ class _Checks:
                 scope,
                 {"session_id": session.id},
                 "a session in no rotation week needs cadence standing or daily",
+            )
+
+    def _line_weeks(self, session: Session, scope: Scope) -> None:
+        scheduled = self.form.schedule.weeks_of(session.id)
+        for line in session.lines:
+            off = next((week for week in line.weeks or () if week not in scheduled), None)
+            if off is not None:
+                where = f"only in {', '.join(scheduled)}" if scheduled else "in no rotation week"
+                self.raise_(
+                    "line_weeks_unscheduled",
+                    Scope("line", session_id=session.id, exercise_id=line.exercise),
+                    {"week": off, "scheduled_weeks": list(scheduled)},
+                    f"{line.exercise} names week {off!r}, and {session.id} is scheduled {where}",
+                )
+        empty = next((week for week in scheduled if not session.lines_in(week)), None)
+        if session.lines and empty is not None:
+            self.raise_(
+                "session_week_empty",
+                scope,
+                {"session_id": session.id, "week": empty},
+                f"no line of {session.id} runs in rotation week {empty}, which schedules it",
             )
 
     def _session_scheme(self, session: Session, scope: Scope) -> None:

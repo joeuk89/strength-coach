@@ -33,14 +33,16 @@ def days_off(
     *,
     line_dates: Iterable[datetime.date],
     lifting_dates: Iterable[datetime.date],
+    scheduled_gap: int = 0,
 ) -> DaysOff:
     """`line_dates` are the lift's exposure dates and its session's trained-unlogged dates;
-    `lifting_dates` every lifting exposure date of any kind. A missing term counts zero."""
+    `lifting_dates` every lifting exposure date of any kind. A missing term counts zero.
+    `scheduled_gap` is the longest gap the line's `weeks` leave, which is never time off."""
     line = sorted({d for d in line_dates if d < on})
     lifting = [d for d in lifting_dates if d < on]
     layoff = (on - max(lifting)).days if lifting else 0
     exposure_age = (on - line[-1]).days if line else 0
-    interval = usual_interval(line)
+    interval = max(usual_interval(line), scheduled_gap)
     days = max(layoff, exposure_age - interval if line else 0)
     return DaysOff(days, layoff, exposure_age, interval)
 
@@ -72,6 +74,7 @@ def line_days_off(
     session_id: str,
     on: datetime.date,
     rungs: Collection[str] = (),
+    scheduled_gap: int = 0,
 ) -> DaysOff:
     """`rungs` are a ladder line's rung exercises: an exposure of any of them trains the line."""
     exposures = tuple(exposures)
@@ -84,4 +87,5 @@ def line_days_off(
             *session_dates,
         ],
         lifting_dates=[*(e.date for e in exposures), *(t.date for t in trained)],
+        scheduled_gap=scheduled_gap,
     )
