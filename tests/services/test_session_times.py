@@ -192,7 +192,7 @@ def test_near_empty_unmatched_and_untimed_workouts_are_left_out() -> None:
 
 
 def test_an_acknowledged_warning_outlasts_a_new_workout_and_returns_when_a_set_is_added() -> None:
-    conn = a_program_trained(*[117] * 4)
+    conn = a_program_trained(117, 117, 130, 130)
     [raised] = over_minutes(adopting(conn, amended(lower(), name="Next")))
     left: dict[str, Any] = {
         "flag": raised.key,
@@ -215,6 +215,8 @@ def test_an_acknowledged_warning_outlasts_a_new_workout_and_returns_when_a_set_i
     [kept] = over_minutes(adopting(conn, (shown + "\n# again\n").encode()))
     [asked] = over_minutes(adopting(conn, amended(lower(16), name="Next", acknowledge=[left])))
 
+    assert (raised.params["ratio"], kept.params["ratio"]) == (1.9, 2.0)
+    assert kept.params["estimate"] != raised.params["estimate"]
     assert kept.left is not None
     assert asked.left is None
 
