@@ -1,18 +1,9 @@
 from coach.cli.declaration import Declaration, Example, InInstance, InstanceCall, Json, Outcome
 from coach.cli.instance import open_instance_store
 from coach.cli.pull import PULL_SCHEMA
-from coach.core.check_in_card import ladder_row
 from coach.core.phase_trend import RATE_UNITS
-from coach.core.progress import (
-    AdherenceRead,
-    BestSet,
-    DoseWeek,
-    GoalRead,
-    LiftProgress,
-    LineHistory,
-    MilestoneRead,
-    PhaseRead,
-)
+from coach.core.progress import LineHistory
+from coach.core.progress_facts import progress_facts
 from coach.services.progress import progress
 
 
@@ -26,91 +17,10 @@ def run(call: InstanceCall) -> Outcome:
             full=call.full,
             zone=call.clock.zone,
         )
-    block = found.block
-    result: Json = {
-        "block": None
-        if block is None
-        else {"id": block.id, "start": block.start.isoformat(), "end": block.end.isoformat()},
-        "priority_lifts": [_lift(lift) for lift in found.lifts],
-        "milestones": [_milestone(m) for m in found.milestones],
-        "next_steps": [step.describe() for step in found.next_steps],
-        "ladders": [ladder_row(r) for r in found.ladders],
-        "dose": {"target": dict(found.dose_target), "weeks": [_week(w) for w in found.dose]},
-        "adherence": _adherence(found.adherence),
-        "phase": _phase(found.phase),
-        "goal": _goal(found.goal),
-    }
+    result: Json = progress_facts(found)
     if call.full:
         result["history"] = [_history(h) for h in found.history]
     return Outcome(result, warnings=found.signals)
-
-
-def _lift(lift: LiftProgress) -> Json:
-    return {
-        "exercise": lift.exercise_id,
-        "scheme": lift.scheme,
-        "e1rm_now": lift.e1rm_now,
-        "e1rm_by_block": [{"block": b, "e1rm": e} for b, e in lift.e1rm_by_block],
-        "change_over_block": lift.change_over_block,
-        "change_over_three": lift.change_over_three,
-        "best": _best(lift.best),
-        "stall_streak": lift.stall_streak,
-        "resets": lift.resets,
-        "signal": lift.signal,
-    }
-
-
-def _best(best: BestSet | None) -> Json | None:
-    if best is None:
-        return None
-    return {"date": best.date.isoformat(), "load": best.load, "reps": best.reps}
-
-
-def _milestone(read: MilestoneRead) -> Json:
-    return {
-        "exercise": read.milestone.exercise,
-        "target": read.milestone.target.describe(),
-        "reached": None if read.reached is None else read.reached.isoformat(),
-        "to_go": read.to_go if read.computable else "not computable",
-    }
-
-
-def _week(week: DoseWeek) -> Json:
-    return {
-        "week": week.monday.isoformat(),
-        "kind": week.kind,
-        "muscles": dict(week.muscles),
-        "lifts": dict(week.lifts),
-    }
-
-
-def _adherence(read: AdherenceRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {
-        "core": {"planned": read.core_planned, "trained": read.core_trained},
-        "optional_trained": read.optional_trained,
-        "misses_by_tag": dict(read.misses),
-    }
-
-
-def _phase(read: PhaseRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {
-        "kind": read.kind,
-        "target_rate": read.target_rate,
-        "observed_rate": read.observed_rate,
-        "rate_units": RATE_UNITS,
-        "until": dict(read.until),
-        "met": read.met,
-    }
-
-
-def _goal(read: GoalRead | None) -> Json | None:
-    if read is None:
-        return None
-    return {"kind": read.kind, "adopted": read.adopted, "why": read.why}
 
 
 def _history(line: LineHistory) -> Json:

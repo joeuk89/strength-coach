@@ -33,6 +33,7 @@ from coach.core.lift_doubts import (
     lift_doubts,
 )
 from coach.core.phase_trend import RATE_UNITS
+from coach.core.progress_facts import ladder_row
 
 FIELDS = (
     "header",
@@ -523,23 +524,6 @@ def ladders(reads: Sequence[LadderRead]) -> CardField | None:
         if r.needed is None and r.next is not None
     )
     return CardField("ladders", {"rows": rows}, asks)
-
-
-def ladder_row(read: LadderRead) -> Facts:
-    return {
-        "session": read.line.session_id,
-        "line": read.line.exercise,
-        "rung": read.rung,
-        "exercise": read.exercise,
-        "rungs": read.rungs,
-        "exposures": read.exposures,
-        "needed": read.needed,
-        "met": read.met,
-        "held": read.held,
-        "next": read.next,
-        "label": read.label,
-        "next_label": read.next_label,
-    }
 
 
 def readiness(previous: str | None) -> CardField:

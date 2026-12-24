@@ -11,7 +11,7 @@ from support.clock import FixedClock
 from support.ladders import a_ladder_program, ladder_rung_decision, logged
 from support.programs import a_config
 
-from coach.core.check_in_card import ladder_row
+from coach.core.progress_facts import ladder_row
 from coach.services.checkin_open import checkin_open
 from coach.services.progress import progress
 from coach.services.publish import publish
