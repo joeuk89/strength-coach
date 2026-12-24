@@ -121,7 +121,7 @@ def a_capped_pin(outcome: str, exercise_id: str = "bb_back_squat") -> dict[str, 
     ).to_json()
 
 
-def test_a_frozen_line_carries_the_outcome_of_its_capped_pin() -> None:
+def test_a_frozen_plan_carries_the_outcome_of_a_capped_pin_by_its_line() -> None:
     capped = {**ROWS[0], "flags": [WEEK_FLAG.to_json(), a_capped_pin("no_effect")]}
 
     found = frozen_summary(
@@ -134,10 +134,10 @@ def test_a_frozen_line_carries_the_outcome_of_its_capped_pin() -> None:
         rung_labels={},
     )
 
-    assert [line.pin_outcome for s in found.sessions for line in s.lines] == ["no_effect", None]
+    assert found.pin_outcomes == {("lower", "bb_back_squat"): "no_effect"}
 
 
-def test_a_capped_pin_on_another_line_is_not_this_lines_outcome() -> None:
+def test_a_capped_pin_on_another_line_is_that_lines_outcome() -> None:
     elsewhere = a_capped_pin("reduced", exercise_id="bb_bench_press")
     capped = {**ROWS[0], "flags": [elsewhere]}
 
@@ -151,7 +151,7 @@ def test_a_capped_pin_on_another_line_is_not_this_lines_outcome() -> None:
         rung_labels={},
     )
 
-    assert found.sessions[0].lines[0].pin_outcome is None
+    assert found.pin_outcomes == {("lower", "bb_bench_press"): "reduced"}
 
 
 def a_step(step: str, cause: str) -> dict[str, object]:

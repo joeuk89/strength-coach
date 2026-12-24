@@ -29,7 +29,8 @@ the plan Draft, and `program` answers `ladder_top` at a block boundary with an `
 the line a new scheme. No skill puts a ladder in `cues`.
 
 No pinned load lifts a line above a recovery ceiling: `plan-week` answers `pin_load_capped` by
-lowering the pin to the prescribed load, removing it, or acknowledging the warning with the reason.
+lowering the pin to the prescribed load, removing it, or acknowledging the warning with the reason,
+and `pin_load_no_effect` by removing the pin.
 It answers `load_too_light` on the athlete's yes with a `pin_load` at the suggested load or the
 load they name, and acknowledges the warning; the agent never invents the load.
 

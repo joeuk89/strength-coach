@@ -175,8 +175,7 @@ class _Derivation:
                 rung_exercises=self.line.rung_exercises,
             )
             opening = _first(move.proposal)
-            loaded = mode in LOAD_BEARING_MODES
-            pinned = self._pin(opening, mode, *pin) if pin is not None and loaded else None
+            pinned = None if pin is None else self._pin(opening, authored, mode, *pin)
             unpinned = Unpinned(move.proposal, move.rounding)
             context = replace(context, scheme_load=opening, pin=pinned, unpinned=unpinned)
             proposal = move.proposal if pinned is None else _pinned(move.proposal, pinned)
@@ -193,7 +192,7 @@ class _Derivation:
         moved = _first(move.proposal)
         racked = _racked(moved, rack, move.rounding)
         light = self._too_light(authored, found.exposure, racked, rack, read)
-        pinned = None if pin is None or moved is None else self._pin(moved, moved.mode, *pin)
+        pinned = None if pin is None else self._pin(moved, authored, mode, *pin)
         context = LineContext(
             self.request,
             line,
@@ -373,8 +372,18 @@ class _Derivation:
         self.steps.append(Step(step, before, after, "restate_sets"))
         return sets
 
-    def _pin(self, working: Load | None, mode: LoadMode, step: str, pin: PlanOverride) -> Load:
-        pinned = Load(cast(float, pin.params["load"]), mode)
+    def _pin(
+        self, working: Load | None, line: Line, mode: LoadMode, step: str, pin: PlanOverride
+    ) -> Load | None:
+        load = cast(float, pin.params["load"])
+        if mode not in LOAD_BEARING_MODES:
+            self._raise(
+                "pin_load_no_effect",
+                {"load": load, "load_mode": mode},
+                f"the pinned {load:g} has no effect: {line.exercise} is {mode} and bears no load",
+            )
+            return None
+        pinned = Load(load, mode if working is None else working.mode)
         self.steps.append(Step(step, _amount(working), pinned.amount, "pin_load"))
         return pinned
 
@@ -559,8 +568,10 @@ def _change(
     if shaped == authored and named is not None and after == proposed:
         return named
     if shaped == authored:
-        if before is None or after is None or after == before:
+        if after is None or after == before:
             return "held"
+        if before is None:
+            return f"{authored}: {after.amount:g}"
         return f"{authored}: {before.amount:g} → {after.amount:g}"
     if before is None or after is None:
         return f"{authored} → {shaped}"

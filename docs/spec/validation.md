@@ -301,6 +301,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `held_without_effort` | line | weeks, the held load, the exposure refs (`prescription.md`, **A load held unread**) | `null` |
 | `rpe_ceiling_unchecked` | line | cap, clipped load (as the rack step leaves it, the load the line prescribes), anchor exposure ref; the params hash covers the cap only | rn:autoregulation.6 |
 | `pin_load_capped` | line | the pinned load, the prescribed load (as the rack step leaves it), ceiling kind (illness, light week, niggle: the RPE ceiling that lowered the pin; a return band's is `return_band_disagrees`), RPE cap, ref (the niggle, else none), outcome (`no_effect` when the line prescribes what it would without the pin, else `reduced`); the params hash covers every param but the prescribed load | `null` |
+| `pin_load_no_effect` | line | the pinned load, the line's load mode (`bodyweight`, `duration` or `distance`: the line bears no load for the pin to set) | `null` |
 | `unexplained_drift` | line | last prescription, this prescription, delta | `null` |
 | `session_drop_suggested` | session | reason (`status_span`, `quality_stack`; `week.md` defines the stack), evidence refs; the params hash covers the reason only | `quality_stack` rn:concurrent-training.4 and .5; `status_span` `null` |
 | `dose_under_target` | week | muscle, target, the four weekly figures (`week.md`) | rn:volume-frequency.1 |

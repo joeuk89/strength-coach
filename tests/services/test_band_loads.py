@@ -12,8 +12,9 @@ from support.program_drafts import a_ladder_line, a_line, a_rung, a_session
 from support.programs import a_config, a_goal
 
 from coach.core.goal import Milestone, Target
-from coach.core.prescription import LinePrescription
+from coach.core.prescription import LinePrescription, PlanOverride
 from coach.core.units import KG_PER_LB
+from coach.render.approval_prompt import approval_prompt
 from coach.services.plan_apply import DryRun, dry_run
 from coach.services.plan_draft import plan_draft
 from coach.services.progress import progress
@@ -87,6 +88,10 @@ text = "The athlete asked for it."
 """
 
 
+def prompt_of(run: DryRun) -> list[str]:
+    return approval_prompt(run.summary, run.actions, run.write_plan_hash, units="lb").splitlines()
+
+
 @pytest.mark.parametrize(("last_reps", "load"), [(5, 40), (4, 60)], ids=["hit", "short"])
 def test_a_band_ladder_logged_in_hevy_moves_on_its_logged_band(last_reps: int, load: float) -> None:
     conn = training(LADDER)
@@ -127,6 +132,56 @@ def test_a_band_rung_of_an_exercise_ladder_keeps_its_load_once_logged() -> None:
     assert line.derived_from == "exposure:h-2026-10-31/band_pull_up"
     assert line.groups[0].load is not None
     assert (line.groups[0].load.amount, line.groups[0].load.mode) == (20, "band")
+
+
+def test_a_pin_on_a_bodyweight_line_warns_in_the_draft_and_the_dry_run() -> None:
+    conn = training(a_line("pull_up", sets=SETS, start_load=None))
+
+    drafted = plan_draft(
+        conn,
+        config=a_config(),
+        kits=(kit_files(),),
+        clock=FixedClock(),
+        week=NEXT_MONDAY,
+        overrides=(
+            PlanOverride(
+                "pin_load",
+                "lower",
+                "pull_up",
+                params={"load": 40.0},
+                because="coach_judgement",
+                text="The athlete asked for it.",
+            ),
+        ),
+    )
+    run = dry(conn, pin(40, "pull_up"))
+
+    [flag] = run.flags
+    assert flag.key in [f.key for f in drafted.draft.flags]
+    assert (flag.key, flag.severity) == (
+        "pin_load_no_effect@line:2026-11-02/lower/pull_up",
+        "warning",
+    )
+    assert "the pinned 40 has no effect" in flag.message
+    assert any(
+        line.startswith("  pin_load lower/pull_up ")
+        and line.endswith(" · no effect: the line bears no load")
+        for line in prompt_of(run)
+    )
+
+
+def test_the_prompt_marks_a_pin_on_a_ladder_standing_on_an_unloaded_later_rung() -> None:
+    rungs = (a_rung(sets=SETS), a_rung("chin_up", sets=SETS))
+    conn = training(a_ladder_line("pull_up", *rungs))
+    decision = (
+        '[[decision]]\nkind = "ladder_rung"\nsession = "lower"\nexercise = "pull_up"\nrung = 2\n'
+        'because = "progress"\ntext = "Clean sets; the athlete said yes."\n'
+    )
+    record(conn, decision.encode(), file="d.toml", clock=FixedClock())
+
+    lines = prompt_of(dry(conn, pin(40, "pull_up")))
+
+    assert any(line.endswith(" · no effect: the line bears no load") for line in lines)
 
 
 def test_the_exposures_view_shows_the_least_assistance_of_a_band_on_a_ladder() -> None:

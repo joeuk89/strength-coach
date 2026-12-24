@@ -114,6 +114,14 @@ def test_a_pin_on_a_logged_band_ladder_sets_the_load() -> None:
     assert codes(line) == []
 
 
+def test_a_pin_sets_the_load_where_the_last_band_exposure_logged_no_weight() -> None:
+    line = derive(LADDER, logged(*[(None, 5, 8)] * 3), overrides=(pin(40),))
+
+    assert load_of(line) == Load(40, "band")
+    assert line.change == "3×5 @8: 40"
+    assert codes(line) == []
+
+
 @pytest.mark.parametrize(("on", "rung"), [("2026-10-14", 40), ("2026-10-05", 60)])
 def test_a_return_band_steps_a_band_ladder_back_towards_more_assistance(
     on: str, rung: float
@@ -206,3 +214,31 @@ def test_a_band_load_gives_no_e1rm() -> None:
 
     assert set_e1rm(exposure.sets[0]) is None
     assert e1rm([exposure], BAND, datetime.date(2026, 11, 2)) is None
+
+
+BODYWEIGHT = a_line("pull_up", working(3, 5))
+
+
+def bodyweight_logged() -> Exposure:
+    return an_exposure(
+        "2026-10-26",
+        *[(None, 5, 8)] * 3,
+        exercise_id="pull_up",
+        mode="bodyweight",
+        session_id="lower",
+    )
+
+
+@pytest.mark.parametrize("exposures", [(), (bodyweight_logged(),)], ids=["opening", "logged"])
+def test_a_pin_on_a_line_that_bears_no_load_warns_and_names_the_pinned_load(
+    exposures: tuple[Exposure, ...],
+) -> None:
+    line = derive(BODYWEIGHT, *exposures, overrides=(pin(40, "pull_up"),))
+
+    flag = flag_of(line, "pin_load_no_effect")
+    assert load_of(line) is None
+    assert (flag.severity, dict(flag.params)) == (
+        "warning",
+        {"load": 40, "load_mode": "bodyweight"},
+    )
+    assert flag.message == "the pinned 40 has no effect: pull_up is bodyweight and bears no load"

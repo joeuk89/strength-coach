@@ -258,7 +258,7 @@ session in a minimum week still takes its return bands, illness caps and niggle 
 | # | Step | Reads | Does |
 | --- | --- | --- | --- |
 | 1 | `scheme` | the anchor, the version's line | the move above |
-| 2 | `override` | the plan's line override | `swap_exercise` re-runs step 1 on the other exercise; `pin_load` replaces the working load (grid and ceilings still apply); `hold` repeats the anchor's dose; `restate_sets` replaces the set groups; `drop_line` ends the line |
+| 2 | `override` | the plan's line override | `swap_exercise` re-runs step 1 on the other exercise; `pin_load` sets the working load of a load-bearing line, whether or not the anchor logged one (grid and ceilings still apply), and on any other line warns `pin_load_no_effect`; `hold` repeats the anchor's dose; `restate_sets` replaces the set groups; `drop_line` ends the line |
 | 3 | `decision` | override Decisions in force on the planned date | the same kinds; the plan's override wins on the same kind and line |
 | 4 | `cut` | the lift's days off, the plan's `light_week` override | exactly one of: the return band, the light cut, nothing (below) |
 | 5 | `niggle` | open Niggles | constraints, strictest binds (below) |
@@ -418,7 +418,8 @@ reps cut to fit the model. With no usable e1RM the load
 is clipped to the anchor's top load and the line warns `rpe_ceiling_unchecked`, quoting the
 load as the rack step leaves it. No `pin_load` lifts a line above an RPE ceiling: a pin the
 illness, light-week or niggle cap lowers warns `pin_load_capped`, saying whether the pin was
-reduced or had no effect, and the approval prompt marks the pin the same way.
+reduced or had no effect, and the approval prompt marks the pin the same way. It marks a
+`pin_load_no_effect` pin as having no effect too.
 
 ### The test set
 
@@ -483,7 +484,7 @@ Per line, in the `plan draft` envelope and the `plan apply --dry-run` envelope:
 | `derived_from` | `exposure:<workout>/<exercise>` or `start_load` |
 | `steps` | the derivation steps, in pipeline order, only those that changed something or found a ceiling not binding |
 | `flags` | the line's violations and warnings, `validation.md`'s shape |
-| `change` | one string, `4×6–8 @8: 120 → 125`, `held`, `first prescription`, `reset 120 → 107.5`; a `top_backoff` top the e1RM moved adds the e1RM and its exposure's date and session, `1×5 @8 + 4×5: 117.5 → 120 (e1RM 150 from 2026-10-13, pt-chest-back)`, whatever the later steps did to the load (the session is left out for a workout that matched none) |
+| `change` | one string, `4×6–8 @8: 120 → 125`, `4×8 @8: 40` (a pin where the anchor logged no load), `held`, `first prescription`, `reset 120 → 107.5`; a `top_backoff` top the e1RM moved adds the e1RM and its exposure's date and session, `1×5 @8 + 4×5: 117.5 → 120 (e1RM 150 from 2026-10-13, pt-chest-back)`, whatever the later steps did to the load (the session is left out for a workout that matched none) |
 
 No prose rationale. The `plan-week` skill judges only lines carrying a flag or an override and
 shows the rest; its coaching questions are `skills.md`'s. `unexplained_drift` is the
