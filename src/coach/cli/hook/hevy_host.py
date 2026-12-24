@@ -75,12 +75,9 @@ PATH_AT = re.compile(PATH)
 PATH_PATTERN = re.compile(r"[{}\[\]*$`]")
 ESCAPED = re.compile(r"\\(.)", re.S)
 PATTERN_MARKS = re.compile(r"[{},]")
-IN_VARIABLE = re.compile(
-    r"\\."
-    r"|(?P<quoted>\$'(?:\\.|[^'\\])*+'|'[^']*'|\"(?:\\.|[^\"\\])*+\")"
-    r"|(?P<opened>\$\{)|(?P<closed>\})",
-    re.S,
-)
+ESCAPED_OR_QUOTED = r"\\.|(?P<quoted>\$'(?:\\.|[^'\\])*+'|'[^']*'|\"(?:\\.|[^\"\\])*+\")"
+IN_TEXT = re.compile(ESCAPED_OR_QUOTED, re.S)
+IN_VARIABLE = re.compile(rf"{ESCAPED_OR_QUOTED}|(?P<opened>\$\{{)|(?P<closed>\}})", re.S)
 QUOTE_OR_ESCAPE = re.compile(r"\\(.)|['\"]", re.S)
 SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
 VARIABLE = re.compile(r"\$(?:[A-Za-z_]\w*|[\d@*#?!$-])")
@@ -126,17 +123,33 @@ def hevy_url_argument(word: str, hevy_named: bool) -> list[HevyCall]:
 def without_hidden_braces(text: str) -> list[str]:
     """`text` without the braces and commas that an escape or a quote keeps out of its patterns.
 
-    There are two readings, because inside double quotes a `'` can be a plain letter. Neither is
-    safe to read alone: read each as well as `text`.
+    There are three readings: the escaped ones dropped, then also the quoted ones in each `${...}`,
+    or also each quoted brace with no partner in its quotes. They differ because inside double
+    quotes a `'` can be a plain letter, and because curl expands a whole pattern that is quoted.
+    None is safe to read alone: read each as well as `text`.
     """
     escapes_dropped = ESCAPED.sub(
         lambda match: "" if match.group(1) in "{}," else match.group(), text
     )
-    readings = dict.fromkeys((escapes_dropped, _without_quoted_braces(escapes_dropped)))
+    readings = dict.fromkeys(
+        (
+            escapes_dropped,
+            _without_quoted_braces_in_variables(escapes_dropped),
+            IN_TEXT.sub(_without_unpaired_braces, escapes_dropped),
+        )
+    )
     return [reading for reading in readings if reading != text]
 
 
-def _without_quoted_braces(text: str) -> str:
+def _without_unpaired_braces(match: re.Match[str]) -> str:
+    quoted = match.group("quoted")
+    if not quoted:
+        return match.group()
+    paired = _closed_braces(quoted)
+    return "".join(char for index, char in enumerate(quoted) if char not in "{}" or index in paired)
+
+
+def _without_quoted_braces_in_variables(text: str) -> str:
     """`text` without the braces and commas in the quoted parts of each `${...}`."""
     out: list[str] = []
     index = 0

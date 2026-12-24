@@ -502,6 +502,12 @@ HIDDEN_BRACES = [
     r"H=https://api.hevyapp.com; curl ${H%\}*}/v1/workouts",
     """H=https://api.hevyapp.com; curl "${H%'}x'*}/v1/workouts\"""",
     r"curl https://api.hevyapp.{\}x,com}/v1/workouts",
+    'curl https://api.hevyapp.{"}x",com}/v1/workouts',
+    "curl https://api.hevyapp.{'{',com}/v1/workouts",
+    "curl https://api.{'}',hevyapp}.com/v1/workouts",
+    "curl https://api.hevyapp.{$'\\'}x',com}/v1/workouts",
+    """curl https://api.hevyapp.{"it's}x",com}/v1/workouts -H 'a: b'""",
+    'curl "https://{api,x}.hevyapp."{"}x",com}/v1/workouts',
 ]
 
 
@@ -512,6 +518,7 @@ HIDDEN_BRACES = [
         r"bash -c 'H=com; curl https://api.hevyapp.${H%\}*}/v1/workouts'",
         r'H=com; bash -c "curl https://api.hevyapp.${H%\}*}/v1/workouts"',
         'H=com; bash -c "curl https://api.hevyapp.${H%"}x"*}/v1/workouts"',
+        """bash -c 'curl https://api.hevyapp.{"}x",com}/v1/workouts'""",
     ],
 )
 def test_a_hevy_host_with_an_escaped_or_quoted_brace_in_its_pattern_is_denied(
@@ -536,6 +543,8 @@ def test_a_hevy_host_with_an_escaped_or_quoted_brace_in_its_pattern_is_denied(
         r"curl -o ${OUT%\}*} https://example.com/hevy",
         r"grep -r https://api.hevyapp.${H%\}*}/v1/workouts docs",
         "curl https://api.hevyapp.{org,net}/v1/workouts",
+        "curl 'https://api.hevyapp.{org,net}/v1/workouts'",
+        'curl https://api.hevyapp.{"}x",org}/v1/workouts',
         "curl https://api.hevyapp.co[a-l]/v1/workouts",
         "curl 'https://api.hevyapp.co[b-z:2]/v1/workouts'",
         "curl https://api.hevyapp.{com}.example.com/v1/workouts",
@@ -607,6 +616,7 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         " https://$H/%" + "25" * 40_000 + "2f",
         r"${H%\}" * 20_000,
         "${H%'}'}" * 10_000,
+        "{'}',a}" * 10_000,
     ],
     ids=[
         "nested",
@@ -623,7 +633,8 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "urls with no path",
         "percent signs",
         "escaped braces",
-        "quoted braces",
+        "quoted braces in variables",
+        "quoted braces in patterns",
     ],
 )
 def test_a_huge_pattern_beside_a_pattern_for_the_hevy_host_is_still_denied(pattern: str) -> None:
