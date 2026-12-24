@@ -35,6 +35,9 @@ show. One message; follow up only for a gap that blocks the design.
   double progression elsewhere, a ladder while a lift is assisted. A coarse rack, a new lift or
   a technique lift stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
+- **Line weeks.** `weeks = ["D"]` runs a line only in those rotation weeks: a heavy single once a
+  rotation, or accessories that alternate. The rest of the session stays weekly and keeps its
+  history, so never copy a session to vary one line.
 - **Ladders.** A line with no load to add whose next step is a different exercise or a harder
   way of doing the same one gets an `exercise_ladder`; a loaded lift moves through its scheme and
   the cadence signals. Rungs may share an exercise when they differ in `sets` or `cues`: tempo is

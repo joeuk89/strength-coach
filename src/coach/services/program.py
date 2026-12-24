@@ -73,6 +73,7 @@ class ShowResult:
     because: str
     sessions: tuple[tuple[str, int], ...]
     ladders: tuple[ShownLadder, ...] = ()
+    line_weeks: tuple[tuple[LineRef, tuple[str, ...]], ...] = ()
 
 
 def adopt(
@@ -230,6 +231,12 @@ def show(conn: Connection, *, units: Units, zone: datetime.tzinfo) -> ShowResult
             for session in version.form.sessions
             for line in session.lines
             if (ladder := line.ladder) is not None
+        ),
+        line_weeks=tuple(
+            (LineRef(session.id, line.exercise), line.weeks)
+            for session in version.form.sessions
+            for line in session.lines
+            if line.weeks is not None
         ),
     )
 
