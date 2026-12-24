@@ -47,6 +47,11 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
 - **Long view.** At a light check-in it is for noticing, not for changing the program: mention
   what bears on the week, ask only what it asks and leave the rest for the program review.
+- **Stalls.** A stalled priority lift shows its `next` stall step and when it is due. Once it is,
+  agree it and record it as a `stall_step` Decision; skip or repeat one only with a reason.
+  `check` confirms the trend and asks about sleep, fatigue and food; the others change the
+  program. `falling`: settle recovery first, with a light week if needed. `holding`: say so and
+  offer no step.
 - **Program review.** On a deep tier, say why from the header's `reasons`, then read the deep
   tier's `progress` against the Goal and its `why`. End in one of two outcomes and state it in the
   read: keep the program, or name the changes, which the `program` skill then makes.

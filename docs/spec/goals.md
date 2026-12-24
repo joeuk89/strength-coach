@@ -264,6 +264,7 @@ Compact summary by default; `--full` adds per-line history.
 | Section | Content |
 | --- | --- |
 | Priority lifts | per lift: e1RM now, change over the closed block and over the last three, best load for reps, the scheme, stall streak and resets under the current scheme, cadence signal if any. The scheme, the date it took over, the stall streak and resets all read the lift's first line in a session that is not a `practice`; an `exercise_ladder` line's stall streak reads its standing rung's exercise. A lift on two such lines shows the first one's resets, per lift, under the current scheme. A lift only on a `practice` line shows no scheme, and a stall streak and resets of 0 |
+| Stalls | on a priority lift with a stall open, `stall`: the day it opened, its state, the stall steps taken in it and the one that comes next with the day it is due from; and `stall_steps`, every stall step taken, on any lift and in any stall, with its date and reason (**Stall steps**) |
 | Milestones | per milestone: distance (load, reps or ×BW to go) or the date reached |
 | Next steps | per open next step: what it waits for, the first day its condition was met with the value that met it, or how far it has to go, or why the engine cannot tell |
 | Ladders | per `exercise_ladder` line (ADR 0023): the standing rung, the exposures toward its criterion that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), whether it is met and whether an acknowledgement holds the offer (`held`); the same rows as the check-in card's Ladders field |
@@ -332,6 +333,42 @@ Two signals that look like a stall and are not: RPE rising at a held load on man
 fatigue, answered by the deload policy; RPE rising or pain on one line is technique or a
 niggle, answered by a swap or a Niggle, never a scheme.
 
+### Stall steps
+
+A priority lift with an open `stall_streak` (`prescription.md`, **Stalls**) is worked through one
+step at a time. The order is the coaches' (rn:progression-methods §4, `program-practice.md`); three
+weeks a step is opinion.
+
+| Step | What the coach does |
+| --- | --- |
+| `check` | confirms the trend and asks about sleep, fatigue and diet; the program does not change |
+| `sets` | changes the number of sets on the lift |
+| `variation` | adds a variation of the lift, chosen with the athlete |
+| `last_resort` | swaps the exercise, or changes the scheme as **Response to a cadence signal** allows |
+
+A step taken is a `stall_step` Decision on the lift with its reason (`overrides.md`). Nothing is
+applied on its own: the change itself goes through the plan or the program version. The engine
+derives the rest, and the card's long view and `coach progress` show it.
+
+- **Next** is the first step on a new stall, due from the day the stall opened, then the step after
+  the newest one taken, due once that one has had three **ordinary weeks**: 21 days from its date,
+  not counting a day in a light, return, break, minimum or one-off week. A week still to come counts
+  as ordinary. The coach skips or repeats a step by recording it with a reason. After
+  `last_resort` no stall step is left.
+- **A gain ends the steps**, and the next stall starts at `check`. A gain is an exposure above the
+  level the lift stalled at, on the scheme's metric, or on `linear` one that is no miss. A dip and
+  the climb back to that level are not a gain, so a noisy lift keeps its place. An exposure with
+  more sets than the stalled one is read over as many as that one had, since the added set is the
+  `sets` step itself. The streak also starts clean on a `redesign`, a new scheme or a new rung, and
+  the steps with it.
+- **`state`** is `falling` when the e1RM at the end of the streak is lower than at its start, each
+  exposure on its own e1RM since the 42-day one would hide it, or on the scheme's metric for a lift
+  with no e1RM. The coach settles recovery first, with a light week if needed, before any other
+  step. Otherwise, with a `deficit` Phase open, it is `holding`, and no stall step is offered: holding
+  strength is what the deficit asks. Otherwise it is `flat`.
+
+A lift that is not a priority lift has no stall steps, and `record` refuses one.
+
 ### Other flags the Goal and Phase raise
 
 | Code | Raised by | Scope | Params |
@@ -351,7 +388,7 @@ are each skill's own Judge, which carries its column in its own words inside its
 | Moment | `hypertrophy` | priority lifts and `strength` | `maintenance` |
 | --- | --- | --- | --- |
 | `check-in` asks | nothing the log answers: a lift only where its log cannot answer or does not add up (`check-in.md`, the Lifts row); soreness and niggles | as `hypertrophy`, the priority lifts leading the rows | as `hypertrophy` |
-| `plan-week` judges | dose attainment against target; a flat line early in a block wants sets (`restate_sets`), late wants the deload | e1RM trend on each priority lift; fatigue against the RIR cap; a flat block is normal, not a crisis | nothing weekly beyond the recovery ceilings |
+| `plan-week` judges | dose attainment against target; a flat line early in a block wants sets (`restate_sets`), late wants the deload | e1RM trend on each priority lift; fatigue against the RIR cap; a stalled one by its current stall step | nothing weekly beyond the recovery ceilings |
 | `plan-week` explains a line as | last week's reps at the authored RPE, from the derivation steps | e1RM times the scheme | held |
 | `program` at the boundary | reads `coach progress`: dose achieved, muscles behind target, cadence signals; proposes next block's sets and any swap, never a scheme change on a stalled `double_progression` line | reads `coach progress`: e1RM over three blocks, milestones, cadence signals; proposes scheme changes on signalled lifts per **Response to a cadence signal**, a test week result as the training max | whether to return to the Goal's emphasis |
 | `onboard` and `program` write | the Goal, the Phase and the `why`; the long-term direction in the profile prose | | |

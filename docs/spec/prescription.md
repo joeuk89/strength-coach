@@ -297,6 +297,9 @@ and `cadence_slow` relies on it surviving the Block boundary (`goals.md`). The m
 | `top_backoff` | e1RM | none: the model holds the top set |
 | `wave_531` | the rep-out's e1RM (counts fall wave to wave by design) | none: `training_max_due` or `rep_range_missed` says what happened |
 
+A stalled priority lift is answered one step at a time (`goals.md`, **Stall steps**); the steps
+change nothing about when `stall_streak` is raised.
+
 A stall is a warning the agent judges within the block; the scheme may change only at the block
 boundary (`goals.md`, **Response to a cadence signal**). RPE rising at a held load on many lines
 is fatigue, not a stall, and is the deload policy's.

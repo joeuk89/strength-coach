@@ -27,8 +27,10 @@ or delete it; after adding overrides, `coach plan draft --refresh <path>` adds t
 warning recurring unchanged takes a standing `leave_warning` Decision, its key undated.
 - **Stalls.** `stall_streak` wants `hold`, `restate_sets` or `swap_exercise`, chosen by the
   emphasis. Under hypertrophy, read dose against target: a flat line early in a block wants sets,
-  late it wants the deload. On a priority lift, read the e1RM trend, not the week; a flat block
-  is normal, not a crisis, and a new scheme is the program version's question, not this week's.
+  late it wants the deload. On a priority lift, answer with its current stall step, not a choice of
+  the three. `stall` in `coach progress` gives it: the newest taken, or `next` once due. `check`
+  holds the line, `sets` restates them, and the later ones are the program version's. `falling`:
+  settle recovery first. `holding`: hold.
 - **Rungs.** `rung_met`: the standing rung met its criterion and the next is offered. Ask the
   athlete in training terms; on their yes record a `ladder_rung` Decision naming the next rung,
   reason `progress`, or acknowledge the warning with the reason to hold. Never move a rung by
@@ -89,4 +91,5 @@ Run the verb's dry run and tell the athlete what it will record, every load quot
 nothing of the system named; they say yes before the verb records it.
 
 ## Verbs
-`coach status`, `coach plan draft`, `coach plan apply`, `coach query`, `coach record`
+`coach status`, `coach plan draft`, `coach plan apply`, `coach progress`, `coach query`,
+`coach record`

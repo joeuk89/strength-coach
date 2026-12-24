@@ -236,6 +236,11 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
 - **Long view.** At a light check-in it is for noticing, not for changing the program: mention
   what bears on the week, ask only what it asks and leave the rest for the program review.
+- **Stalls.** A stalled priority lift shows its `next` stall step and when it is due. Once it is,
+  agree it and record it as a `stall_step` Decision; skip or repeat one only with a reason.
+  `check` confirms the trend and asks about sleep, fatigue and food; the others change the
+  program. `falling`: settle recovery first, with a light week if needed. `holding`: say so and
+  offer no step.
 - **Program review.** On a deep tier, say why from the header's `reasons`, then read the deep
   tier's `progress` against the Goal and its `why`. End in one of two outcomes and state it in the
   read: keep the program, or name the changes, which the `program` skill then makes.
@@ -319,6 +324,9 @@ One message; follow up only for a gap that blocks the design.
   Decision citing the flag. A stalled double-progression line wants sets, a swap or a new rep
   range, never a new scheme. RPE rising everywhere is fatigue for the deload policy; on one
   line it is technique or a niggle.
+- **Stall steps.** On a stalled priority lift, make the change its due stall step names: `sets`,
+  then a `variation`, and only as the `last_resort` a swap, or a new scheme a signal lists.
+  Record it as a `stall_step` Decision with the reason.
 - **Emphasis and Phase.** The Goal's kind unless this block serves it better another way
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
