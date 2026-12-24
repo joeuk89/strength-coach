@@ -170,6 +170,14 @@ def test_a_scheme_param_takes_its_type_from_the_schemes_registry() -> None:
     assert top_backoff["additionalProperties"] is False
 
 
+def test_the_assistance_ladder_scheme_carries_back_off_rungs_as_an_optional_whole_number() -> None:
+    line = draft_of("program adopt")["schema"]["properties"]["session"]["items"]["properties"]
+    ladder = scheme_branch(line["line"]["items"]["properties"]["scheme"], "assistance_ladder")
+
+    assert ladder["properties"]["back_off_rungs"] == {"type": "integer", "minimum": 1}
+    assert ladder["required"] == ["name", "rungs"]
+
+
 def test_the_record_schema_holds_every_record_kind_but_the_check_in_only_ones() -> None:
     record_tables = set(draft_of("record")["schema"]["properties"])
     check_in_tables = set(draft_of("checkin record")["schema"]["properties"])

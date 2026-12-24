@@ -27,6 +27,7 @@ from coach.core.flag import Flag
 from coach.core.lift_doubts import (
     ANSWERED_BY_REPAIR,
     EXPOSURES_DISAGREE,
+    LOAD_TOO_HEAVY,
     LiftDoubt,
     LoggedLine,
     lift_doubts,
@@ -404,6 +405,8 @@ def lifts(
 def _doubt_ask(doubt: LiftDoubt) -> Ask:
     if doubt.reason in ANSWERED_BY_REPAIR:
         exposures = [quote for line in doubt.lines for quote in _repairable_quotes(line)]
+    elif doubt.reason == LOAD_TOO_HEAVY:
+        exposures = [_top_quoted(line) for line in doubt.lines]
     else:
         with_e1rm = doubt.reason == EXPOSURES_DISAGREE
         exposures = [_quoted(line, with_e1rm=with_e1rm) for line in doubt.lines]
@@ -451,6 +454,16 @@ def _quoted(line: LoggedLine, *, with_e1rm: bool) -> dict[str, object]:
         e1rm = line.e1rm
         quote["e1rm"] = None if e1rm is None else e1rm.amount
     return quote
+
+
+def _top_quoted(line: LoggedLine) -> dict[str, object]:
+    """The top set alone, beside the one prescribed for it."""
+    return {
+        "session": line.session_id,
+        "date": line.date.isoformat(),
+        "logged": [] if line.top is None else [_logged_row(line.top.logged)],
+        "prescribed": [_prescribed_row(t) for t in line.line.targets[:1]],
+    }
 
 
 def _logged_row(s: ExposureSet) -> dict[str, object]:

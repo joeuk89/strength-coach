@@ -1,12 +1,14 @@
 import datetime
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from support.check_in_cards import field_of, opened
+import pytest
+from support.check_in_cards import FIRST_SUNDAY, field_of, opened
 from support.closed_weeks import a_planned_squat_week, monday
 from support.history import a_logged_workout, an_annotation
 from support.plans import (
     a_frozen_prescription,
+    a_plan_override,
     a_squat_program,
     an_approved_plan,
     squat_logged,
@@ -32,20 +34,28 @@ TOP_BACKOFF_FROZEN = [
 ]
 
 
-def a_top_backoff_week() -> Connection:
-    """`lower` on Monday: the squat's top set of 5 at RPE 8 and 225 lb, three back-offs of 5 at
-    RPE 7 and 190 lb."""
-    conn = a_squat_program(a_session("lower", TOP_BACKOFF))
-    plan_id = an_approved_plan(conn, monday(0))
+def a_top_backoff_plan(
+    conn: Connection, week: str, *, steps: Sequence[Mapping[str, object]] = ()
+) -> str:
+    plan_id = an_approved_plan(conn, week)
     a_frozen_prescription(
         conn,
         plan_id,
         "lower",
-        monday(0),
+        week,
         "bb_back_squat",
         set_groups=TOP_BACKOFF_FROZEN,
         change="derived",
+        steps=steps,
     )
+    return plan_id
+
+
+def a_top_backoff_week(*, steps: Sequence[Mapping[str, object]] = ()) -> Connection:
+    """`lower` on Monday: the squat's top set of 5 at RPE 8 and 225 lb, three back-offs of 5 at
+    RPE 7 and 190 lb."""
+    conn = a_squat_program(a_session("lower", TOP_BACKOFF))
+    a_top_backoff_plan(conn, monday(0), steps=steps)
     return conn
 
 
@@ -59,8 +69,8 @@ def prescribed(*groups: tuple[int, int, float, float | None]) -> list[dict[str, 
     ]
 
 
-def lift_asks(conn: Connection) -> Sequence[Ask]:
-    return [a for a in field_of(opened(conn), "lifts").asks if a.kind != "soreness_and_niggles"]
+def lift_asks(conn: Connection, on: datetime.date = FIRST_SUNDAY) -> Sequence[Ask]:
+    return [a for a in field_of(opened(conn, on), "lifts").asks if a.kind != "soreness_and_niggles"]
 
 
 def test_a_week_logged_with_an_rpe_on_every_set_asks_only_soreness_and_niggles() -> None:
@@ -254,3 +264,63 @@ def test_a_line_a_return_band_capped_reads_no_rpe_gap() -> None:
 
     assert lift_asks(conn) == []
     assert "under_authored_rpe" not in squat_row(conn)
+
+
+def too_heavy_ask(on: str, logged: tuple[float, int, float]) -> Ask:
+    return Ask(
+        "lift_doubt",
+        "exercise:bb_back_squat",
+        reason="load_too_heavy",
+        params={
+            "exposures": [
+                {
+                    "session": "lower",
+                    "date": on,
+                    "logged": sets(logged),
+                    "prescribed": prescribed((5, 5, 8, 225)),
+                }
+            ]
+        },
+    )
+
+
+@pytest.mark.parametrize("top", [(225, 5, 9.5), (225, 3, 8)])
+def test_a_top_set_too_heavy_asks_quoting_it_and_what_was_prescribed(
+    top: tuple[float, int, float],
+) -> None:
+    conn = a_top_backoff_week()
+    squat_logged(conn, "h-1", monday(0), top, *[(190, 5, 7)] * 3)
+
+    assert lift_asks(conn) == [too_heavy_ask(monday(0), top)]
+
+
+def test_a_top_set_one_rpe_over_asks_nothing() -> None:
+    conn = a_top_backoff_week()
+    squat_logged(conn, "h-1", monday(0), (225, 5, 9), *[(190, 5, 7)] * 3)
+
+    assert lift_asks(conn) == []
+
+
+def test_a_top_set_too_heavy_in_a_light_week_asks_nothing() -> None:
+    conn = a_top_backoff_week()
+    a_plan_override(conn, f"wp-{monday(0)}", "light_week", None, None)
+    squat_logged(conn, "h-1", monday(0), (225, 5, 10), *[(190, 5, 7)] * 3)
+
+    assert lift_asks(conn) == []
+
+
+def test_a_top_set_too_heavy_on_a_line_that_took_a_return_band_asks_nothing() -> None:
+    conn = a_top_backoff_week(steps=[{"cause": "return_band", "value": 0.95}])
+    squat_logged(conn, "h-1", monday(0), (225, 5, 10), *[(190, 5, 7)] * 3)
+
+    assert lift_asks(conn) == []
+
+
+def test_a_window_of_two_weeks_asks_only_about_the_sessions_newest_top_set() -> None:
+    conn = a_top_backoff_week()
+    a_top_backoff_plan(conn, monday(1))
+    squat_logged(conn, "h-1", monday(0), (225, 5, 10), *[(190, 5, 7)] * 3)
+    squat_logged(conn, "h-2", monday(1), (225, 5, 8), *[(190, 5, 7)] * 3)
+
+    assert [a.reason for a in lift_asks(conn)] == ["load_too_heavy"]
+    assert lift_asks(conn, FIRST_SUNDAY + datetime.timedelta(weeks=1)) == []

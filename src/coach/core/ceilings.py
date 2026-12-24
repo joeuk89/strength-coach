@@ -11,6 +11,7 @@ from coach.core.exposure import Exposure
 from coach.core.load import Load, LoadMode
 from coach.core.prescription import DecisionInForce, NiggleConstraint, StatusSpan
 from coach.core.program.form import Number, Reps, SetGroup
+from coach.core.rack import Rack, round_to_rack
 
 ILLNESS = "illness"
 ILLNESS_RPE_CAP = 7
@@ -124,3 +125,11 @@ def _at_most(reps: Reps | None, most: int) -> Reps | None:
     if isinstance(reps, int):
         return min(reps, most)
     return reps
+
+
+def under_safety_ceiling(load: Load, ceiling: Number | None, rack: Rack) -> Load:
+    """`load`, or the rack row at or under the ceiling when that is lighter."""
+    if ceiling is None:
+        return load
+    limit = round_to_rack(rack, Load(ceiling, load.mode), "cut").load
+    return min(load, limit, key=lambda one: one.amount)

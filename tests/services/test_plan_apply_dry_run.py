@@ -1,8 +1,10 @@
+import datetime
 import tomllib
 from typing import Any, cast
 
 import pytest
 from support.clock import FixedClock
+from support.closed_weeks import a_planned_squat_week
 from support.history import a_status_span
 from support.kit_fixtures import kit_files
 from support.plan_drafts import a_plan_draft
@@ -14,6 +16,7 @@ from support.plans import (
     an_approved_plan,
     squat_logged,
 )
+from support.program_drafts import a_line, a_session
 from support.programs import a_config
 
 from coach.core.errors import Invalid
@@ -380,4 +383,38 @@ def test_a_pin_at_the_suggested_load_with_one_acknowledgement_passes_the_dry_run
 
     assert warning.params["suggested_load"] == 150
     assert [(f.code, f.left is not None) for f in dry.flags] == [("load_too_light", True)]
+    assert dry.write_plan_hash.startswith("sha256:")
+
+
+TOO_HEAVY = "load_too_heavy@line:2026-11-09/lower/bb_back_squat"
+PIN_115_LIGHTER = PIN_115.replace(
+    "Hold the squat under the last top set.", "The athlete took the lower load."
+)
+
+
+def test_a_pin_at_the_lighter_suggested_load_needs_only_the_one_acknowledgement() -> None:
+    top_backoff = a_line(
+        "bb_back_squat",
+        sets=[{"count": 1, "reps": 5, "rpe": 8}, {"count": 3, "reps": 5}],
+        scheme={"name": "top_backoff", "pct_of_top": 85},
+        start_load=100,
+    )
+    conn = a_squat_program(a_session("lower", top_backoff))
+    a_planned_squat_week(conn, "2026-11-02")
+    squat_logged(conn, "h-1", "2026-11-02", (125, 5, 10), *[(105, 5, 7)] * 3)
+    week = datetime.date(2026, 11, 9)
+    raised = run(conn, a_plan_draft(conn, overrides=PIN_115_LIGHTER, week=week))
+    warning = next(f for f in raised.flags if f.key == TOO_HEAVY)
+    because = 'because = "athlete_request"\n'
+    draft = a_plan_draft(
+        conn,
+        overrides=PIN_115_LIGHTER,
+        acknowledge=acknowledge(TOO_HEAVY, warning.params_hash, because),
+        week=week,
+    )
+
+    dry = run(conn, draft)
+
+    assert warning.params["suggested_load"] == 115
+    assert [(f.code, f.left is not None) for f in dry.flags] == [("load_too_heavy", True)]
     assert dry.write_plan_hash.startswith("sha256:")

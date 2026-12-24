@@ -217,13 +217,13 @@ def test_top_backoff_requires_rpe_on_the_top_group_alone() -> None:
     ("sets", "scheme"),
     [
         (
-            [{"count": 4, "reps": 8, "rpe": 8}, {"count": 1, "reps": 5, "rpe": 8}],
+            [{"count": 1, "reps": 5, "rpe": 9}, *[{"count": 1, "reps": 8, "rpe": 7}] * 2],
             {"name": "assistance_ladder", "rungs": [40, 30]},
         ),
         ([{"count": 5, "reps": 5}], {"name": "wave_531"}),
     ],
 )
-def test_the_ladder_takes_one_working_group_and_wave_531_count_only(
+def test_the_ladder_refuses_three_working_groups_and_wave_531_takes_count_only(
     sets: list[dict[str, Any]], scheme: dict[str, Any]
 ) -> None:
     exercise = "assisted_pull_up" if scheme["name"] == "assistance_ladder" else "bb_bench_press"
@@ -231,6 +231,59 @@ def test_the_ladder_takes_one_working_group_and_wave_531_count_only(
     assert keyed(one_line(exercise=exercise, sets=sets, scheme=scheme, start_load=40)) == [
         f"set_groups_off_scheme@line:push/{exercise}"
     ]
+
+
+TOP_AND_BACK_OFFS = [{"count": 1, "reps": [3, 5], "rpe": 9}, {"count": 2, "reps": [5, 8], "rpe": 7}]
+
+
+def a_banded_draft(sets: list[dict[str, Any]], **params: Any) -> dict[str, Any]:
+    band_pull_up = {
+        "name": "Band Pull Up",
+        "load_mode": "band",
+        "equipment_kind": "band",
+        "pattern": "vertical_pull",
+        "muscles": {"primary": ["lats"], "secondary": ["biceps"]},
+    }
+    line = a_line(
+        "band_pull_up",
+        sets=sets,
+        scheme={"name": "assistance_ladder", "rungs": [60, 40, 30], **params},
+        start_load=60,
+    )
+    return a_draft(a_session("push", line), exercise={"band_pull_up": band_pull_up})
+
+
+@pytest.mark.parametrize("params", [{}, {"back_off_rungs": 2}], ids=["default", "stated"])
+def test_a_ladder_line_takes_a_top_group_and_a_back_off_group(params: dict[str, Any]) -> None:
+    assert keyed(a_banded_draft(TOP_AND_BACK_OFFS, **params)) == []
+
+
+def test_back_off_rungs_without_a_back_off_group_names_the_param() -> None:
+    [flag] = flags_of(a_banded_draft(TOP_AND_BACK_OFFS[:1], back_off_rungs=1))
+
+    assert flag.key == "unknown_scheme@line:push/band_pull_up"
+    assert flag.params == {"scheme": "assistance_ladder", "param": "back_off_rungs"}
+    assert flag.message == "'back_off_rungs' needs a back-off group under assistance_ladder"
+
+
+@pytest.mark.parametrize("rungs", [0, 1.5])
+def test_back_off_rungs_is_a_whole_number_of_one_or_more(rungs: float) -> None:
+    [flag] = flags_of(a_banded_draft(TOP_AND_BACK_OFFS, back_off_rungs=rungs))
+
+    assert flag.params == {"scheme": "assistance_ladder", "param": "back_off_rungs"}
+
+
+@pytest.mark.parametrize("missing", [0, 1], ids=["top", "back-off"])
+def test_the_ladders_top_and_back_off_groups_both_need_an_rpe(missing: int) -> None:
+    sets = [
+        {k: v for k, v in group.items() if i != missing or k != "rpe"}
+        for i, group in enumerate(TOP_AND_BACK_OFFS)
+    ]
+
+    [flag] = flags_of(a_banded_draft(sets))
+
+    assert flag.key == "rpe_missing@line:push/band_pull_up"
+    assert flag.params["group_index"] == missing + 1
 
 
 def test_wave_531_with_count_only_and_hold_with_activation_only_pass() -> None:

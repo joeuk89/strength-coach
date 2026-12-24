@@ -277,9 +277,20 @@ def _logged_lines(
     """Each session's lines, then every exposure in the window no session took."""
     taken = {w for read in reads for w in read.outcome.workout_ids}
     return [
-        *(line for read in reads for line in logged_lines(read.outcome)),
+        *(
+            line
+            for read in reads
+            for line in logged_lines(
+                read.outcome, light_week=_in_light_week(log, read.outcome.workout_ids)
+            )
+        ),
         *(unmatched_line(e) for e in _trained(log, window) if e.workout_id not in taken),
     ]
+
+
+def _in_light_week(log: WeekLog, workout_ids: Sequence[str]) -> bool:
+    matches = (log.match_of(w) for w in workout_ids)
+    return any(match is not None and match.light_week for match in matches)
 
 
 def _top_set(exposure: Exposure, order: LoadOrder) -> ExposureSet:

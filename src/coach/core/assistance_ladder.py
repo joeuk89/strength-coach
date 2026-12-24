@@ -7,12 +7,14 @@ from collections.abc import Iterable, Sequence
 from typing import cast
 
 from coach.core.anchor import StartLoad, anchor
-from coach.core.exposure import Exposure
+from coach.core.cut import rungs_back
+from coach.core.exposure import Exposure, line_top_load
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.load import Load
 from coach.core.load_order import LoadOrder
 from coach.core.program.form import Line
 from coach.core.progression import judge
+from coach.core.scheme_params import number
 
 
 def rungs(line: Line) -> tuple[float, ...]:
@@ -34,9 +36,8 @@ def next_rung(rung: float, ladder: Sequence[float]) -> float | None:
 
 def logged_rung(line: Line, exposure: Exposure) -> Load | None:
     """The rung the exposure's top working load stands on; None where it logged no assistance."""
-    order = LoadOrder.of_line(line)
-    logged = exposure.top_load(order)
-    if logged is None or not order.assists(logged.mode):
+    logged = line_top_load(line, exposure)
+    if logged is None or not LoadOrder.of_line(line).assists(logged.mode):
         return None
     return Load(rung_of(logged.amount, rungs(line)), logged.mode)
 
@@ -61,6 +62,13 @@ def rungs_to_go(
             return sum(1 for r in ladder if r <= rung.amount) - int(hit)
     start = ladder[0] if line.start_load is None else rung_of(line.start_load, ladder)
     return sum(1 for r in ladder if r <= start)
+
+
+def back_off_load(top: Load, line: Line) -> Load:
+    """`back_off_rungs` easier than the top, stopping at the first rung and never harder than a
+    top that is itself easier than the ladder."""
+    back = rungs_back(rungs(line), top, int(number(line.scheme, "back_off_rungs")))
+    return LoadOrder.of_line(line).easier(back, top)
 
 
 def top_met(

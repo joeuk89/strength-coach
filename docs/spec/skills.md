@@ -33,6 +33,9 @@ lowering the pin to the prescribed load, removing it, or acknowledging the warni
 and `pin_load_no_effect` by removing the pin.
 It answers `load_too_light` on the athlete's yes with a `pin_load` at the suggested load or the
 load they name, and acknowledges the warning; the agent never invents the load.
+It answers `load_too_heavy` the same way, after asking whether the hard set was a one-off: for a
+one-off it acknowledges the warning and the load repeats. `check-in` asks first, at the card's
+`lift_doubt`.
 
 The illness cap ends on the athlete's word: after an illness, `check-in` and `plan-week` ask the
 athlete how long they need at reduced effort and record the answer as the `ill` span's
@@ -209,13 +212,15 @@ opening Hevy: name the session and day, quote what was logged (load, reps and RP
 state the exact doubt. On `effort_missing` (a timed carry or hold Hevy takes no RPE on), ask
 the effort once for the exercise, quoting each session's load, sets and seconds; one answer may
 cover them all or differ by day. Record it as a `repair` of `rpe` on each quoted set at its
-exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `skipped_line`,
-ask why the exercise was left out, naming the session, day and prescribed sets; when the ask
-lists an `unprescribed` exercise, ask whether it was the replacement. Record the answer as an
-athlete note `about` the exercise, the session named in its text. Follow up only for a gap that
-blocks the read or next week's plan. On a deep tier, settle every open niggle and follow-up with
-the athlete rather than carrying them. Keep, change or drop each next step (a follow-up with
-a condition); on a `condition_met` ask, ask whether it is met.
+exposure's `repair` target; on `rpe_missing`, only on the sets with no RPE. On `load_too_heavy`,
+quote the top set and what was prescribed, ask whether it was a one-off or too heavy, and record
+the answer as an athlete note `about` the exercise; the week's plan offers the lower load. On
+`skipped_line`, ask why the exercise was left out, naming the session, day and prescribed sets;
+when the ask lists an `unprescribed` exercise, ask whether it was the replacement. Record the
+answer as an athlete note `about` the exercise, the session named in its text. Follow up only for
+a gap that blocks the read or next week's plan. On a deep tier, settle every open niggle and
+follow-up with the athlete rather than carrying them. Keep, change or drop each next step (a
+follow-up with a condition); on a `condition_met` ask, ask whether it is met.
 
 ## Judge
 - **Readiness.** The athlete's own words and the Hevy notes on the card are the signal, and the card's
@@ -297,8 +302,9 @@ One message; follow up only for a gap that blocks the design.
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
   close. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
-  double progression elsewhere, a ladder while a lift is assisted. A coarse rack, a new lift or
-  a technique lift stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
+  double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
+  back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
+  stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
 - **Dose.** The filled targets open a block, they do not cap it. Raise a muscle the report shows
   behind and under target; leave what is growing alone. A deficit keeps the dose, a surplus can

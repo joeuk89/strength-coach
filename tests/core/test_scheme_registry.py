@@ -11,12 +11,15 @@ def test_linear_carries_its_two_params_with_their_registry_defaults() -> None:
     assert linear.rpe_on == "every_working"
 
 
-def test_the_assistance_ladder_drives_one_working_group_from_its_required_rungs() -> None:
+def test_the_assistance_ladder_requires_its_rungs_and_steps_back_offs_one_rung_by_default() -> None:
     ladder = SCHEMES.get("assistance_ladder")
 
-    assert [(p.name, p.required) for p in ladder.params] == [("rungs", True)]
+    assert ladder.describe()["params"] == [
+        {"name": "rungs", "type": "loads", "required": True},
+        {"name": "back_off_rungs", "type": "integer", "default": 1, "needs_back_off": True},
+    ]
     assert ladder.set_types == ("working",)
-    assert ladder.set_groups == "one_working"
+    assert ladder.set_groups == "one_or_top_then_backoff"
 
 
 def test_top_backoff_requires_rpe_on_the_top_group_only() -> None:

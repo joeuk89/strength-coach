@@ -100,6 +100,15 @@ class Line:
     def working_groups(self) -> tuple[SetGroup, ...]:
         return tuple(group for group in self.sets if group.working)
 
+    def judged_groups(self) -> tuple[SetGroup, ...]:
+        """The working groups the scheme judges: an `assistance_ladder`'s top group alone."""
+        working = self.working_groups()
+        return working[:1] if self.scheme.name == "assistance_ladder" else working
+
+    @property
+    def has_unjudged_back_offs(self) -> bool:
+        return len(self.judged_groups()) < len(self.working_groups())
+
     def runs_in(self, week: str) -> bool:
         return self.weeks is None or week in self.weeks
 

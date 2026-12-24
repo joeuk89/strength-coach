@@ -104,6 +104,21 @@ def test_a_band_ladder_logged_in_hevy_moves_on_its_logged_band(last_reps: int, l
     assert first_load(dry(conn)) == load
 
 
+def test_one_line_carries_a_top_band_and_its_back_offs_from_adopt_to_the_prompt() -> None:
+    top_and_back_offs = [
+        {"count": 1, "reps": [3, 5], "rpe": 9},
+        {"count": 2, "reps": [5, 8], "rpe": 7},
+    ]
+    scheme = {"name": "assistance_ladder", "rungs": [60, 40, 30], "back_off_rungs": 1}
+    conn = training({**LADDER, "sets": top_and_back_offs, "scheme": scheme})
+    log(conn, "2026-10-26", (40, 4), (60, 8), (60, 8))
+
+    run = dry(conn)
+
+    assert [g.get("load") for g in run.summary.sessions[0].lines[0].set_groups] == [40, 60]
+    assert "  band_pull_up 1×3–5 + 2×5–8 at 40 lb · held" in prompt_of(run)
+
+
 def test_the_plans_acknowledgement_leaves_ladder_top_on_a_finished_band_ladder() -> None:
     conn = training(LADDER)
     log(conn, "2026-10-26", *[(30, 5)] * 3)
