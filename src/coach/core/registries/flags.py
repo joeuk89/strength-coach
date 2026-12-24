@@ -206,6 +206,8 @@ VIOLATIONS = (
     ),
     violation("session_unscheduled", ("session",), ("session_id",), ("program adopt",)),
     violation("cadence_on_scheduled", ("session",), ("session_id", "cadence"), ("program adopt",)),
+    violation("line_weeks_unscheduled", ("line",), ("week", "scheduled_weeks"), ("program adopt",)),
+    violation("session_week_empty", ("session",), ("session_id", "week"), ("program adopt",)),
     violation("location_unknown", ("version", "session"), ("location",), ("program adopt",)),
     violation(
         "equipment_unsupplied", ("line",), ("equipment_kind", "location"), ("program adopt",)

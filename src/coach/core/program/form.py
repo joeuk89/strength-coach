@@ -86,6 +86,7 @@ class Line:
     cues: str | None = None
     start_load: Number | None = None
     superset: str | None = None
+    weeks: tuple[str, ...] | None = None
 
     @property
     def ladder(self) -> ExerciseLadder | None:
@@ -98,6 +99,9 @@ class Line:
 
     def working_groups(self) -> tuple[SetGroup, ...]:
         return tuple(group for group in self.sets if group.working)
+
+    def runs_in(self, week: str) -> bool:
+        return self.weeks is None or week in self.weeks
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,9 @@ class Session:
     scheme: SchemeRef | None = None
     estimated_sets: Mapping[str, int] | None = None
     lines: tuple[Line, ...] = ()
+
+    def lines_in(self, week: str) -> tuple[Line, ...]:
+        return tuple(line for line in self.lines if line.runs_in(week))
 
 
 @dataclass(frozen=True)
@@ -140,6 +147,10 @@ class Schedule:
 
     def scheduled(self) -> frozenset[str]:
         return frozenset(session for _, _, session in self.slots())
+
+    def weeks_of(self, session_id: str) -> tuple[str, ...]:
+        """The rotation weeks that schedule the session, in rotation order."""
+        return tuple(dict.fromkeys(week for week, _, id_ in self.slots() if id_ == session_id))
 
 
 @dataclass(frozen=True)
@@ -205,6 +216,12 @@ class ProgramForm:
 
     def session(self, id_: str) -> Session | None:
         return next((s for s in self.sessions if s.id == id_), None)
+
+    def lines_by_week(self, session: Session) -> tuple[tuple[Line, ...], ...]:
+        """The lines the session runs together in each of its rotation weeks; every line at once
+        outside the rotation."""
+        weeks = self.schedule.weeks_of(session.id)
+        return tuple(map(session.lines_in, weeks)) or (session.lines,)
 
     def locations(self) -> tuple[str, ...]:
         named = [self.location, *(s.location for s in self.sessions if s.location)]
@@ -273,6 +290,7 @@ def line_document(line: Line) -> dict[str, object]:
         "scheme": scheme_document(line.scheme),
         "start_load": line.start_load,
         "superset": line.superset,
+        "weeks": None if line.weeks is None else list(line.weeks),
     }
     document |= {key: value for key, value in optional.items() if value is not None}
     return document

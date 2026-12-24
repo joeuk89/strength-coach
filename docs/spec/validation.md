@@ -254,6 +254,8 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `duplicate_id` | version | session id or (session, exercise); a rung exercise counts once per line | unique ids; merging the duplicate lines | `null` |
 | `schedule_session_missing` | version | week, weekday, session id | a session with that id, or removing the slot | `null` |
 | `session_unscheduled` | session | session id | a slot in a rotation week, or a `cadence` | `null` |
+| `line_weeks_unscheduled` | line | the week named, the weeks that schedule the session | naming only weeks that schedule the session, or removing `weeks` | `null` |
+| `session_week_empty` | session | session id, week | a line that runs in that week, or removing the slot | `null` |
 | `cadence_on_scheduled` | session | session id, cadence | removing the cadence | `null` |
 | `location_unknown` | version, session | location | a `[location.<name>]` in `coach.toml` | `null` |
 | `equipment_unsupplied` | line | equipment kind, location | mapping the kind in the location's `implements` (`instance.md`), or another location or exercise | `null` |

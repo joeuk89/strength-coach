@@ -46,6 +46,7 @@ COUNT: Json = {"type": "integer", "minimum": 1}
 PERCENT: Json = {"type": "number", "minimum": 0, "maximum": 100}
 RPE: Json = {"type": "number", "exclusiveMinimum": 0, "maximum": 10}
 LOAD: Json = {"type": "number", "minimum": 0}
+WEEKS: Json = {"type": "array", "minItems": 1, "uniqueItems": True, "items": TEXT}
 REPS: Json = {
     "anyOf": [
         COUNT,
@@ -235,6 +236,7 @@ def _line(reader: "_ProgramReader") -> Line:
         scheme=scheme,
         start_load=reader.load("start_load"),
         superset=reader.text("superset"),
+        weeks=reader.weeks("weeks"),
     )
     reader.finish()
     return line
@@ -384,6 +386,15 @@ class _ProgramReader(Reader):
         names = [cast(str, v) for v in _items(value)]
         self.chosen.update(names)
         return names
+
+    def weeks(self, key: str) -> tuple[str, ...] | None:
+        value = self._typed(key, WEEKS)
+        if value is None:
+            return None
+        names = _items(value) if _is_list(value) else ()
+        if names and all(isinstance(v, str) and v for v in names) and len(set(names)) == len(names):
+            return tuple(cast(str, v) for v in names)
+        raise self.wrong(key, "a non-empty list of distinct rotation week names")
 
     def session_ids(self, key: str) -> tuple[str, ...]:
         value = self._typed(key, SESSION_IDS, required=True)

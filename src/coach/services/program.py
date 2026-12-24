@@ -19,7 +19,7 @@ from coach.core.load import Load, LoadMode
 from coach.core.program.checks import AdoptContext, OpenBlock, violations
 from coach.core.program.defaults import Filled, fill
 from coach.core.program.diff import ProgramDiff, diff
-from coach.core.program.estimate import session_estimate
+from coach.core.program.estimate import longest_estimate
 from coach.core.program.fold import Folded, fold_overrides
 from coach.core.program.form import AcknowledgeEntry, Line, ProgramForm
 from coach.core.program.parse import parse_program_draft
@@ -420,7 +420,7 @@ def _session_estimates(form: ProgramForm) -> tuple[Mapping[str, object], ...]:
         {
             "id": session.id,
             "minutes": session.minutes,
-            "estimate": session_estimate(session),
+            "estimate": longest_estimate(form, session),
         }
         for session in form.sessions
     )
