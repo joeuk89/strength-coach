@@ -192,6 +192,8 @@ Every override and Decision carries `because`, `text` and `evidence`:
 - A pin on a line that bears no load warns `pin_load_no_effect` and changes nothing.
 - A pin at or under a `load_too_light` suggestion is that warning's answer: it raises no
   `increment_over_step` (`prescription.md`, **A line too light**).
+- A pin at a `load_too_heavy` suggestion answers that warning, and needs only its acknowledgement
+  (`prescription.md`, **A line too heavy**).
 - The plan's override beats an override Decision of the same kind on the same line.
 - Anything else is the violation `override_conflict`, params the two kinds.
 - A superseding midweek plan inherits nothing: the agent restates overrides from

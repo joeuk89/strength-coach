@@ -5,7 +5,7 @@ prescribed load. The warning suggests one load; the rule never moves the line by
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from coach.core.ceilings import fewest_reps, most_reps
+from coach.core.ceilings import fewest_reps, most_reps, under_safety_ceiling
 from coach.core.closed_week.against import ROUNDING, LineAgainst, TargetSet
 from coach.core.e1rm import PRECISION, E1rm, model_load
 from coach.core.exposure import Exposure
@@ -35,9 +35,11 @@ def too_light(
     exposures: Iterable[Exposure],
     rack: Rack,
     safety_ceiling: Number | None,
+    unproven: Load | None,
     scope: Scope,
 ) -> TooLight | None:
-    """`prescribed` is the scheme's load on the rack, before any cut or ceiling."""
+    """`prescribed` is the scheme's load on the rack, before any cut or ceiling. `unproven` is a
+    load the session failed and has not since completed: the e1RM alone then says nothing."""
     if line.scheme.name not in SCHEMES:
         return None
     gap = _mean_rpe_gap(line, anchor)
@@ -45,13 +47,14 @@ def too_light(
     nearest = None if model is None else round_to_rack(rack, model, "step_up").load
     one_row = next_row_up(rack, prescribed).load
     light_by_rpe = gap is not None and gap <= -RPE_GAP + ROUNDING
-    light_by_model = nearest is not None and nearest.amount > one_row.amount
+    light_by_model = unproven is None and nearest is not None and nearest.amount > one_row.amount
     if not (light_by_rpe or light_by_model):
         return None
     suggested = nearest
-    if suggested is not None and safety_ceiling is not None:
-        limit = round_to_rack(rack, Load(safety_ceiling, suggested.mode), "cut").load
-        suggested = min(suggested, limit, key=lambda load: load.amount)
+    if suggested is not None:
+        suggested = under_safety_ceiling(suggested, safety_ceiling, rack)
+        if unproven is not None:
+            suggested = min(suggested, unproven, key=lambda load: load.amount)
     source = _source(e1rm, exposures)
     params: dict[str, object] = {
         "anchor_exposure": anchor.ref,
