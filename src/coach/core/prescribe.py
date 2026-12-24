@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import cast
 
 from coach.core.anchor import StartLoad, anchor, anchor_load_unusable
+from coach.core.assistance_ladder import back_off_load as assistance_back_off_load
 from coach.core.assistance_ladder import rungs as assistance_rungs
 from coach.core.assistance_ladder import top_met
 from coach.core.bounds import TEST_RPE, Bounded, LineContext, Proposal, Unpinned, bound
@@ -568,13 +569,20 @@ class _Derivation:
                 groups.extend(_per_set(group, bounded))
                 continue
             load = working if top else self._back_off(line, rack, working)
+            prescribed = _group(group, load, rpe_cap=bounded.rpe_cap)
+            assisted_back_off = not top and self.line.has_unjudged_back_offs
+            groups.append(replace(prescribed, back_off=assisted_back_off))
             top = False
-            groups.append(_group(group, load, rpe_cap=bounded.rpe_cap))
         return tuple(groups)
 
     def _back_off(self, line: Line, rack: Rack | None, top: Load | None) -> Load | None:
-        """Under `top_backoff` every working group after the first follows the bounded top."""
-        if top is None or line.scheme.name != "top_backoff":
+        """A working group after the first follows the bounded top under `top_backoff`, and on an
+        `assistance_ladder` authored with back-offs."""
+        if top is None:
+            return None
+        if self.line.has_unjudged_back_offs:
+            return assistance_back_off_load(top, line)
+        if line.scheme.name != "top_backoff":
             return top
         return back_off_load(top, line, rack)
 

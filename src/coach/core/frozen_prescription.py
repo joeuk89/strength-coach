@@ -15,11 +15,18 @@ def frozen_groups(groups: Sequence[PrescribedGroup], units: Units) -> list[Json]
 
 
 def dose(groups: Sequence[Mapping[str, object]], units: Units) -> str:
-    """The working groups as `4×6–8 at 125 lb`, the heaviest working load named once."""
+    """The working groups as `4×6–8 at 125 lb`, with one load named (`named_load`)."""
     working = [g for g in groups if g.get("type") != "warm_up"]
     shape = " + ".join(group_shape(g) for g in working) or "no working set"
-    loads = [float(str(g["load"])) for g in working if g.get("load") is not None]
-    return f"{shape} at {max(loads):g} {units}" if loads else shape
+    load = named_load(working)
+    return shape if load is None else f"{shape} at {load:g} {units}"
+
+
+def named_load(working: Sequence[Mapping[str, object]]) -> float | None:
+    """The one load a line's text names: its heaviest working load, or on an `assistance_ladder`
+    with back-offs the top group's."""
+    loads = (g["load"] for g in working if g.get("load") is not None and not g.get("back_off"))
+    return max((float(str(load)) for load in loads), default=None)
 
 
 def _group(group: PrescribedGroup, units: Units) -> Json:
@@ -30,6 +37,8 @@ def _group(group: PrescribedGroup, units: Units) -> Json:
         document["range"] = list(group.reps)
     elif group.reps is not None:
         document["reps"] = group.reps
+    if group.back_off:
+        document["back_off"] = True
     optional = {"duration_s": group.duration_s, "rpe": group.rpe, "rpe_cap": group.rpe_cap}
     return document | {key: value for key, value in optional.items() if value is not None}
 

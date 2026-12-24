@@ -9,6 +9,7 @@ from typing import Literal, cast
 from coach.core.config import Units
 from coach.core.exercise_ladder import rung_label, rung_line
 from coach.core.exposure import LibraryEntry
+from coach.core.frozen_prescription import named_load
 from coach.core.load import PRECISION, Load, LoadMode
 from coach.core.mirror import Routine, RoutineExercise, RoutineSet
 from coach.core.note_dose import working_rpe, working_shape
@@ -426,11 +427,11 @@ def _target(groups: Sequence[Mapping[str, object]], units: Units) -> str:
     `choose the load` once."""
     working = [g for g in groups if g.get("type") != "warm_up"]
     target = working_shape(working)
-    loads = [float(str(g["load"])) for g in working if g.get("load") is not None]
-    if loads:
-        target += f" at {max(loads):g} {units}"
+    load = named_load(working)
+    if load is not None:
+        target += f" at {load:g} {units}"
     target += working_rpe(working)
-    if not loads and any(g.get("reps") is not None or g.get("range") for g in working):
+    if load is None and any(g.get("reps") is not None or g.get("range") for g in working):
         target += ", choose the load"
     return target
 

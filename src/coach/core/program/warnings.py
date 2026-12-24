@@ -6,8 +6,8 @@ from typing import cast
 
 from coach.core.closed_week.dose import is_hard
 from coach.core.config import WEEKDAYS
+from coach.core.exposure import line_top_load
 from coach.core.flag import Acknowledgement, Flag, FlagKey, Scope, leave, raise_flag
-from coach.core.load_order import LoadOrder
 from coach.core.muscles import read_muscles
 from coach.core.program.bands import (
     deload_shape,
@@ -337,7 +337,7 @@ class _Warnings:
 
     def _start_load(self, session: Session, line: Line) -> None:
         exposure = self.context.last_exposures.get(line.exercise)
-        load = None if exposure is None else exposure.top_load(LoadOrder.of_line(line))
+        load = None if exposure is None else line_top_load(line, exposure)
         if line.start_load is None or exposure is None or load is None:
             return
         if load.amount != line.start_load:

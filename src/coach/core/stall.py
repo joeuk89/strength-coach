@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from coach.core.e1rm import point
-from coach.core.exposure import Exposure
+from coach.core.exposure import Exposure, line_top_load
 from coach.core.linear import missed
 from coach.core.load_order import LoadOrder
 from coach.core.program.form import Line, ProgramForm
@@ -99,7 +99,7 @@ def _dose_at_target(line: Line, exposure: Exposure) -> tuple[float, ...]:
 
 
 def _rung(line: Line, exposure: Exposure) -> tuple[float, ...]:
-    top = exposure.top_load(LoadOrder.of_line(line))
+    top = line_top_load(line, exposure)
     return (0,) if top is None else (-top.amount,)
 
 
