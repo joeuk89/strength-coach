@@ -5,6 +5,7 @@ from collections.abc import Iterable
 
 from coach.core.exposure import Exposure
 from coach.core.load import Load, LoadMode
+from coach.core.load_order import BAND_RESISTS
 from coach.core.rack import Rack, round_to_rack
 
 
@@ -44,7 +45,7 @@ def _light_or_return(exposure: Exposure) -> bool:
 
 def top_on_grid(exposure: Exposure, rack: Rack | None, mode: LoadMode) -> Load | None:
     """The exposure's top working load as the rack row at or below it."""
-    top = exposure.top_load
+    top = exposure.top_load(BAND_RESISTS)
     if top is None:
         return None
     top = top.as_mode(mode)

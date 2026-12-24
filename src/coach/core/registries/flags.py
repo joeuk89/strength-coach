@@ -357,6 +357,7 @@ PLAN_WARNINGS = (
         ("load", "prescribed", "ceiling_kind", "rpe_cap", "ref", "outcome"),
         hashed=("load", "ceiling_kind", "rpe_cap", "ref", "outcome"),
     ),
+    acknowledgeable_warning("pin_load_no_effect", ("line",), ("load", "load_mode")),
     acknowledgeable_warning(
         "unexplained_drift", ("line",), ("last_prescription", "this_prescription", "delta")
     ),

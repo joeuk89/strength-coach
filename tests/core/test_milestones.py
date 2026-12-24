@@ -5,7 +5,8 @@ from support.exposures import an_exposure
 from coach.core.exposure import Exposure
 from coach.core.goal import Milestone, Target
 from coach.core.load import LoadMode
-from coach.core.progress import milestone_read
+from coach.core.load_order import LoadOrder
+from coach.core.progress import best_set, milestone_read
 
 HISTORY = (
     an_exposure("2026-09-01", (100, 5, 8)),
@@ -99,3 +100,25 @@ def test_the_load_to_go_under_assistance_is_the_least_assistance_used() -> None:
     history = (pull_ups("2026-09-01", 30, 8), pull_ups("2026-09-08", 20, 8))
 
     assert milestone_read(PULL_UP_8, history, {}, "kg").to_go == {"load": 20}
+
+
+def band_pull_ups(on: str, load: float) -> Exposure:
+    return an_exposure(on, (load, 8, 8), exercise_id="pull_up", mode="band")
+
+
+def test_a_band_on_an_assistance_ladder_does_not_reach_an_unassisted_milestone() -> None:
+    history = (band_pull_ups("2026-09-01", 40), band_pull_ups("2026-09-08", 30))
+
+    read = milestone_read(PULL_UP_8, history, {}, "kg", LoadOrder(band_assists=True))
+
+    assert (read.reached, read.to_go) == (None, {"load": 30})
+
+
+def test_the_best_set_on_a_band_is_the_least_assistance_or_the_most_resistance() -> None:
+    history = (band_pull_ups("2026-09-01", 40), band_pull_ups("2026-09-08", 30))
+
+    assisted = best_set(history, "pull_up", LoadOrder(band_assists=True))
+    resisted = best_set(history, "pull_up", LoadOrder(band_assists=False))
+
+    assert assisted is not None and assisted.load == 30
+    assert resisted is not None and resisted.load == 40

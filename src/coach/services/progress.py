@@ -12,6 +12,7 @@ from coach.core.e1rm import e1rm
 from coach.core.exposure import Exposure
 from coach.core.line_history import newest_first, ordinary, since_redesign
 from coach.core.linear import resets
+from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.phase_trend import observed_rate, phase_condition_met
 from coach.core.prescription import DecisionInForce
 from coach.core.program.form import Line, ProgramForm
@@ -85,7 +86,7 @@ def progress(
             for exercise in priority
         ),
         milestones=tuple(
-            milestone_read(m, exposures, weigh_ins, units)
+            milestone_read(m, exposures, weigh_ins, units, LoadOrder.of_lift(form, m.exercise))
             for m in (stored.goal.milestones if stored else ())
         ),
         ladders=ladder_reads(conn, units=units, on=on, zone=zone),
@@ -152,7 +153,7 @@ def _lift(
         e1rm_by_block=at_end,
         change_over_block=_change(exposures, exercise, read[-1:]),
         change_over_three=_change(exposures, exercise, read),
-        best=best_set(exposures, exercise),
+        best=best_set(exposures, exercise, LoadOrder.of_lift(form, exercise)),
         stall_streak=_stall_streak(
             judged, since_redesign(judged_history, redesigned), rungs, adopted
         ),
@@ -211,7 +212,7 @@ def _resets(line: Line | None, history: Sequence[Exposure]) -> int:
     if line is None or line.scheme.name != "linear":
         return 0
     on_line = [e for e in history if e.exercise_id == line.exercise]
-    loads = [e.top_load for e in on_line if e.top_load is not None]
+    loads = [top for e in on_line if (top := e.top_load(BAND_RESISTS)) is not None]
     return len(resets(line, on_line, None, loads[0].mode)) if loads else 0
 
 

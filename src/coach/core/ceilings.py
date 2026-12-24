@@ -17,18 +17,6 @@ ILLNESS_RPE_CAP = 7
 ILLNESS_RPE_CAP_RN = "rn:detraining-return.4"
 
 
-def easier(a: Load, b: Load) -> Load:
-    """The lighter dose: under assistance, the one with more assistance."""
-    if a.mode == "assisted":
-        return a if a.amount >= b.amount else b
-    return a if a.amount <= b.amount else b
-
-
-def harder(a: Load, b: Load) -> bool:
-    """Whether `a` is a heavier dose than `b`."""
-    return a.amount < b.amount if a.mode == "assisted" else a.amount > b.amount
-
-
 def constraints_on(
     constraints: Iterable[NiggleConstraint], exercise_id: str, pattern: str | None
 ) -> tuple[NiggleConstraint, ...]:

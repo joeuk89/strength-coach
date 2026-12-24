@@ -8,6 +8,7 @@ from typing import cast
 
 from coach.core.config import Units
 from coach.core.load import Load, LoadMode, from_hevy_kg
+from coach.core.load_order import LoadOrder
 from coach.core.log import StoredSet
 from coach.core.registries.log import REPAIRABLE
 
@@ -64,15 +65,9 @@ class Exposure:
         else (ADR 0010)."""
         return self.match is not None and self.match.kind == "conditioning"
 
-    @property
-    def top_load(self) -> Load | None:
+    def top_load(self, order: LoadOrder) -> Load | None:
         """The heaviest working load; under assistance, the least assistance."""
-        loads = [s.load for s in self.working if s.load is not None]
-        if not loads:
-            return None
-        if loads[0].mode == "assisted":
-            return min(loads, key=lambda load: load.amount)
-        return max(loads, key=lambda load: load.amount)
+        return order.hardest(s.load for s in self.working if s.load is not None)
 
 
 def lifting_reads(exposures: Iterable[Exposure]) -> tuple[Exposure, ...]:
