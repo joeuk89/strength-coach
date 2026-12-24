@@ -1,4 +1,5 @@
 import datetime
+from collections.abc import Sequence
 from typing import cast
 
 from coach.cli.declaration import (
@@ -25,21 +26,9 @@ TIERS = ("light", "deep")
 
 
 def run(call: InstanceCall) -> Outcome:
-    tier = call.args.get("tier")
-    if tier is not None and tier not in TIERS:
-        raise Invalid("invalid_argument", f"--tier {tier!r} is not one of {', '.join(TIERS)}")
-    readiness = call.args.get("readiness")
-    if readiness is not None and readiness not in READINESS:
-        raise Invalid(
-            "invalid_argument",
-            f"--readiness {readiness!r} is not one of {', '.join(READINESS.names())}",
-        )
-    sleep = call.args.get("sleep")
-    if sleep is not None and sleep not in SLEEP_ANSWERS:
-        raise Invalid(
-            "invalid_argument",
-            f"--sleep {sleep!r} is not one of {', '.join(SLEEP_ANSWERS.names())}",
-        )
+    tier = _one_of(call, "tier", TIERS)
+    readiness = _one_of(call, "readiness", READINESS.names())
+    sleep = _one_of(call, "sleep", SLEEP_ANSWERS.names())
     with open_instance_store(call.instance) as conn:
         card = checkin_open(
             conn,
@@ -47,9 +36,9 @@ def run(call: InstanceCall) -> Outcome:
             units=call.instance.units,
             bodyweight_units=call.instance.bodyweight_units,
             date=_date(call.args.get("date")),
-            tier=None if tier is None else str(tier),
-            readiness=None if readiness is None else str(readiness),
-            sleep=None if sleep is None else str(sleep),
+            tier=tier,
+            readiness=readiness,
+            sleep=sleep,
             cadence_days=call.instance.checkin_cadence_days,
         )
     return Outcome(
@@ -61,6 +50,15 @@ def run(call: InstanceCall) -> Outcome:
         },
         warnings=card.warnings,
     )
+
+
+def _one_of(call: InstanceCall, name: str, allowed: Sequence[str]) -> str | None:
+    value = call.args.get(name)
+    if value is None:
+        return None
+    if value not in allowed:
+        raise Invalid("invalid_argument", f"--{name} {value!r} is not one of {', '.join(allowed)}")
+    return str(value)
 
 
 def _field(found: CardField, last: int | None) -> Json:

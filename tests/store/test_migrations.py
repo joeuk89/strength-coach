@@ -15,6 +15,12 @@ from coach.store.connection import connect, schema_version
 from coach.store.export import export
 from coach.store.rebuild import Rebuilt, rebuild_missing
 
+LAST_STEP = 11
+
+
+def steps_from(first: int) -> tuple[str, ...]:
+    return tuple(f"m{n:04d}" for n in range(first, LAST_STEP + 1))
+
 
 def at_version(chain: Chain, version: int) -> sqlite3.Connection:
     conn = connect(":memory:")
@@ -225,7 +231,7 @@ def test_m0002_numbers_a_v2_stores_rows_across_each_plan_in_the_order_readers_sh
 
     migrated = migrate(conn)
 
-    assert migrated.steps == tuple(f"m{n:04d}" for n in range(2, 12))
+    assert migrated.steps == steps_from(2)
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
 
@@ -235,7 +241,7 @@ def test_a_v1_store_with_prescriptions_migrates_through_every_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == tuple(f"m{n:04d}" for n in range(1, 12))
+    assert migrated.steps == steps_from(1)
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
 
 
@@ -275,16 +281,7 @@ def test_m0004_gives_a_v4_stores_rows_no_rung_and_keeps_the_rest() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == (
-        "m0004",
-        "m0005",
-        "m0006",
-        "m0007",
-        "m0008",
-        "m0009",
-        "m0010",
-        "m0011",
-    )
+    assert migrated.steps == steps_from(4)
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert {r["rung"] for r in week_plans.prescriptions(conn, "wp-2026-11-02")} == {None}
 
@@ -334,7 +331,7 @@ def test_m0005_keeps_a_v5_stores_rows_and_refuses_a_second_row_at_one_position_i
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0005", "m0006", "m0007", "m0008", "m0009", "m0010", "m0011")
+    assert migrated.steps == steps_from(5)
     assert schema_version(conn) == ENGINE.version
     assert positions(conn) == NUMBERED_ACROSS_THE_PLAN
     assert positions(conn, "wp-2026-11-02-2") == [("lower", "2026-11-02", "bb_bench_press", 1)]
@@ -390,7 +387,7 @@ def test_m0006_leaves_every_existing_status_span_without_a_stated_end() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0006", "m0007", "m0008", "m0009", "m0010", "m0011")
+    assert migrated.steps == steps_from(6)
     assert schema_version(conn) == ENGINE.version
     assert spans(conn) == WITH_NO_STATED_END
     assert conn.execute("SELECT id FROM status_span_current").fetchall() == [("ss-0002",)]
@@ -451,7 +448,7 @@ def test_m0007_leaves_every_existing_program_line_in_every_week() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0007", "m0008", "m0009", "m0010", "m0011")
+    assert migrated.steps == steps_from(7)
     assert schema_version(conn) == ENGINE.version
     assert program_lines(conn) == IN_EVERY_WEEK
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
@@ -494,17 +491,7 @@ def test_m0003_gives_a_v3_stores_seeded_rows_the_muscles_the_catalogue_now_holds
 
     migrated = migrate(conn)
 
-    assert migrated.steps == (
-        "m0003",
-        "m0004",
-        "m0005",
-        "m0006",
-        "m0007",
-        "m0008",
-        "m0009",
-        "m0010",
-        "m0011",
-    )
+    assert migrated.steps == steps_from(3)
     assert stored_muscles(conn, "burpee") == '{"primary":[],"secondary":[]}'
     assert stored_muscles(conn, "jump_rope") == '{"primary":[],"secondary":["calves"]}'
     assert (
@@ -560,7 +547,7 @@ def test_m0008_keeps_every_follow_up_event_with_its_due_date_and_no_condition() 
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0008", "m0009", "m0010", "m0011")
+    assert migrated.steps == steps_from(8)
     assert_every_follow_up_kept_with_no_condition(conn)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
 
@@ -671,34 +658,11 @@ def test_m0003_leaves_a_row_the_catalogue_did_not_seed_alone(source: str) -> Non
     [
         (
             1,
-            (
-                "m0001",
-                "m0002",
-                "m0003",
-                "m0004",
-                "m0005",
-                "m0006",
-                "m0007",
-                "m0008",
-                "m0009",
-                "m0010",
-                "m0011",
-            ),
+            steps_from(1),
         ),
         (
             2,
-            (
-                "m0002",
-                "m0003",
-                "m0004",
-                "m0005",
-                "m0006",
-                "m0007",
-                "m0008",
-                "m0009",
-                "m0010",
-                "m0011",
-            ),
+            steps_from(2),
         ),
     ],
     ids=["v1", "v2"],
@@ -753,7 +717,7 @@ def test_m0009_keeps_every_decision_and_admits_a_stall_step() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0009", "m0010", "m0011")
+    assert migrated.steps == steps_from(9)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
     assert_the_decisions_stand_and_a_stall_step_is_taken(conn)
 
@@ -809,7 +773,7 @@ def test_m0010_keeps_every_check_in_with_no_sleep_answer() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0010", "m0011")
+    assert migrated.steps == steps_from(10)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
     assert_every_check_in_is_kept_with_no_sleep_answer(conn)
 
@@ -867,7 +831,7 @@ def test_m0011_keeps_every_milestone_with_no_date_to_count_from() -> None:
 
     migrated = migrate(conn)
 
-    assert migrated.steps == ("m0011",)
+    assert migrated.steps == steps_from(11)
     assert schema_of(conn) == schema_of(at_version(ENGINE, ENGINE.version))
     assert_every_milestone_is_kept_and_counts_all_history(conn)
 

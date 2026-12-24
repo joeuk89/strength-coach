@@ -1,5 +1,6 @@
 """The authored program form as values (docs/spec/program.md, "The authored form")."""
 
+import datetime
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal
@@ -273,6 +274,12 @@ class ProgramForm:
         if self.acknowledgements:
             document["acknowledge"] = [a.to_document() for a in self.acknowledgements]
         return document
+
+
+@dataclass(frozen=True)
+class AdoptedForm:
+    adopted: datetime.date
+    form: ProgramForm
 
 
 def session_document(session: Session) -> dict[str, object]:

@@ -30,6 +30,8 @@ TITLES = {
     "deep_tier": "Deep tier",
 }
 
+FACT_NOT_SHOWN = {"block": "block", "sleep": "previous"}
+
 PLANNED_SESSION = "planned_session:"
 
 
@@ -70,10 +72,8 @@ def _field_text(field: CardField, names: PageNames) -> str:
         listed = cast(Sequence[Mapping[str, object]], facts["listed"])
         if any(row.get("condition") for row in listed):
             return _with_conditions(listed, names)
-    if field.name == "block":
-        facts = {key: value for key, value in facts.items() if key != "block"}
-    if field.name == "sleep":
-        facts = {key: value for key, value in facts.items() if key != "previous"}
+    if field.name in FACT_NOT_SHOWN:
+        facts = {key: value for key, value in facts.items() if key != FACT_NOT_SHOWN[field.name]}
     if field.name == "lifts":
         rows = cast(Sequence[Mapping[str, object]], facts["rows"])
         facts = {**facts, "rows": [_lift_row(r, names) for r in rows]}
