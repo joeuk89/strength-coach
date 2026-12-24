@@ -458,9 +458,9 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "${A:-{" * 20_000,
         "$(" * 20_000,
         "//$H/" * 20_000,
-        " https://$H/../../" * 5_000,
-        " https://$H/#" * 5_000,
-        "//$H/" * 20 + "%" + "25" * 40_000 + "2f",
+        "https://$H/../../" * 5_000,
+        "https://$H/#" * 10_000,
+        " https://$H/%" + "25" * 40_000 + "2f",
     ],
     ids=[
         "nested",
