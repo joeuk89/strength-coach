@@ -34,6 +34,7 @@ COLUMN_REGISTRIES: Mapping[tuple[str, str], str] = {
     ("niggle_event", "status"): "niggle-statuses",
     ("niggle_constraint", "kind"): "constraint-kinds",
     ("follow_up_event", "kind"): "follow-up-events",
+    ("follow_up_event", "condition_kind"): "follow-up-conditions",
     ("goal", "kind"): "goal-kinds",
     ("goal", "status"): "goal-statuses",
     ("phase", "kind"): "phase",

@@ -127,6 +127,8 @@ def follow_up_event(record: FollowUpRecord) -> Columns:
         "date": iso(record.date),
         "kind": record.kind,
         "due": iso(record.due),
+        "condition_kind": record.condition.kind if record.condition else None,
+        "condition": record.condition.params() if record.condition else None,
         "text": record.text,
     }
 

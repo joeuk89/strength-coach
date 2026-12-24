@@ -492,6 +492,35 @@ def test_the_last_decision_on_a_subject_in_the_file_is_the_one_in_force() -> Non
     assert in_force(conn) == ["d-0003"]
 
 
+def test_a_follow_up_raised_with_a_condition_is_carried_unchanged() -> None:
+    conn = a_store()
+    waiting = (
+        '\n[[follow_up]]\ntext = "start a cut"\nraised = 2026-11-01\n'
+        'condition = { kind = "bodyweight_at_or_above", value = 85 }\n'
+        '\n[[follow_up]]\ntext = "press overhead"\nraised = 2026-11-01\n'
+        'condition = { kind = "athletes_word", text = "when the shoulder feels ready" }\n'
+    )
+    run(conn, a_file(waiting))
+
+    second = run(conn, a_file(waiting + WEIGHT))
+
+    assert second.carried == {"follow_up": ["f-0001", "f-0002"]}
+    assert conn.execute("SELECT COUNT(*) FROM follow_up_event").fetchone()[0] == 2
+
+
+def test_a_follow_up_whose_condition_changed_is_not_carried() -> None:
+    conn = a_store()
+    waiting = (
+        '\n[[follow_up]]\ntext = "start a cut"\nraised = 2026-11-01\n'
+        'condition = { kind = "bodyweight_at_or_above", value = 85 }\n'
+    )
+    run(conn, a_file(waiting))
+
+    second = run(conn, a_file(waiting.replace("85", "86")))
+
+    assert (second.ids, second.carried) == ({"follow_up": ["f-0002"]}, {})
+
+
 def test_a_follow_up_deferral_is_carried() -> None:
     conn = a_store()
     coach_record(

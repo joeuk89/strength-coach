@@ -41,6 +41,28 @@ def logged_rung(line: Line, exposure: Exposure) -> Load | None:
     return Load(rung_of(logged.amount, rungs(line)), logged.mode)
 
 
+def rungs_to_go(
+    line: Line, exposures: Iterable[Exposure], *, scope: Scope, on: datetime.date
+) -> int:
+    """The rungs still to hit, the one the line's anchor exposure stands on included until it is
+    hit; every rung from the start load's with no exposure to read."""
+    ladder = rungs(line)
+    found = anchor(
+        exposures,
+        exercise_id=line.exercise,
+        session_id=str(scope.session_id),
+        on=on,
+        start_load=None,
+    )
+    if not isinstance(found, StartLoad):
+        rung = logged_rung(line, found.exposure)
+        if rung is not None:
+            hit = judge(line, found.exposure, rung).hit
+            return sum(1 for r in ladder if r <= rung.amount) - int(hit)
+    start = ladder[0] if line.start_load is None else rung_of(line.start_load, ladder)
+    return sum(1 for r in ladder if r <= start)
+
+
 def top_met(
     line: Line, exposures: Iterable[Exposure], *, scope: Scope, on: datetime.date
 ) -> Flag | None:

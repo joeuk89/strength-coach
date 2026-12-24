@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from coach.core.cadence import BlockSpan
+from coach.core.condition import NextStep
 from coach.core.config import Units
 from coach.core.e1rm import point
 from coach.core.exercise_ladder import LadderRead
@@ -17,7 +18,7 @@ from coach.core.phase_trend import AVERAGE_DAYS, WeighIns, fourteen_day_average
 from coach.core.units import from_kg
 
 # Two weigh-ins in the 14 days is the engine's opinion (goals.md, "Milestone").
-WEIGH_INS_FOR_A_MULTIPLE = 2
+WEIGH_INS_FOR_AN_AVERAGE = 2
 PRECISION = 2
 
 type Measure = Callable[[Exposure], float | None]
@@ -25,12 +26,14 @@ type Measure = Callable[[Exposure], float | None]
 
 @dataclass(frozen=True)
 class MilestoneRead:
-    """`to_go` is what remains (load, reps or multiple) while unreached and computable."""
+    """`to_go` is what remains (load, reps or multiple) while unreached and computable; `value`
+    is what reached it, in the same terms."""
 
     milestone: Milestone
     reached: datetime.date | None
     to_go: dict[str, float] | None = None
     computable: bool = True
+    value: dict[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +91,9 @@ def _load_x_reps(
     sets = [(e.date, s) for e in history for s in e.working if s.reps is not None]
     for day, logged in sets:
         if _load(logged, order) >= load and (logged.reps or 0) >= reps:
-            return MilestoneRead(milestone, day)
+            lifted = 0 if logged.load is None else logged.load.amount
+            met_by = {"load": round(lifted, PRECISION), "reps": logged.reps or 0}
+            return MilestoneRead(milestone, day, value=met_by)
     at_load = [s.reps or 0 for _, s in sets if _load(s, order) >= load]
     if at_load:
         return MilestoneRead(milestone, None, {"reps": reps - max(at_load)})
@@ -106,9 +111,10 @@ def _reached_by(
     unit: str,
 ) -> MilestoneRead:
     measured = [(e.date, m) for e in history if (m := measure(e)) is not None]
-    reached = next((day for day, m in measured if m >= target), None)
+    reached = next(((day, m) for day, m in measured if m >= target), None)
     if reached is not None:
-        return MilestoneRead(milestone, reached)
+        day, met_by = reached
+        return MilestoneRead(milestone, day, value={unit: round(met_by, PRECISION)})
     best = max((m for _, m in measured), default=0)
     return MilestoneRead(milestone, None, {unit: round(target - best, PRECISION)})
 
@@ -122,7 +128,7 @@ def _bodyweight_multiple(
 ) -> MilestoneRead:
     def multiple(exposure: Exposure) -> float | None:
         e1rm = best_e1rm(exposure)
-        if e1rm is None or _weigh_ins_before(weigh_ins, exposure.date) < WEIGH_INS_FOR_A_MULTIPLE:
+        if e1rm is None or not enough_weigh_ins(weigh_ins, exposure.date):
             return None
         average = fourteen_day_average(weigh_ins, exposure.date)
         assert average is not None
@@ -134,9 +140,10 @@ def _bodyweight_multiple(
     return read
 
 
-def _weigh_ins_before(weigh_ins: WeighIns, on: datetime.date) -> int:
+def enough_weigh_ins(weigh_ins: WeighIns, on: datetime.date) -> bool:
+    """Whether the 14-day average on `on` rests on more than one weigh-in."""
     start = on - datetime.timedelta(days=AVERAGE_DAYS - 1)
-    return sum(1 for day in weigh_ins if start <= day <= on)
+    return sum(1 for day in weigh_ins if start <= day <= on) >= WEIGH_INS_FOR_AN_AVERAGE
 
 
 def _load(logged: ExposureSet, order: LoadOrder) -> float:
@@ -210,6 +217,7 @@ class Progress:
     block: BlockSpan | None
     lifts: tuple[LiftProgress, ...] = ()
     milestones: tuple[MilestoneRead, ...] = ()
+    next_steps: tuple[NextStep, ...] = ()
     ladders: tuple[LadderRead, ...] = ()
     dose: tuple[DoseWeek, ...] = ()
     dose_target: Mapping[str, int] = field(default_factory=dict[str, int])

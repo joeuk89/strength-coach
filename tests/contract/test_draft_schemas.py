@@ -18,7 +18,7 @@ from coach.core.errors import Invalid
 from coach.core.plan_input import parse_plan_input
 from coach.core.program.parse import parse_program_draft
 from coach.core.registries.agent import RECORD_KINDS
-from coach.core.registries.ledger import DECISION_KINDS, FOLLOW_UP_EVENTS
+from coach.core.registries.ledger import DECISION_KINDS, FOLLOW_UP_CONDITIONS, FOLLOW_UP_EVENTS
 from coach.core.registries.log import ANNOTATION_KINDS
 from coach.core.registries.schemes import CRITERION_KEYS, SCHEMES
 from coach.core.registries.week import OVERRIDE_KINDS
@@ -195,6 +195,7 @@ def test_a_record_table_is_an_array_of_its_kinds_shape() -> None:
         ("record", ("decision", "[]"), "kind", DECISION_KINDS.names()),
         ("record", ("annotation", "[]"), "kind", ANNOTATION_KINDS.names()),
         ("record", ("follow_up", "[]"), "kind", FOLLOW_UP_EVENTS.names()),
+        ("record", ("follow_up", "[]", "condition"), "kind", FOLLOW_UP_CONDITIONS.names()),
         ("plan apply", ("override", "[]"), "kind", OVERRIDE_KINDS.names()),
     ],
 )

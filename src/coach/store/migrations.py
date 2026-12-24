@@ -174,7 +174,7 @@ FOLLOW_UP_EVENT_V9 = """CREATE TABLE follow_up_event (             -- the raisin
 FOLLOW_UP_CURRENT_V9 = """CREATE VIEW follow_up_current AS           -- latest event per follow-up
   SELECT f.id AS follow_up_id, f.text, f.about, e.kind, e.due, e.condition_kind, e.condition
   FROM follow_up f JOIN follow_up_event e ON e.follow_up_id = f.id
-  WHERE e.id = (SELECT id FROM follow_up_event WHERE follow_up_id = f.id ORDER BY date DESC, id DESC LIMIT 1)"""
+  WHERE e.id = (SELECT id FROM follow_up_event WHERE follow_up_id = f.id ORDER BY date DESC, id DESC LIMIT 1)"""  # noqa: E501
 
 
 def m0008(conn: sqlite3.Connection) -> None:
