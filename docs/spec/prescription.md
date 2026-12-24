@@ -217,8 +217,8 @@ it and warns `pin_load_capped`. The warning recurs each week until neither condi
 
 A top set that was clearly too heavy is asked about, not acted on: only the athlete knows whether
 it was a one-off. A `top_backoff` line in a rack mode reads its newest ordinary exposure
-(light-week and return-week exposures skipped) in the **same session id**, no older than the
-anchor's 90 days. Its top set, the first set at the heaviest working load, is too heavy when it is
+(light-week and return-week exposures skipped, and any with no working set at a positive load) in
+the **same session id**, no older than the anchor's 90 days. Its top set, the first set at the heaviest working load, is too heavy when it is
 short of the authored reps, or its RPE is 1.5 or more over the authored RPE. A set short of its
 reps with no RPE is read as RPE 10; one with every rep and no RPE is on target. The 1.5 is the
 same number **A line too light** reads, and reading it as too heavy is opinion.

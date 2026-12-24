@@ -251,3 +251,25 @@ def test_a_logged_load_off_the_rack_is_proven_by_the_row_under_it() -> None:
     proven = derive(GYM, home("2026-10-19", 141, 5, 10), home("2026-10-26", 140, 5, 8))
 
     assert (top(held), top(proven)) == (140, 142.5)
+
+
+def blank(on: str, reps: int, rpe: float | None) -> Exposure:
+    return an_exposure(on, (0, reps, rpe), *[(0, 6, 7)] * 4, session_id="lower")
+
+
+@pytest.mark.parametrize(("reps", "rpe"), [(5, 10), (3, None)])
+def test_a_hard_exposure_logged_at_zero_load_is_no_failed_top_set(
+    reps: int, rpe: float | None
+) -> None:
+    line = derive(home("2026-10-19", 140, 5, 8), blank("2026-10-26", reps, rpe))
+
+    assert (top(line), flag(line)) == (140, None)
+
+
+def test_an_exposure_logged_at_zero_load_leaves_an_earlier_warning_standing() -> None:
+    line = derive(home("2026-10-19", 140, 5, 10), blank("2026-10-26", 5, 10))
+
+    warning = flag(line)
+    assert warning is not None
+    assert warning.params["exposure"] == "exposure:w-2026-10-19/bb_bench_press"
+    assert (top(line), suggested(line)) == (140, 130)

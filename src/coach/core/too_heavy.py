@@ -68,14 +68,18 @@ class TopSet:
 
 
 def top_set(line: Line, sets: Iterable[ExposureSet]) -> TopSet | None:
-    """The first of the heaviest working sets, on a rack-mode `top_backoff` line."""
+    """The first of the heaviest working sets, on a rack-mode `top_backoff` line; none where every
+    set was logged at 0, a logging gap."""
     target = TopTarget.of_line(line)
     if target is None:
         return None
     tops = [
         TopSet(s, s.load, s.reps, target)
         for s in sets
-        if s.load is not None and s.load.mode in RACK_MODES and s.reps is not None
+        if s.load is not None
+        and s.load.amount > 0
+        and s.load.mode in RACK_MODES
+        and s.reps is not None
     ]
     return max(tops, key=lambda top: top.load.amount, default=None)
 
