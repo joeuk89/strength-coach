@@ -482,6 +482,31 @@ def test_the_progress_page_shows_each_milestone_target_by_its_kinds_display_name
     ) in rows
 
 
+def test_the_progress_page_shows_both_figures_of_a_target_short_of_its_load_and_reps() -> None:
+    conn = two_closed_blocks()
+    goal_adopt(
+        conn,
+        b"""kind = "strength"
+because = "b"
+why = "w"
+[[milestones]]
+exercise = "bb_bench_press"
+counts_from = 2026-10-01
+target = { kind = "load_x_reps", load = 120, reps = 8 }
+""",
+        file="g.toml",
+        clock=FixedClock(),
+        units="lb",
+    )
+
+    rows = the_pages(conn)["pages/progress.md"].splitlines()
+
+    assert (
+        "| Bench Press (Barbell) | load for reps: 120 × 8 | 2026-10-01 | – | load 20, reps 3 | "
+        "100 × 5 on 2026-11-02 | as the best set |"
+    ) in rows
+
+
 def test_the_progress_page_shows_a_milestones_last_figure_as_a_past_one() -> None:
     conn = two_closed_blocks()
     a_weigh_in(conn, "2026-11-01", 80.0, id_="wi-1")
