@@ -279,13 +279,13 @@ grid location (ADR 0008). No exercise or catalogue entry carries an increment.
 
 | Key | Required | Notes |
 | --- | --- | --- |
-| `exercise` | yes, except on the first rung | A library id or one declared in the Draft's `[exercise.<id>]`; unknown is `rung_exercise_unknown`. The first rung is the line's `exercise` and may leave it unsaid. A rung may share its exercise with another rung when it differs in `sets` or `cues`; the rung's start (`prescription.md`) tells their histories apart (ADR 0025). A stance gets its own exercise only when the athlete wants it as its own history |
+| `exercise` | yes, except on the first rung | A library id or one declared in the Draft's `[exercise.<id>]`; unknown is `rung_exercise_unknown`. The first rung is the line's `exercise` and may leave it unsaid. A rung may share its exercise with another rung when it differs in `sets`, `cues` or `start_load`; the rung's start (`prescription.md`) tells their histories apart (ADR 0025). A stance gets its own exercise only when the athlete wants it as its own history |
 | `cues` | no | Prose, the rung's form cues. Tempo is written here: the engine cannot read it from a log or send it to Hevy, so a tempo rung's criterion is its reps at RPE and the athlete's yes to `rung_met` carries the word that the tempo was held (ADR 0025) |
 | `sets` | yes | Exactly one working group with `reps` or `duration_s` and `rpe`; otherwise `set_groups_off_scheme` or `rpe_missing`. A hold-length climb is explicit rungs, one per duration (ADR 0025) |
 | `advance` | no | The rung's criterion: restates or overrides the scheme-level `advance` key by key; `manual = true` stands alone |
 | `start_load` | a load-bearing rung after the first; not on the first rung, whose start load is the line's | Athlete units; per hand for per-hand modes. See **Start loads** |
 
-The criterion keys, at scheme level and on a rung: `reps` (a reps rung only), `duration_s` (a duration rung only), `rpe_at_most`, `exposures` and `manual` (`true`, with no other key: the athlete's word, for the rare rung the logs cannot tell). A key off its rung is `advance_criterion_off_rung`. With nothing said the criterion is every working set at the rung's reps or duration at or under its RPE on 2 consecutive exposures; a rep range reads its top and an open top `"8+"` its number. On a duration rung an exposure with no stored effort does not count (`prescription.md`). A ladder needs at least two rungs (`ladder_too_short`), and a rung equal to the one before it in `exercise`, `sets` and `cues` is `rung_repeated`; only neighbours are compared, so a ladder may return to an earlier shape later. The worked examples below show two in full.
+The criterion keys, at scheme level and on a rung: `reps` (a reps rung only), `duration_s` (a duration rung only), `rpe_at_most`, `exposures` and `manual` (`true`, with no other key: the athlete's word, for the rare rung the logs cannot tell). A key off its rung is `advance_criterion_off_rung`. With nothing said the criterion is every working set at the rung's reps or duration at or under its RPE on 2 consecutive exposures; a rep range reads its top and an open top `"8+"` its number. On a duration rung an exposure with no stored effort does not count (`prescription.md`). A ladder needs at least two rungs (`ladder_too_short`), and a rung equal to the one before it in `exercise`, `sets`, `cues` and load (the line's `start_load` on the first rung, the rung's own after it) is `rung_repeated`; only neighbours are compared, so a ladder may return to an earlier shape later. Rungs that differ only by load let one ladder go from bands to harder variants: a 20 lb band, a 10 lb band, negatives, then the full movement. The worked examples below show two in full.
 
 Every surface names a rung by its label, `rung <n> · [<exercise name> · ]<dose>[ · <load>][ · <cues>]`, with the name only when the rung's exercise differs from the standing rung's (ADR 0025): `rung_met`'s message, the Hevy note's "Next:", the check-in card, the approval prompt, the routine page, the progress page and `program show`.
 
@@ -340,8 +340,9 @@ from the last matched Activity; their lines use `hold`.
   a rung's start count for nothing on it, so history never waives it and it raises no
   `start_load_ignored`. A rung's load off the session location's rack is `start_load_off_rack`.
   Both are scoped to the line with the rung index in params. `start_load` on the first rung or on
-  a rung that bears no load is `unknown_key`. The rung's load opens the line while it stands on
-  the rung with no Exposure of the rung's exercise that counts on it (`prescription.md`), in the
+  a rung that bears no load is `unknown_key`; the message names the line's `start_load` as the
+  place for the first, and says the exercise carries no load for the second. The rung's load
+  opens the line while it stands on the rung with no Exposure of the rung's exercise that counts on it (`prescription.md`), in the
   session or unmatched; after that the newest such Exposure's load holds, and the load never
   steps up. An Exposure on a `ladder_rung` Decision's own date belongs to the previous rung, and
   a light-week or return-band Exposure counts on no rung, so a week a return band stepped the
@@ -412,7 +413,7 @@ validate, fill, upsert declared exercises, record the version, open or continue 
 | `template_untimed` | line | a `timed_load` line whose exercise's `hevy_exercise_type` is not `weight_duration`, none included; raised whether or not `coach.toml` has a `[hevy]` table |
 | `rung_exercise_unknown` | version | a rung's `exercise` is not in the library and not declared in the Draft |
 | `ladder_too_short` | line | an `exercise_ladder` with fewer than two rungs |
-| `rung_repeated` | line | a rung equal to the one before it in `exercise`, `sets` and `cues` |
+| `rung_repeated` | line | a rung equal to the one before it in `exercise`, `sets`, `cues` and load, the first rung's load being the line's `start_load` |
 | `advance_criterion_off_rung` | line | `reps` on a duration rung, `duration_s` on a reps rung, or `manual` beside another key |
 | `hevy_template_missing` | line | a new exercise without a template id lacks one of the four template columns (ADR 0011); only when `coach.toml` has a `[hevy]` table (`validation.md`) |
 | `hevy_template_value_unknown` | line | under the same conditions, a template column present on the new exercise holds a value outside its registry (`hevy-exercise-types`, `hevy-equipment`, `hevy-muscle-groups`); one flag per exercise and bad column, none for an absent one |
