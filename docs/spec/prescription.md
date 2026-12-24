@@ -492,7 +492,20 @@ its load limited to `load_for(e1RM, fewest allowed reps, cap)` rounded down (the
 limits, rn:autoregulation.5 and .6). A set whose implied reps to failure would exceed 12 has its
 reps cut to fit the model. With no usable e1RM the load
 is clipped to the anchor's top load and the line warns `rpe_ceiling_unchecked`, quoting the
-load as the rack step leaves it. No `pin_load` lifts a line above an RPE ceiling: a pin the
+load as the rack step leaves it.
+
+An `assistance_ladder` line has no e1RM, so the cap is compared with the effort instead: the
+highest RPE the anchor exposure's top group logged. Where it is over the cap, the line steps back
+one rung for each RPE point over, rounded up, counted from the rung that effort was logged on, and
+stops at the first rung. One rung per point is opinion. Logged 4 at RPE 9.5 on 20 lb, rungs 60 to
+10: a cap of 7 is 2.5 over, so three rungs back to 50; a cap of 8 gives 40. The back-offs follow
+the new top. The strictest cap decides, except that a return band's cap adds no rungs, since the
+band steps back by its own count; with a band and another cap, the easier rung wins. An effort at
+or under the cap holds the anchor's rung. The `rpe_ceiling` step names the cap as its cause. Such
+a line warns `rpe_ceiling_unchecked` only when no RPE was logged, or when it is on the first rung
+with rungs still owed.
+
+No `pin_load` lifts a line above an RPE ceiling: a pin the
 illness, light-week or niggle cap lowers warns `pin_load_capped`, saying whether the pin was
 reduced or had no effect, and the approval prompt marks the pin the same way. It marks a
 `pin_load_no_effect` pin as having no effect too.

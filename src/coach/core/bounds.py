@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import cast
 
+from coach.core.assistance_ladder import LoggedEffort
 from coach.core.ceilings import (
     ILLNESS,
     ILLNESS_RPE_CAP,
@@ -69,6 +70,8 @@ class Unpinned:
 
 @dataclass(frozen=True)
 class LineContext:
+    """`anchor_effort` is set on an `assistance_ladder` line whose anchor logged an RPE."""
+
     request: PrescribeRequest
     line: Line
     exercise: ExerciseFacts
@@ -77,6 +80,7 @@ class LineContext:
     scope: Scope
     anchor: Exposure | None = None
     anchor_top: Load | None = None
+    anchor_effort: LoggedEffort | None = None
     scheme_load: Load | None = None
     pin: Load | None = None
     unpinned: Unpinned | None = None
@@ -320,9 +324,24 @@ class _Bounding:
             replace(g, rpe=cap if g.rpe is None else min(g.rpe, cap)) if g.working else g
             for g in self.sets
         )
-        if self._limit_load(cap) and self._pin() is not None and binding.kind != "return_band":
-            self.pin_capped_by = binding
+        eased_by = self._ease_rung()
+        lowered_by = binding if self._limit_load(cap) else eased_by
+        if lowered_by is not None and self._pin() is not None and lowered_by.kind != "return_band":
+            self.pin_capped_by = lowered_by
         return cap
+
+    def _ease_rung(self) -> RpeCap | None:
+        """The cap that stepped an `assistance_ladder` line back from the rung its effort was
+        logged on. A return band has its own count of rungs, so its cap adds none."""
+        effort = self.context.anchor_effort
+        caps = [c for c in self.rpe_caps if c.kind != "return_band"]
+        if effort is None or not caps or not self.loads:
+            return None
+        strictest = min(caps, key=lambda c: c.value)
+        if effort.rungs_owed(strictest.value) == 0:
+            return None
+        eased = effort.eased(strictest.value)
+        return strictest if self._limit("rpe_ceiling", eased, strictest.cause) else None
 
     def _limit_load(self, cap: Number) -> bool:
         """Whether the cap lowered a load."""
@@ -359,6 +378,16 @@ class _Bounding:
             return
         anchor = self.context.anchor
         clipped = self._amounts()
+        effort = self.context.anchor_effort
+        if effort is None:
+            why = f"no usable e1RM to check RPE {cap:g}"
+        elif self._first_rung_short(effort, cap):
+            why = (
+                f"RPE {effort.rpe:g} logged at {effort.rung.amount:g} is over the RPE {cap:g} "
+                f"cap by more than the first rung, {effort.ladder[0]:g}, makes up"
+            )
+        else:
+            return
         self._raise(
             "rpe_ceiling_unchecked",
             {
@@ -366,8 +395,13 @@ class _Bounding:
                 "clipped_load": list(clipped) if isinstance(clipped, tuple) else clipped,
                 "anchor_exposure": None if anchor is None else anchor.ref,
             },
-            f"no usable e1RM to check RPE {cap:g}; the load is held at {_describe(clipped)}",
+            f"{why}; the load is held at {_describe(clipped)}",
         )
+
+    def _first_rung_short(self, effort: LoggedEffort, cap: Number) -> bool:
+        first = replace(effort.rung, amount=effort.ladder[0])
+        on_first = not any(self.order.harder(load, first) for load in self.loads)
+        return on_first and effort.rungs_owed(cap) > effort.rungs_available
 
     def _pin_capped(self) -> None:
         """Raised after the rack step, so the load it quotes is the one the line prescribes."""
