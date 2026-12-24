@@ -4,6 +4,7 @@ included (docs/spec/schema.md, "Refs")."""
 from typing import Any, cast
 
 import pytest
+from support.blocks import BENCH_TEMPLATE
 from support.check_in_cards import BENCH_WORKING, field_of, opened
 from support.clock import FixedClock
 from support.closed_weeks import a_planned_squat_week, closed_through, monday
@@ -14,6 +15,7 @@ from support.plans import (
     a_frozen_prescription,
     a_plan_override,
     a_squat_program,
+    an_added_session,
 )
 from support.program_drafts import a_line, a_session
 
@@ -21,11 +23,11 @@ from coach.core.check_in_card import Ask
 from coach.core.errors import Invalid
 from coach.services.closed_weeks import closed_weeks
 from coach.services.record import RecordResult, record
-from coach.store import rows
 from coach.store.connection import Connection
 
 PT = "planned_session:2026-11-03/pt"
 PUSH = "planned_session:2026-11-04/push"
+PUSH_ON_FRIDAY = "planned_session:2026-11-06/push"
 THURSDAY = "2026-11-05"
 
 
@@ -40,15 +42,7 @@ def a_week_with_a_coach_led_tuesday(*, push_frozen: bool = True) -> tuple[Connec
     )
     plan_id = a_planned_squat_week(conn, monday(0))
     if push_frozen:
-        a_frozen_prescription(
-            conn,
-            plan_id,
-            "push",
-            "2026-11-04",
-            "bb_bench_press",
-            set_groups=[BENCH_WORKING],
-            change="held",
-        )
+        push_frozen_on(conn, plan_id, "2026-11-04")
     a_logged_workout(conn, "h-1", THURSDAY, (SQUAT_TEMPLATE, ((60.0, 8, 7.0),)), minutes=55)
     return conn, plan_id
 
@@ -61,21 +55,20 @@ def a_week_with_push_dropped() -> Connection:
 
 def replaced_on_friday(conn: Connection, plan_id: str, session: str) -> None:
     a_plan_override(conn, plan_id, "drop_session", session, None)
-    with conn:
-        rows.insert(
-            conn,
-            "override",
-            {
-                "id": "o-0002",
-                "plan_id": plan_id,
-                "kind": "add_session",
-                "session_id": session,
-                "date": "2026-11-06",
-                "params": "{}",
-                "because": "schedule",
-                "text": "Friday instead.",
-            },
-        )
+    an_added_session(conn, plan_id, session, "2026-11-06")
+
+
+def push_frozen_on(conn: Connection, plan_id: str, on: str) -> None:
+    a_frozen_prescription(
+        conn, plan_id, "push", on, "bb_bench_press", set_groups=[BENCH_WORKING], change="held"
+    )
+
+
+def a_week_with_push_replaced_on_friday() -> Connection:
+    conn, plan_id = a_week_with_a_coach_led_tuesday(push_frozen=False)
+    replaced_on_friday(conn, plan_id, "push")
+    push_frozen_on(conn, plan_id, "2026-11-06")
+    return conn
 
 
 def run(conn: Connection, text: str) -> RecordResult:
@@ -181,22 +174,80 @@ def test_a_dropped_session_takes_no_workout(draft: str) -> None:
 
 
 def test_a_session_dropped_and_added_back_on_another_day_may_be_trained_unlogged() -> None:
-    conn, plan_id = a_week_with_a_coach_led_tuesday(push_frozen=False)
-    replaced_on_friday(conn, plan_id, "push")
-    a_frozen_prescription(
-        conn,
-        plan_id,
-        "push",
-        "2026-11-06",
-        "bb_bench_press",
-        set_groups=[BENCH_WORKING],
-        change="held",
-    )
-    added = "planned_session:2026-11-06/push"
+    conn = a_week_with_push_replaced_on_friday()
 
-    run(conn, annotation("trained_unlogged", added))
+    run(conn, annotation("trained_unlogged", PUSH_ON_FRIDAY))
 
-    assert row_of(conn, added)["state"] == "trained_unlogged"
+    assert row_of(conn, PUSH_ON_FRIDAY)["state"] == "trained_unlogged"
+
+
+def test_a_match_to_the_date_a_dropped_session_was_added_on_leaves_only_the_first_a_miss() -> None:
+    conn = a_week_with_push_replaced_on_friday()
+
+    run(conn, a_match(PUSH_ON_FRIDAY))
+
+    added = row_of(conn, PUSH_ON_FRIDAY)
+    assert (added["state"], added["workouts"]) == ("matched", ["h-1"])
+    assert not asks_for_a_miss_tag(conn, PUSH_ON_FRIDAY)
+    assert row_of(conn, PUSH)["state"] == "missed"
+    assert asks_for_a_miss_tag(conn, PUSH)
+
+
+def test_a_match_to_the_date_a_dropped_coach_led_session_was_added_on_counts() -> None:
+    conn, plan_id = a_week_with_a_coach_led_tuesday()
+    replaced_on_friday(conn, plan_id, "pt")
+    added = "planned_session:2026-11-06/pt"
+
+    run(conn, a_match(added))
+
+    assert (row_of(conn, added)["state"], row_of(conn, added)["workouts"]) == ("matched", ["h-1"])
+    assert not asks_for_a_miss_tag(conn, added)
+    assert row_of(conn, PT)["state"] == "missed"
+    assert asks_for_a_miss_tag(conn, PT)
+
+
+def test_a_workout_on_the_added_date_matches_with_no_annotation_and_the_pair_counts_twice() -> None:
+    conn = a_week_with_push_replaced_on_friday()
+    a_logged_workout(conn, "h-2", "2026-11-06", (BENCH_TEMPLATE, ((60.0, 8, 7.0),)))
+    closed_through(conn, 1)
+
+    [week] = closed_weeks(conn).weeks
+
+    pushes = [s for s in week.sessions if s.session.session_id == "push"]
+    assert [(s.session.date.isoformat(), s.workout_ids, s.trained) for s in pushes] == [
+        ("2026-11-04", (), False),
+        ("2026-11-06", ("h-2",), True),
+    ]
+    assert [s.in_adherence for s in pushes] == [True, True]
+    assert (week.adherence_trained, week.adherence_planned) == (1, 4)
+
+
+@pytest.mark.parametrize("draft", [a_match(PUSH), annotation("trained_unlogged", PUSH)])
+def test_the_first_date_of_a_session_added_on_another_day_takes_no_workout(draft: str) -> None:
+    with pytest.raises(Invalid) as raised:
+        run(a_week_with_push_replaced_on_friday(), draft)
+
+    assert raised.value.code == "state_conflict"
+    assert PUSH in raised.value.message
+    assert "dropped" in raised.value.message
+
+
+def test_a_session_dropped_and_added_on_one_date_counts_once_at_the_location_added() -> None:
+    conn, plan_id = a_week_with_a_coach_led_tuesday()
+    a_plan_override(conn, plan_id, "drop_session", "push", None)
+    an_added_session(conn, plan_id, "push", "2026-11-04", location="gym")
+    a_logged_workout(conn, "h-2", "2026-11-04", (BENCH_TEMPLATE, ((60.0, 8, 7.0),)))
+
+    core = cast(list[dict[str, Any]], field_of(opened(conn), "sessions").facts["core"])
+    assert [(r["state"], r["workouts"]) for r in core if r["session"] == PUSH] == [
+        ("matched", ["h-2"])
+    ]
+    assert not asks_for_a_miss_tag(conn, PUSH)
+    closed_through(conn, 1)
+    [week] = closed_weeks(conn).weeks
+    [push] = [s for s in week.sessions if s.session.session_id == "push"]
+    assert push.session.location == "gym"
+    assert (week.adherence_trained, week.adherence_planned) == (1, 3)
 
 
 def test_a_coach_led_session_dropped_and_added_back_is_refused_only_on_its_first_date() -> None:
