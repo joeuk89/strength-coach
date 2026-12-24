@@ -268,12 +268,12 @@ def _phase(conn: Connection, checkin: CheckInFile, history: _History) -> str | N
     open_ = [
         phase
         for phase in stored
-        if history.had_ref(Ref.parse(phase.opened_by))
+        if phase.opened_by in history.refs
         and not (phase.closed_by and history.had_ref(Ref.parse(phase.closed_by)))
     ]
     match checkin.phase:
         case PhaseOpen() as wanted:
-            same = [p for p in open_ if p.opened_by in history.refs and p.phase == wanted]
+            same = [p for p in open_ if p.phase == wanted]
         case PhaseClose(because=because) if not open_:
             same = [
                 p for p in stored if p.closed_by in history.refs and p.closed_because == because

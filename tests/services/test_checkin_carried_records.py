@@ -2,19 +2,23 @@
 "Correcting")."""
 
 import datetime
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
 from support.check_in_cards import a_planned_two_session_week, a_two_session_program
 from support.clock import FixedClock
 from support.closed_weeks import monday
+from support.goals import WORKED
 from support.ledger import a_hevy_workout, a_store, an_exercise
 from support.pages import the_pages
 from support.plans import squat_logged
 
 from coach.core.errors import Invalid
 from coach.services.checkin_record import CheckInRecordResult, checkin_record
+from coach.services.goal_adopt import goal_adopt
 from coach.services.record import RecordResult, record
+from coach.store.catalogue import seed_catalogue
 from coach.store.connection import Connection
 
 WORKOUT = "b7e2c1a0-5d3f-4e8a-9c21-7f0a4d6b9e13"
@@ -600,6 +604,39 @@ def test_a_carried_close_is_still_reported_after_a_later_check_in_opens_a_phase(
 
     assert second.carried == {"phase": ["ph-0001"]}
     assert replayed == replace(second, no_op=True)
+
+
+def a_check_in_opens_a_phase(conn: Connection, at: datetime.datetime) -> None:
+    run(conn, a_file(PHASE, date=at.date().isoformat()), at=at)
+
+
+def a_goal_opens_a_phase(conn: Connection, at: datetime.datetime) -> None:
+    goal_adopt(conn, WORKED.encode(), file="g.toml", clock=FixedClock(at))
+
+
+@pytest.mark.parametrize("open_later", [a_check_in_opens_a_phase, a_goal_opens_a_phase])
+def test_a_corrected_close_leaves_a_phase_opened_since_by_something_else_open(
+    open_later: Callable[[Connection, datetime.datetime], None],
+) -> None:
+    conn = a_store()
+    with conn:
+        seed_catalogue(conn)
+    run(conn, a_file(PHASE))
+    run(conn, a_file(CLOSE, date="2026-11-08"))
+    nov_15 = NOV_1 + datetime.timedelta(days=14)
+    open_later(conn, nov_15)
+    note = '\n[[note]]\ndate = 2026-11-07\ntext = "slept badly"\n'
+
+    second = run(conn, a_file(CLOSE + note, date="2026-11-08"), at=nov_15)
+
+    assert (second.phase_closed, second.carried) == (None, {"phase": ["ph-0001"]})
+    assert second.ids == {"note": ["an-0001"]}
+    assert conn.execute(
+        "SELECT id, opened, closed, closed_by FROM phase ORDER BY id"
+    ).fetchall() == [
+        ("ph-0001", "2026-11-01", "2026-11-08", "check_in:ci-2026-11-08"),
+        ("ph-0002", "2026-11-15", None, None),
+    ]
 
 
 def test_a_changed_phase_beside_the_open_one_is_still_refused() -> None:
