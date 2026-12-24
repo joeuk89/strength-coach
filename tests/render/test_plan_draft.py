@@ -60,7 +60,7 @@ def test_each_line_carries_its_prescription_steps_and_change() -> None:
         "rpe": 8,
     }
     assert line["step"][0] == {"step": "scheme", "from": 120, "to": 125.0, "cause": "hit"}
-    assert line["step"][-1]["to"] == [60.0, 90.0]
+    assert line["step"][-1]["to"] == [70.0, 95.0]
 
 
 def test_every_athlete_note_is_carried_verbatim_and_placed_beside_what_it_is_about() -> None:

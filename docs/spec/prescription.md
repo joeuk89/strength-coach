@@ -427,10 +427,29 @@ boundary and records a `training_max` Decision if the lift moves to `wave_531`.
 Step 8 derives each `warm_up` group's target as a percentage of the line's first working set's
 load after step 7 (the `top_backoff` top, the first wave load, a pinned load), from the registry
 ramp: one warm-up 60 %; two 50, 75; three 40, 60, 80; four or more spread evenly from 40 to 80.
-Reps are the group's own. Each target then takes the ADR 0008 ladder: the row with the fewest
-plates per side from 10 % under the target up to it, never above, ties lighter, then the row
-whose plates contain the previous warm-up's. The ramp is this framework's heuristic, cited to no
-source, and lives in the registry without an `rn:`.
+Reps are the group's own. The ramp is this framework's heuristic, cited to no source, and lives in
+the registry without an `rn:`.
+
+Where the rack knows its plates, the ADR 0008 ladder chooses all the line's warm-ups together, as
+one sequence that ends at the first working set's row:
+
+1. Fewest plates taken off across the whole sequence, the change to the first working set included.
+2. Then fewest plates put on, counted from the empty implement. Rule 1 already settles this: every
+   plate put on is either on the working set or was taken off before it.
+3. Then closest to the ramp targets, by the sum of the distances; a tie goes lighter.
+
+Limits, which always win over quick loading (the numbers are opinion):
+
+- No warm-up is more than 10 % under its ramp target.
+- The first of several warm-ups is at or under 65 % of the first working set's load, and the last or
+  the only one at or under 85 %. Any between them sit between their neighbours.
+- Loads never go down from one warm-up to the next. Two may be equal.
+- A warm-up with no row inside its limits takes the row at or under its target, or the bare
+  implement where there is none.
+
+So a bar of 18 with one pair of 22.5s and two pairs of 10s warms up to 103 with 63 then 83. Where the
+rack has no plate data (a grid location) each warm-up takes the row at or under its target, or the
+lowest row.
 
 ## No last week
 

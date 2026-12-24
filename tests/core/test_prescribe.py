@@ -21,13 +21,13 @@ def test_a_double_progression_hit_moves_one_rack_row_and_ladders_the_warm_ups() 
     assert line.steps == (
         Step("scheme", 120, 125, "hit"),
         Step("rack", 125, 125, "row"),
-        Step("warm_up", (62.5, 93.75), (60, 90), "ladder"),
+        Step("warm_up", (62.5, 93.75), (70, 95), "ladder"),
     )
     assert line.change == "4×6–8 @8: 120 → 125"
     assert line.derived_from == "exposure:h-1/bb_back_squat"
     assert [(g.type, g.count, g.load, g.reps, g.rpe) for g in line.groups] == [
-        ("warm_up", 1, Load(60, "total"), 5, None),
-        ("warm_up", 1, Load(90, "total"), 3, None),
+        ("warm_up", 1, Load(70, "total"), 5, None),
+        ("warm_up", 1, Load(95, "total"), 3, None),
         ("working", 4, Load(125, "total"), (6, 8), 8),
     ]
     assert line.flags == ()
@@ -38,7 +38,7 @@ def test_a_double_progression_under_holds_with_no_flag() -> None:
 
     assert line.steps == (
         Step("rack", 120, 120, "row"),
-        Step("warm_up", (60, 90), (60, 90), "ladder"),
+        Step("warm_up", (60, 90), (70, 90), "ladder"),
     )
     assert line.change == "held"
     assert line.groups[-1].load == Load(120, "total")

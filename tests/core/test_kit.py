@@ -283,10 +283,14 @@ def test_a_rounded_fixture_load_is_a_row_the_kit_can_build() -> None:
 def test_a_warm_up_ladder_on_the_fixture_barbell_never_strips_a_plate() -> None:
     barbell = parse_kit_tables(kit_tables(), choices=HOME, units="lb").racks["barbell"]
 
-    ladder = warm_up_ladder(barbell, (30, 81, 135))
+    (working,) = barbell.rows_within(150, 150)
 
-    assert [row.load for row in ladder] == [30, 80, 130]
-    assert all(later.keeps_plates_of(earlier) for earlier, later in pairwise(ladder))
+    ladder = warm_up_ladder(barbell, (75, 112.5), working)
+
+    assert [row.load for row in ladder] == [70, 120]
+    assert all(
+        later.plates_off_from(earlier) == 0 for earlier, later in pairwise((*ladder, working))
+    )
 
 
 def a_kit(*, tables_hash: str | None = "abc", inventory_sha256: str | None = "abc") -> KitFiles:
