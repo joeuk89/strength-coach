@@ -5,7 +5,7 @@ import datetime
 from dataclasses import dataclass, replace
 
 from coach.core.anchor import StartLoad, anchor_load
-from coach.core.assistance_ladder import next_rung, rung_of, rungs
+from coach.core.assistance_ladder import logged_rung, next_rung, rungs
 from coach.core.bounds import Proposal
 from coach.core.carried_e1rm import E1rmRead
 from coach.core.e1rm import PRECISION, WINDOW_DAYS, E1rm
@@ -194,10 +194,8 @@ class SchemeMoves:
 
     def _rung(self, exposure: Exposure) -> Load | None:
         logged = exposure.top_load(self.order)
-        if logged is None or not self.order.assists(logged.mode):
-            return None
-        rung = Load(rung_of(logged.amount, rungs(self.line)), logged.mode)
-        if rung != logged:
+        rung = logged_rung(self.line, exposure)
+        if logged is not None and rung is not None and rung != logged:
             self._raise(
                 "offgrid_anchor_ignored",
                 {
