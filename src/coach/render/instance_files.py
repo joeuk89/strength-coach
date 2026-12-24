@@ -103,21 +103,20 @@ Say what a result means for their training, never what it is called. When the sy
 what the athlete wants, say so plainly without the detail, and offer to report it.
 
 When the system fails or cannot do what the athlete needs, offer to report it: write the report
-as a Draft, run `coach report <draft>`, and tell them in plain words it is written and waits
-for their yes; the prompt shows them the exact text. Only a bug or a gap is reported, never a
-disagreement with a rule. If it cannot be sent, say so without the detail and that it is kept;
-the Draft stays for a later try.
+as a Draft and show them its title and full body, word for word from the dry run; this is the
+one exception to the rule above. Wait for their yes, then run `coach report <draft>`. Only a bug
+or a gap is reported, never a disagreement with a rule. If it cannot be sent, say so without the
+detail and that it is kept; the Draft stays for a later try.
 
 This file and `.claude/settings.json` are generated; `coach upgrade` rewrites both.
 """
 
 
-def settings_json(asked_verbs: Iterable[str]) -> str:
-    """Permission rules: allow coach, ask on the Writing verbs, deny Hevy workouts (ADR 0007)."""
+def settings_json() -> str:
+    """Permission rules: allow coach, deny Hevy workouts (ADR 0007)."""
     settings = {
         "permissions": {
             "allow": ["Bash(coach:*)"],
-            "ask": [f"Bash(coach {verb}:*)" for verb in sorted(asked_verbs)],
             "deny": [
                 f"Bash(*{HEVY_HOST}{WORKOUTS_PATH}*)",
                 f"WebFetch(domain:{HEVY_HOST})",
