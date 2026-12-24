@@ -9,8 +9,8 @@ from typing import cast
 
 from coach.core.anchor import StartLoad, anchor, anchor_load_unusable
 from coach.core.assistance_ladder import back_off_load as assistance_back_off_load
+from coach.core.assistance_ladder import logged_effort, top_met
 from coach.core.assistance_ladder import rungs as assistance_rungs
-from coach.core.assistance_ladder import top_met
 from coach.core.bounds import TEST_RPE, Bounded, LineContext, Proposal, Unpinned, bound
 from coach.core.carried_e1rm import E1rmRead, carried_e1rm, e1rm_read
 from coach.core.ceilings import safety_ceiling
@@ -224,6 +224,7 @@ class _Derivation:
             self.scope,
             anchor=found.exposure,
             anchor_top=before,
+            anchor_effort=logged_effort(authored, found.exposure),
             scheme_load=moved,
             pin=pinned,
             unpinned=Unpinned(move.proposal, move.rounding),

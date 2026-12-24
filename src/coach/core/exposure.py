@@ -71,12 +71,18 @@ class Exposure:
         return order.hardest(s.load for s in self.working if s.load is not None)
 
 
-def line_top_load(line: Line, exposure: Exposure) -> Load | None:
-    """The exposure's top working load as the line reads it. Beside back-offs the scheme does not
-    judge, only the first working sets count, one per top-group set."""
+def line_top_sets(line: Line, exposure: Exposure) -> tuple[ExposureSet, ...]:
+    """The working sets the line's top load is read from. Beside back-offs the scheme does not
+    judge, only the first count, one per top-group set."""
     sets = exposure.working
     if line.has_unjudged_back_offs:
         sets = sets[: sum(group.count for group in line.judged_groups())]
+    return sets
+
+
+def line_top_load(line: Line, exposure: Exposure) -> Load | None:
+    """The exposure's top working load as the line reads it."""
+    sets = line_top_sets(line, exposure)
     return LoadOrder.of_line(line).hardest(s.load for s in sets if s.load is not None)
 
 
