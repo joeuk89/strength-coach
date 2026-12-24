@@ -50,6 +50,14 @@ def carrying_template(conn: Connection, hevy_template_id: str) -> str | None:
     return found[0] if found else None
 
 
+def titled(conn: Connection, title: str) -> list[str]:
+    """The Exercises whose Hevy title or name is `title`."""
+    found = conn.execute(
+        "SELECT id FROM exercise WHERE hevy_title = ? OR name = ? ORDER BY id", (title, title)
+    )
+    return [id_ for (id_,) in found]
+
+
 def _column(name: str, value: object) -> object:
     return json.dumps(value) if name == "muscles" else value
 

@@ -106,6 +106,25 @@ follow-up events by a later event, a weigh-in, sleep night or status span by a r
 the same file; a second live reading for one date and source is the violation
 `reading_duplicate`. No edit in place, no delete.
 
+A record in the new file identical to one the superseded check-in wrote, or one an earlier
+check-in it superseded wrote, is **carried** while the stored one is still live: nothing is
+written, its id stands and it keeps its original check-in stamp.
+
+- **What is carried**: every record kind, a withdrawal, an Observation's retirement and the Phase
+  opened or closed. The library does not say who edited it, so an `[[exercise]]` is carried when
+  the library already holds every value it gives.
+- **Identical** is equal after parsing: comments, key order and formatting do not matter. Two
+  identical records in one file match two stored ones, never one twice.
+- **Live** is not withdrawn, superseded, retired or closed; a niggle or follow-up event is live
+  until a later version of the check-in records another for the same date; a Phase's close is
+  live until a later version of the check-in opens another. A record replaced, withdrawn or
+  retired by one the new file also holds is carried with it, unless the file enters it after the
+  withdrawal or retirement: then it is a new record.
+- A `key` on a carried record resolves to its stored id, so a new record can cite it.
+- Changed and new records are written. The result, and the dry run, list carried ids apart from
+  written ones. The same file again lists the same, except an `[[exercise]]` edit it made, which
+  the library now holds and which is listed as carried.
+
 ## Views
 
 All of these are pure functions of the store at a date and are never stored:

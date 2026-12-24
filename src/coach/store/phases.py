@@ -25,6 +25,34 @@ def open_phase(conn: Connection) -> OpenPhase | None:
     return OpenPhase(id_, kind, Until(until_kind, _until_value(until_kind, until_value)))
 
 
+@dataclass(frozen=True)
+class RecordedPhase:
+    """A Phase as it was opened, with what opened it and what closed it, if anything has."""
+
+    id: str
+    phase: PhaseOpen
+    opened_by: str
+    closed_by: str | None
+    closed_because: str | None
+
+
+def every(conn: Connection) -> list[RecordedPhase]:
+    found = conn.execute(
+        "SELECT id, opened_by, closed_by, closed_because, "
+        "kind, rate_pct_bw_per_week, until_kind, until_value, opened_because FROM phase ORDER BY id"
+    )
+    return [
+        RecordedPhase(id_, _opened(*opened), opened_by, closed_by, closed_because)
+        for id_, opened_by, closed_by, closed_because, *opened in found
+    ]
+
+
+def _opened(
+    kind: str, rate: float, until_kind: str, until_value: str | None, because: str
+) -> PhaseOpen:
+    return PhaseOpen(kind, rate, Until(until_kind, _until_value(until_kind, until_value)), because)
+
+
 def in_force(conn: Connection) -> PhaseInForce | None:
     """The open Phase with its target rate and the day it opened."""
     found = conn.execute(

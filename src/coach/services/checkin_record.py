@@ -6,7 +6,8 @@ from coach.core.check_in_file import CheckInFile, parse_check_in_file
 from coach.core.clock import Clock
 from coach.core.errors import Invalid
 from coach.core.goal import PhaseClose, PhaseOpen
-from coach.core.ledger_draft import ExerciseRecord
+from coach.core.ledger_draft import ExerciseRecord, LedgerDraft, kind_of
+from coach.services.carried_records import Carried, carried_by
 from coach.services.ledger import Stamp, write_records
 from coach.store import check_ins, drafts, observations, phases, week_plans
 from coach.store.check_ins import StoredCheckIn
@@ -23,6 +24,7 @@ class CheckInRecordResult:
     window_start: datetime.date
     window_end: datetime.date
     ids: dict[str, list[str]]
+    carried: dict[str, list[str]]
     withdrawn: list[str]
     superseded: str | None
     phase_opened: str | None
@@ -36,17 +38,21 @@ def checkin_record(
 ) -> CheckInRecordResult:
     """Write the Check-in row and every record its file carries, in one transaction. The same
     file again writes nothing; a changed file for the same date supersedes the row
-    (check-in.md, "Correcting"). A dry run writes and rolls back."""
+    and carries its unchanged records (check-in.md, "Correcting"). A dry run writes and rolls
+    back."""
     checkin = parse_check_in_file(data, file=file)
     with transaction(conn, commit=not dry_run):
         stored = check_ins.by_draft(conn, checkin.draft.hash)
         no_op = stored is not None
         if stored is None:
-            stored = _write(conn, checkin, clock)
-        return replace(_result(conn, checkin, stored), dry_run=dry_run, no_op=no_op)
+            stored, carried = _write(conn, checkin, clock)
+        else:
+            carried = carried_by(conn, checkin, stored.id)
+        result = _result(conn, checkin, stored, carried)
+        return replace(result, dry_run=dry_run, no_op=no_op)
 
 
-def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> StoredCheckIn:
+def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> tuple[StoredCheckIn, Carried]:
     replaced = check_ins.current_on(conn, checkin.date)
     previous = check_ins.newest_current(conn, before=checkin.date if replaced else None)
     window = check_in_window(
@@ -76,9 +82,11 @@ def _write(conn: Connection, checkin: CheckInFile, clock: Clock) -> StoredCheckI
     if replaced is not None:
         check_ins.supersede(conn, replaced.id, id_)
     stamp = Stamp(checkin.draft.hash, recorded_at, "check_in", checkin.date, check_in=id_)
-    write_records(conn, checkin.draft, stamp)
-    _phase(conn, checkin, id_, recorded_at)
-    return StoredCheckIn(id_, checkin.date, checkin.tier, window, "current")
+    carried = carried_by(conn, checkin, id_)
+    write_records(conn, checkin.draft, stamp, carried=carried.records)
+    if carried.phase is None:
+        _phase(conn, checkin, id_, recorded_at)
+    return StoredCheckIn(id_, checkin.date, checkin.tier, window, "current"), carried
 
 
 def _phase(conn: Connection, checkin: CheckInFile, check_in: str, recorded_at: str) -> None:
@@ -112,10 +120,16 @@ def _phase(conn: Connection, checkin: CheckInFile, check_in: str, recorded_at: s
             pass
 
 
-def _result(conn: Connection, checkin: CheckInFile, stored: StoredCheckIn) -> CheckInRecordResult:
+def _result(
+    conn: Connection, checkin: CheckInFile, stored: StoredCheckIn, carried: Carried
+) -> CheckInRecordResult:
     draft = checkin.draft
     ids = drafts.written_by(conn, draft.hash)
-    exercise_ids = [r.id for r in draft.records if isinstance(r, ExerciseRecord)]
+    exercise_ids = [
+        r.id
+        for i, r in enumerate(draft.records)
+        if isinstance(r, ExerciseRecord) and i not in carried.records
+    ]
     if exercise_ids:
         ids["exercise"] = exercise_ids
     observation_ids = sorted(
@@ -131,8 +145,18 @@ def _result(conn: Connection, checkin: CheckInFile, stored: StoredCheckIn) -> Ch
         window_start=stored.window.start,
         window_end=stored.window.end,
         ids=ids,
+        carried=_carried_ids(draft, carried),
         withdrawn=drafts.withdrawn_by_draft(conn, draft.hash),
         superseded=check_ins.superseded_by(conn, stored.id),
         phase_opened=phases.opened_by(conn, ref),
         phase_closed=phases.closed_by(conn, ref),
     )
+
+
+def _carried_ids(draft: LedgerDraft, carried: Carried) -> dict[str, list[str]]:
+    ids: dict[str, list[str]] = {}
+    for index, id_ in carried.records.items():
+        ids.setdefault(kind_of(draft.records[index]), []).append(id_)
+    if carried.phase is not None:
+        ids["phase"] = [carried.phase]
+    return {kind: sorted(found) for kind, found in ids.items()}

@@ -629,7 +629,7 @@ The twelve ledger record kinds (`verbs.md`) and what each writes:
 | `[[exercise]]` | `exercise`, in place |
 | `[[observation]]` | `observation`, insert or retire in place; check-in file only |
 
-`checkin record` writes `check_in` first and stamps its id on every row the same file carries.
+`checkin record` writes `check_in` first and stamps its id on every row the same file writes.
 `goal adopt` writes `goal`, `goal_priority_lift`, `milestone` and opens or closes `phase`.
 `program adopt` writes `program_version`, `session`, `program_session`, `program_line`,
 `acknowledgement` and upserts `exercise`. `plan apply` writes `week_plan`, `override`,
