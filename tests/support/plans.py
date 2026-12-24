@@ -101,24 +101,38 @@ def a_plan_override(
     **params: object,
 ) -> None:
     """An override row on an approved WeekPlan, as `plan apply` freezes it."""
+    _an_override_row(
+        conn,
+        plan_id,
+        kind=kind,
+        session_id=session,
+        exercise_id=exercise,
+        params=json.dumps(params),
+        because="pain",
+        text="Knee niggle.",
+    )
+
+
+def an_added_session(
+    conn: Connection, plan_id: str, session: str, on: str, **params: object
+) -> None:
+    """An `add_session` override row on an approved WeekPlan, as `plan apply` freezes it."""
+    _an_override_row(
+        conn,
+        plan_id,
+        kind="add_session",
+        session_id=session,
+        date=on,
+        params=json.dumps(params),
+        because="schedule",
+        text="Another day instead.",
+    )
+
+
+def _an_override_row(conn: Connection, plan_id: str, **columns: str | None) -> None:
     with conn:
         count = conn.execute("SELECT COUNT(*) FROM override").fetchone()[0]
-        rows.insert(
-            conn,
-            "override",
-            {
-                "id": f"o-{count + 1:04d}",
-                "plan_id": plan_id,
-                "kind": kind,
-                "session_id": session,
-                "exercise_id": exercise,
-                "date": None,
-                "params": json.dumps(params),
-                "because": "pain",
-                "text": "Knee niggle.",
-                "evidence": None,
-            },
-        )
+        rows.insert(conn, "override", {"id": f"o-{count + 1:04d}", "plan_id": plan_id, **columns})
 
 
 def an_acknowledgement(conn: Connection, plan_id: str, key: str, params_hash: str) -> None:

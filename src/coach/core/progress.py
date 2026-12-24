@@ -47,8 +47,9 @@ class LastComputable:
 
 @dataclass(frozen=True)
 class MilestoneRead:
-    """`to_go` is what remains (load, reps or multiple) while unreached and computable; `value`
-    is what reached it, in the same terms. `last` is a past figure, given only with a `reason`."""
+    """`to_go` is what remains (load, reps, both or multiple) while unreached and computable;
+    `value` is what reached it, in the same terms. `last` is a past figure, given only
+    with a `reason`."""
 
     milestone: Milestone
     reached: datetime.date | None
@@ -179,9 +180,21 @@ def _load_x_reps(
     if at_load:
         return MilestoneRead(milestone, None, {"reps": reps - max(at_load)})
     at_reps = [_load(s, order) for _, s in sets if (s.reps or 0) >= reps]
+    if at_reps:
+        return MilestoneRead(milestone, None, {"load": _load_to_go(load, max(at_reps))})
+    hardest = _hardest(history, milestone.exercise, order)
+    if hardest is None:
+        none = f"no working set with reps logged{_since(milestone)}"
+        return MilestoneRead(milestone, None, reason=NotComputable("no_history", none))
+    best_load, best_reps = _rank(hardest[1], order)
     return MilestoneRead(
-        milestone, None, {"load": round(load - max(at_reps, default=0), PRECISION)}
+        milestone, None, {"load": _load_to_go(load, best_load), "reps": reps - best_reps}
     )
+
+
+def _load_to_go(target: float, lifted: float) -> float:
+    """At least the smallest figure shown, because 0 to go reads as reached."""
+    return max(round(target - lifted, PRECISION), 10**-PRECISION)
 
 
 def _reached_by(

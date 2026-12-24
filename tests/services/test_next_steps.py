@@ -13,9 +13,10 @@ from support.pages import the_pages
 from support.plan_drafts import a_plan_draft
 from support.plans import SQUAT_LINE, a_squat_program
 from support.program_drafts import a_draft, a_ladder_line, a_line, a_rung, a_session, toml
-from support.programs import a_config
+from support.programs import a_config, a_goal
 
 from coach.core.condition import ConditionRead, NextStep
+from coach.core.goal import Milestone, Target
 from coach.core.units import KG_PER_LB, Units
 from coach.services.checkin_record import checkin_record
 from coach.services.next_steps import next_steps
@@ -362,6 +363,28 @@ def test_a_target_on_a_lift_never_logged_has_all_of_its_load_to_go(
     write(conn, waiting_for(condition))
 
     assert read(conn, "2026-11-03") == expected
+
+
+def test_a_target_short_of_both_load_and_reps_shows_both_to_go_as_its_milestone_does() -> None:
+    conn = a_ladder_program()
+    target = '{ kind = "load_x_reps", load = 220, reps = 5 }'
+    condition = f'{{ kind = "target_reached", exercise = "bb_back_squat", target = {target} }}'
+    write(conn, waiting_for(condition))
+    a_goal(
+        conn,
+        id_="g-0002",
+        milestones=(Milestone("bb_back_squat", Target("load_x_reps", load=220, reps=5)),),
+    )
+    squat(conn, "2026-11-02", 210, 3)
+
+    found = progress(
+        conn, on=day("2026-11-03"), units="lb", bodyweight_units="kg", zone=datetime.UTC
+    )
+
+    [milestone] = found.milestones
+    [step] = found.next_steps
+    assert milestone.to_go == {"load": 10, "reps": 2}
+    assert step.read == ConditionRead(to_go={"load": 10, "reps": 2})
 
 
 def test_an_e1rm_target_has_all_of_its_load_to_go_while_every_set_is_too_long_to_estimate() -> None:

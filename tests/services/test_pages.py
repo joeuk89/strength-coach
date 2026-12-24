@@ -15,6 +15,7 @@ from support.plans import (
     a_frozen_prescription,
     a_plan_override,
     a_squat_program,
+    an_added_session,
     an_approved_plan,
 )
 from support.program_drafts import a_ladder_line, a_rung, a_session
@@ -314,6 +315,39 @@ def test_the_closed_week_and_the_week_page_read_a_dropped_session_from_one_deriv
     assert headings(page) == ["## Mon 2026-11-02: Lower", "## Overrides"]
 
 
+def test_the_week_page_lists_a_dropped_session_with_its_lines_on_the_date_it_was_added() -> None:
+    conn = a_squat_program(a_session("lower", SQUAT_LINE), a_session("upper"))
+    plan_id = a_planned_squat_week(conn, monday(0))
+    a_plan_override(conn, plan_id, "drop_session", "upper", None)
+    an_added_session(conn, plan_id, "upper", "2026-11-06")
+    a_frozen_prescription(
+        conn, plan_id, "upper", "2026-11-06", "db_curl", set_groups=[AT_175], change="held"
+    )
+
+    page = the_pages(conn)["pages/week.md"]
+
+    assert headings(page) == [
+        "## Mon 2026-11-02: Lower",
+        "## Fri 2026-11-06: Upper",
+        "## Overrides",
+    ]
+    friday = page.partition("## Fri 2026-11-06: Upper")[2].partition("## Overrides")[0]
+    assert "- 4×6–8 @8 at 175 lb" in friday
+
+
+def test_the_week_page_lists_a_session_dropped_and_added_on_one_date_once() -> None:
+    conn = a_squat_program(a_session("lower", SQUAT_LINE), a_session("upper"))
+    plan_id = a_planned_squat_week(conn, monday(0))
+    a_plan_override(conn, plan_id, "drop_session", "upper", None)
+    an_added_session(conn, plan_id, "upper", "2026-11-04")
+
+    assert headings(the_pages(conn)["pages/week.md"]) == [
+        "## Mon 2026-11-02: Lower",
+        "## Wed 2026-11-04: Upper",
+        "## Overrides",
+    ]
+
+
 NOT_DERIVED = "Not in the current derivation: frozen rows kept as approved."
 
 
@@ -478,6 +512,31 @@ def test_the_progress_page_shows_each_milestone_target_by_its_kinds_display_name
     assert (
         "| Bench Press (Barbell) | bodyweight multiple: 0.75 | all history | – | not computable: "
         "0 weigh-ins in the 14 days to 2026-12-07; two are needed | "
+        "100 × 5 on 2026-11-02 | as the best set |"
+    ) in rows
+
+
+def test_the_progress_page_shows_both_figures_of_a_target_short_of_its_load_and_reps() -> None:
+    conn = two_closed_blocks()
+    goal_adopt(
+        conn,
+        b"""kind = "strength"
+because = "b"
+why = "w"
+[[milestones]]
+exercise = "bb_bench_press"
+counts_from = 2026-10-01
+target = { kind = "load_x_reps", load = 120, reps = 8 }
+""",
+        file="g.toml",
+        clock=FixedClock(),
+        units="lb",
+    )
+
+    rows = the_pages(conn)["pages/progress.md"].splitlines()
+
+    assert (
+        "| Bench Press (Barbell) | load for reps: 120 × 8 | 2026-10-01 | – | load 20, reps 3 | "
         "100 × 5 on 2026-11-02 | as the best set |"
     ) in rows
 

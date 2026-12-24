@@ -117,19 +117,35 @@ class PlannedWeek:
     def form(self) -> ProgramForm | None:
         return self.version.form if self.version else None
 
-    @property
-    def dropped(self) -> frozenset[str]:
-        return frozenset(
-            o.session_id for o in self.overrides if o.kind == "drop_session" and o.session_id
-        )
+    def drops(self, ref: PlannedRef) -> bool:
+        """Whether a `drop_session` covers the session on this date: never on a date an
+        `add_session` puts it on."""
+        _, session_id = ref
+        return session_id in _dropped_ids(self.overrides) and ref not in _added_refs(self.overrides)
 
     @property
     def kept(self) -> tuple[PlannedSession, ...]:
         """The sessions the week trains: a dropped session left out."""
-        return tuple(s for s in self.sessions if s.session_id not in self.dropped)
+        return tuple(s for s in self.sessions if not self.drops(_ref_of(s)))
 
     def refs(self) -> frozenset[PlannedRef]:
-        return frozenset((s.date, s.session_id) for s in self.sessions)
+        return frozenset(_ref_of(s) for s in self.sessions)
+
+
+def _ref_of(session: PlannedSession) -> PlannedRef:
+    return (session.date, session.session_id)
+
+
+def _dropped_ids(overrides: Sequence[PlanOverride]) -> frozenset[str]:
+    return frozenset(o.session_id for o in overrides if o.kind == "drop_session" and o.session_id)
+
+
+def _added_refs(overrides: Sequence[PlanOverride]) -> frozenset[PlannedRef]:
+    return frozenset(
+        (o.date, o.session_id)
+        for o in overrides
+        if o.kind == "add_session" and o.date and o.session_id
+    )
 
 
 def planned_week(conn: Connection, plan: Row, rehab: Sequence[niggles.RehabHistory]) -> PlannedWeek:
@@ -362,15 +378,14 @@ class WeekLog:
         return tuple(
             PlannedWork(
                 s,
-                targets.get((s.date, s.session_id), {}),
-                dropped=s.session_id in week.dropped,
-                returned=returned.get((s.date, s.session_id), frozenset()),
+                targets.get(_ref_of(s), {}),
+                dropped=week.drops(_ref_of(s)),
+                returned=returned.get(_ref_of(s), frozenset()),
                 held=frozenset(
                     e for session, e in hold_lines if session == s.session_id and e is not None
                 ),
-                lines=lines.get((s.date, s.session_id))
-                or frozenset(line.exercise for line in s.lines),
-                orders=orders.get((s.date, s.session_id), {}),
+                lines=lines.get(_ref_of(s)) or frozenset(line.exercise for line in s.lines),
+                orders=orders.get(_ref_of(s), {}),
             )
             for s in week.sessions
         )
@@ -384,12 +399,13 @@ def plan_sessions(
     rehab: Sequence[niggles.RehabHistory],
 ) -> tuple[PlannedSession, ...]:
     """The sessions a stored plan plans, in date then plan order. A drop stays in the week as a
-    Miss, so the sessions derive without it. The rehab sessions are those open when the plan was
+    Miss, so the sessions derive without it, unless an add puts it back on the same date: then
+    only the added one is planned there. The rehab sessions are those open when the plan was
     approved, so a later niggle event leaves the week as it closed."""
     monday = datetime.date.fromisoformat(str(plan["week"]))
     approved_on = str(plan["approved_at"])[:10]
     open_rehab = tuple(r.session for r in rehab if r.open_on(approved_on))
-    return choose_sessions(
+    sessions = choose_sessions(
         planned_sessions(
             form,
             position=str(plan["position"]),
@@ -403,6 +419,18 @@ def plan_sessions(
         monday=monday,
         rehab=open_rehab,
     )
+    return _without_replaced(sessions, overrides)
+
+
+def _without_replaced(
+    sessions: tuple[PlannedSession, ...], overrides: Sequence[PlanOverride]
+) -> tuple[PlannedSession, ...]:
+    """`choose_sessions` puts an added session after the others of its date, so the last of two
+    is the added one."""
+    dropped = _dropped_ids(overrides)
+    replaced = {ref for ref in _added_refs(overrides) if ref[1] in dropped}
+    last = {_ref_of(s): s for s in sessions}
+    return tuple(s for s in sessions if _ref_of(s) not in replaced or s is last[_ref_of(s)])
 
 
 def trained_without_sets(
@@ -411,7 +439,11 @@ def trained_without_sets(
     """The session dates trained with no logged sets: each `trained_unlogged` Annotation and each
     hand-entered Workout with no sets."""
     return (
-        *(SessionTrained(*_planned_ref(a.target)) for a in live if a.kind == "trained_unlogged"),
+        *(
+            SessionTrained(*planned_ref(Ref.parse(a.target)))
+            for a in live
+            if a.kind == "trained_unlogged"
+        ),
         *(
             SessionTrained(_day(v.date), sessions.get(v.id))
             for v in current
@@ -493,16 +525,16 @@ def _claims(
         planned = annotation.params.get("planned_session")
         if annotation.kind == "match" and isinstance(planned, str):
             workout_id = Ref.parse(annotation.target).id.partition("/")[0]
-            found[workout_id] = _planned_ref(planned)
+            found[workout_id] = planned_ref(Ref.parse(planned))
     return found
 
 
 def _planned_refs(live: Sequence[Annotation], kind: str) -> frozenset[PlannedRef]:
-    return frozenset(_planned_ref(a.target) for a in live if a.kind == kind)
+    return frozenset(planned_ref(Ref.parse(a.target)) for a in live if a.kind == kind)
 
 
-def _planned_ref(text: str) -> PlannedRef:
-    day, _, session_id = Ref.parse(text).id.partition("/")
+def planned_ref(ref: Ref) -> PlannedRef:
+    day, _, session_id = ref.id.partition("/")
     return (_day(day), session_id)
 
 
