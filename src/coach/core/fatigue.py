@@ -22,6 +22,7 @@ SHORT_NIGHT_HOURS = 7
 SHORT_NIGHTS = 4
 MEASURED_NIGHTS = 4
 NIGHTS_READ = 7
+REPORTED_POOR = "reported_poor"
 # rn:deloads.5: two triggers propose, one is a watch.
 PROPOSE_AT = 2
 # rn:deloads.4: below 3 completed hard weeks nothing is proposed.
@@ -39,7 +40,8 @@ LOAD_TOLERANCE = 0.005
 
 @dataclass(frozen=True)
 class Trigger:
-    """`evidence` holds refs, or the nights' dates for sleep, which has no ref kind."""
+    """`evidence` holds refs; sleep has no ref kind, so its evidence is `REPORTED_POOR`, the short
+    nights' dates, or both."""
 
     name: str
     evidence: tuple[str, ...] = ()
@@ -61,13 +63,22 @@ def short_night(hours: float) -> bool:
 
 
 def short_sleep_week(
-    nights: Mapping[datetime.date, float], check_in: datetime.date
+    nights: Mapping[datetime.date, float], check_in: datetime.date, answer: str | None
 ) -> Trigger | None:
+    """One trigger whether the athlete's sleep answer, the measured nights or both hold it."""
+    reported = (REPORTED_POOR,) if answer == "poor" else ()
+    evidence = (*reported, *_too_many_short(nights, check_in))
+    return Trigger("short_sleep_week", evidence) if evidence else None
+
+
+def _too_many_short(
+    nights: Mapping[datetime.date, float], check_in: datetime.date
+) -> tuple[str, ...]:
     measured = measured_nights(nights, check_in)
     short = sorted(night for night, hours in measured.items() if short_night(hours))
     if len(measured) < MEASURED_NIGHTS or len(short) < SHORT_NIGHTS:
-        return None
-    return Trigger("short_sleep_week", tuple(night.isoformat() for night in short))
+        return ()
+    return tuple(night.isoformat() for night in short)
 
 
 @dataclass(frozen=True)

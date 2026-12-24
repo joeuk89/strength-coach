@@ -10,7 +10,7 @@ from typing import Any, TextIO, cast
 
 from coach.cli import registry
 from coach.cli.declaration import Declaration
-from coach.cli.hook.gate import decide
+from coach.cli.hook.gate import refusal
 from coach.cli.hook.in_process import CoachRun, run_in_process
 
 NO_INSTANCE = "no_instance"
@@ -46,7 +46,7 @@ def main(
     if event == "session-start":
         output = _session_start(hook_input, run_coach, shadowing())
     elif event == "pre-tool-use":
-        output = _pre_tool_use(hook_input, declarations(), run_coach)
+        output = _pre_tool_use(hook_input, declarations, run_coach)
     else:
         stderr.write(f"coach-hook: unknown event {event!r}; one of session-start, pre-tool-use\n")
         return 1
@@ -84,13 +84,13 @@ def _session_start(
 
 
 def _pre_tool_use(
-    hook_input: object, declarations: Sequence[Declaration], run_coach: CoachRun
+    hook_input: object, declarations: Callable[[], Sequence[Declaration]], run_coach: CoachRun
 ) -> dict[str, Any] | None:
-    answer = decide(hook_input, declarations, run_coach)
-    if answer is None:
+    reason = refusal(hook_input, declarations, run_coach)
+    if reason is None:
         return None
     return {
         "hookEventName": "PreToolUse",
-        "permissionDecision": answer.decision,
-        "permissionDecisionReason": answer.reason,
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
     }

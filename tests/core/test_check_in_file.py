@@ -17,12 +17,13 @@ def parse(text: str) -> CheckInFile:
 
 def test_the_header_and_the_records_are_read_apart() -> None:
     checkin = parse(
-        HEADER + 'readiness = "good"\nwindow_start = 2026-10-26\n'
+        HEADER + 'readiness = "good"\nsleep = "poor"\nwindow_start = 2026-10-26\n'
         "[[weigh_in]]\ndate = 2026-11-01\nkg = 82.4\n"
     )
 
     assert checkin.date == datetime.date(2026, 11, 1)
     assert (checkin.tier, checkin.read, checkin.readiness) == ("light", "a steady week", "good")
+    assert checkin.sleep == "poor"
     assert checkin.window_start == datetime.date(2026, 10, 26)
     assert checkin.draft.records == (WeighInRecord(date=datetime.date(2026, 11, 1), kg=82.4),)
     assert checkin.draft.hash.startswith("sha256:")
@@ -43,6 +44,7 @@ def test_the_header_requires_date_tier_and_read(missing: str) -> None:
     [
         ('tier = "light"', 'tier = "medium"'),
         ('tier = "light"', 'tier = "light"\nreadiness = "great"'),
+        ('tier = "light"', 'tier = "light"\nsleep = "7"'),
         ('tier = "light"', 'tier = "light"\ncolour = "red"'),
     ],
 )

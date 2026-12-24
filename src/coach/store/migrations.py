@@ -194,6 +194,45 @@ def m0009(conn: sqlite3.Connection) -> None:
     widen_checks(conn, "decision", ((DECISION_KINDS_V9, DECISION_KINDS_V10),))
 
 
+CHECK_IN_V11 = """CREATE TABLE check_in (
+  id            TEXT PRIMARY KEY,          -- 'ci-<date>[-n]'
+  date          TEXT NOT NULL,
+  tier          TEXT NOT NULL CHECK (tier IN ('light','deep')),
+  window_start  TEXT NOT NULL,             -- derived; the record file may set it on the first row only (week.md)
+  window_end    TEXT NOT NULL,
+  readiness     TEXT CHECK (readiness IN ('poor','ok','good')),
+  sleep         TEXT CHECK (sleep IN ('poor','ok','good')),
+  read          TEXT NOT NULL,             -- the coach's read, verbatim
+  status        TEXT NOT NULL CHECK (status IN ('current','superseded')),
+  superseded_by TEXT REFERENCES check_in(id),  -- the supersede write
+  draft_hash    TEXT NOT NULL,
+  recorded_at   TEXT NOT NULL
+)"""  # noqa: E501
+
+
+def m0010(conn: sqlite3.Connection) -> None:
+    """The athlete's sleep answer on a check-in. Every check-in already held keeps none."""
+    rebuild_table(conn, "check_in", CHECK_IN_V11)
+
+
+MILESTONE_V12 = """CREATE TABLE milestone (                   -- a restated milestone on a new Goal gets a new id
+  id          TEXT PRIMARY KEY,
+  goal_id     TEXT NOT NULL REFERENCES goal(id),
+  exercise_id TEXT NOT NULL REFERENCES exercise(id),
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('e1rm','load_x_reps','bodyweight_multiple')),
+  target      TEXT NOT NULL,               -- JSON: {value} for e1rm and bodyweight_multiple, {load, reps} for load_x_reps (goals.md)
+  counts_from TEXT,                        -- only exposures on or after this date count; NULL is all history (goals.md)
+  CHECK ((target_kind = 'load_x_reps') = (json_type(target, '$.load') IS NOT NULL AND json_type(target, '$.reps') IS NOT NULL)),
+  CHECK ((target_kind <> 'load_x_reps') = (json_type(target, '$.value') IS NOT NULL))
+)"""  # noqa: E501
+
+
+def m0011(conn: sqlite3.Connection) -> None:
+    """The date a milestone counts from. Every milestone already held keeps none, so it counts all
+    history, as it did."""
+    rebuild_table(conn, "milestone", MILESTONE_V12)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     m0001,
     m0002,
@@ -204,6 +243,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     m0007,
     m0008,
     m0009,
+    m0010,
+    m0011,
 )
 
 

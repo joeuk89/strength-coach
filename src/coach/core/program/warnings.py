@@ -17,7 +17,7 @@ from coach.core.program.bands import (
     scheme_fits,
 )
 from coach.core.program.checks import AdoptContext
-from coach.core.program.estimate import longest_estimate
+from coach.core.program.estimate import longest_estimate, set_times
 from coach.core.program.form import WEEKDAYS as SCHEDULE_DAYS
 from coach.core.program.form import AcknowledgeEntry, Line, ProgramForm, Session
 from coach.core.registries.ledger import Reason
@@ -307,15 +307,29 @@ class _Warnings:
                 return
 
     def _minutes(self, session: Session, scope: Scope) -> None:
-        estimate = longest_estimate(self.form, session)
+        ratio = self.context.ratio
+        estimate = longest_estimate(self.form, session, ratio)
         if session.minutes is None or estimate is None:
             return
-        if estimate > session.minutes:
+        if estimate.minutes > session.minutes:
+            by_formula = (
+                f" ({estimate.unadjusted} by its sets and rests, times {ratio.shown} from the "
+                f"last {ratio.sessions} sessions logged)"
+                if ratio.value > 1
+                else ""
+            )
             self.raise_(
                 "session_over_minutes",
                 scope,
-                {"estimate": estimate, "minutes": session.minutes},
-                f"{session.id} takes about {estimate} minutes against {session.minutes}",
+                {
+                    "estimate": estimate.minutes,
+                    "unadjusted_estimate": estimate.unadjusted,
+                    "ratio": ratio.shown,
+                    "set_times": set_times(session),
+                    "minutes": session.minutes,
+                },
+                f"{session.id} takes about {estimate.minutes} minutes against "
+                f"{session.minutes}{by_formula}",
             )
 
     def _superset_rests(self, session: Session, scope: Scope) -> None:

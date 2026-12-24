@@ -83,19 +83,34 @@ def test_a_readiness_other_than_poor_ok_or_good_is_exit_1(instance: Path) -> Non
     assert (run.code, run.envelope["error"]["code"]) == (1, "invalid_argument")
 
 
-def test_the_sleep_ask_carries_its_threshold_and_the_nights_it_wants(instance: Path) -> None:
+def test_a_poor_sleep_answer_at_open_makes_the_card_a_short_sleep_week(instance: Path) -> None:
+    run = coach("checkin", "open", "--date", "2026-10-30", "--sleep", "poor")
+
+    assert run.code == 0
+    sleep = next(f for f in run.envelope["result"]["card"] if f["field"] == "sleep")
+    assert sleep == {
+        "field": "sleep",
+        "answer": "poor",
+        "previous": None,
+        "nights": 0,
+        "short_nights": 0,
+        "short_sleep_week": True,
+        "asks": [],
+    }
+
+
+def test_a_sleep_answer_other_than_poor_ok_or_good_is_exit_1(instance: Path) -> None:
+    run = coach("checkin", "open", "--sleep", "6.5")
+
+    assert (run.code, run.envelope["error"]["code"]) == (1, "invalid_argument")
+    assert "--sleep '6.5' is not one of poor, ok, good" in run.envelope["error"]["message"]
+
+
+def test_the_card_asks_for_a_sleep_answer_and_never_for_nights_or_hours(instance: Path) -> None:
     run = coach("checkin", "open", "--date", "2026-10-30")
 
     sleep = next(f for f in run.envelope["result"]["card"] if f["field"] == "sleep")
-    assert sleep["asks"] == [
-        {
-            "ask": "sleep_nights",
-            "record": "sleep_night",
-            "under_hours": 7,
-            "nights": [f"2026-10-{d}" for d in range(23, 30)],
-            "give": "night and hours for every night under 7 hours; other nights optional",
-        }
-    ]
+    assert sleep["asks"] == [{"ask": "sleep"}]
 
 
 def test_the_phase_line_names_its_rate_units(instance: Path) -> None:

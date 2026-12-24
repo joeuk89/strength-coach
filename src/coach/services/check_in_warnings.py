@@ -9,6 +9,7 @@ from coach.core.activity_rules import LoggedActivity, activity_cap_exceeded, run
 from coach.core.check_in import Window
 from coach.core.closed_week.match import conditioning_activity
 from coach.core.closed_week.sessions import session_near_empty
+from coach.core.closed_week.week import ClosedWeek
 from coach.core.condition import NextStep
 from coach.core.config import Units
 from coach.core.flag import Flag
@@ -17,6 +18,7 @@ from coach.core.phase_trend import WeighIns, phase_condition_met, phase_trend_of
 from coach.core.planned_week import DAYS_IN_WEEK, week_monday
 from coach.services.closed_weeks import WeekLog
 from coach.services.next_steps import met_warnings
+from coach.services.session_times import run_over_warnings
 from coach.store import decisions, follow_ups, niggles, phases, programs, readings
 from coach.store.connection import Connection
 
@@ -33,14 +35,17 @@ def check_in_warnings(
     on: datetime.date,
     bodyweight_units: Units,
     steps: Sequence[NextStep],
+    closed: Sequence[ClosedWeek],
 ) -> tuple[Flag, ...]:
-    """`steps` are the open next steps as they stand on `on`."""
+    """`steps` are the open next steps as they stand on `on`; `closed` every closed week, those
+    the window closes among them."""
     return (
         *_ledger_warnings(conn, on),
         *met_warnings(steps),
         *_phase_warnings(conn, readings.weigh_ins(conn), on, bodyweight_units),
         *_activity_warnings(activities(conn, log), window, on),
         *_near_empty_warnings(log, window),
+        *run_over_warnings(conn, closed),
         *_training_max_warnings(conn),
     )
 

@@ -324,8 +324,9 @@ skill runs.
 _Avoid_: end of block, mesocycle end, block reset
 
 **Approval**:
-The athlete's recorded yes to one WeekPlan, by id, given at the prompt for the one write that
-pushes it. The only thing a Hevy push can bind to. There is no approve step of its own.
+The athlete's recorded yes to one WeekPlan, by id, given in the conversation, or at the
+terminal's own question, before the one write that pushes it. The only thing a Hevy push can bind
+to. There is no approve step of its own.
 _Avoid_: sign-off, confirmation, approval hash, self-approval
 
 **Write plan**:
@@ -460,8 +461,9 @@ strength scheme, tested at the end of a block and asked about first.
 _Avoid_: main lift, competition lift, focus lift, big lift
 
 **Milestone**:
-A strength target on one exercise with no date: an e1RM, a load for reps or a bodyweight
-multiple. Whether it is reached is read from exposures, never recorded.
+A strength target on one exercise with no deadline: an e1RM, a load for reps or a bodyweight
+multiple. Whether it is reached is read from the exposures since the date it counts from, the day it
+was adopted unless the Goal says otherwise, and never recorded.
 _Avoid_: PR goal, target (alone), follow-up (which has a date or a condition)
 
 ### Ledger
@@ -577,7 +579,8 @@ Hevy routine. Retired in place, never deleted.
 _Avoid_: close (which is a week's), archive, remove
 
 **Short-sleep week**:
-The fatigue trigger read from Sleep nights: too many short nights in the week before a check-in.
+The fatigue trigger read from the athlete's sleep answer and from Sleep nights: they report their
+sleep since the last check-in as `poor`, or too many nights in the week before it were short.
 The counts and the hours are `docs/spec/week.md`'s, cited there.
 _Avoid_: sleep trigger, poor sleep
 
@@ -762,13 +765,12 @@ _Avoid_: status, error level
 
 **Writing verb**:
 A verb that changes something outside the engine's own store: Hevy, git, or the engine's issue
-tracker. The only kind of verb a permission prompt attaches to; each has a dry run. Five in v1.
-_Avoid_: gated command, mutation, asked verb (the same five, seen from the prompt)
+tracker. Each has a dry run, and is refused when its dry run is. Five in v1.
+_Avoid_: gated command, mutation, asked verb
 
 **Dry run**:
 A verb run without writing, returning exactly what the real run would return and whether a guard
-would refuse it. On a Writing verb it is what the permission prompt shows; on a Draft verb it is
-what the athlete approves.
+would refuse it. It is what the athlete is told from before they say yes.
 _Avoid_: preview, simulate, plan (which is a noun here)
 
 **Service**:

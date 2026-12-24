@@ -1,4 +1,5 @@
 import datetime
+from collections.abc import Sequence
 from typing import cast
 
 from coach.cli.declaration import (
@@ -18,22 +19,16 @@ from coach.cli.verbs.progress import NEXT_STEP_SCHEMA, STALL_PROPERTIES
 from coach.core.check_in_card import Ask, CardField
 from coach.core.errors import Invalid
 from coach.core.phase_trend import RATE_UNITS
-from coach.core.registries.ledger import READINESS
+from coach.core.registries.ledger import READINESS, SLEEP_ANSWERS
 from coach.services.checkin_open import checkin_open
 
 TIERS = ("light", "deep")
 
 
 def run(call: InstanceCall) -> Outcome:
-    tier = call.args.get("tier")
-    if tier is not None and tier not in TIERS:
-        raise Invalid("invalid_argument", f"--tier {tier!r} is not one of {', '.join(TIERS)}")
-    readiness = call.args.get("readiness")
-    if readiness is not None and readiness not in READINESS:
-        raise Invalid(
-            "invalid_argument",
-            f"--readiness {readiness!r} is not one of {', '.join(READINESS.names())}",
-        )
+    tier = _one_of(call, "tier", TIERS)
+    readiness = _one_of(call, "readiness", READINESS.names())
+    sleep = _one_of(call, "sleep", SLEEP_ANSWERS.names())
     with open_instance_store(call.instance) as conn:
         card = checkin_open(
             conn,
@@ -41,8 +36,9 @@ def run(call: InstanceCall) -> Outcome:
             units=call.instance.units,
             bodyweight_units=call.instance.bodyweight_units,
             date=_date(call.args.get("date")),
-            tier=None if tier is None else str(tier),
-            readiness=None if readiness is None else str(readiness),
+            tier=tier,
+            readiness=readiness,
+            sleep=sleep,
             cadence_days=call.instance.checkin_cadence_days,
         )
     return Outcome(
@@ -54,6 +50,15 @@ def run(call: InstanceCall) -> Outcome:
         },
         warnings=card.warnings,
     )
+
+
+def _one_of(call: InstanceCall, name: str, allowed: Sequence[str]) -> str | None:
+    value = call.args.get(name)
+    if value is None:
+        return None
+    if value not in allowed:
+        raise Invalid("invalid_argument", f"--{name} {value!r} is not one of {', '.join(allowed)}")
+    return str(value)
 
 
 def _field(found: CardField, last: int | None) -> Json:
@@ -69,7 +74,6 @@ def _ask(ask: Ask) -> Json:
     return {
         "ask": ask.kind,
         **({"about": ask.about} if ask.about else {}),
-        **ask.detail,
         **({"reason": ask.reason} if ask.reason else {}),
         **({"params": dict(ask.params)} if ask.params else {}),
     }
@@ -116,6 +120,11 @@ DECLARATION = Declaration(
             "the athlete's readiness, poor, ok or good, asked before the card; the readiness "
             "trigger reads it, and with none given it does not hold",
         ),
+        Argument(
+            "--sleep",
+            "how the athlete has slept since the last check-in, poor, ok or good, asked with "
+            "readiness; poor holds the short_sleep_week trigger, as do too many short nights",
+        ),
     ),
     output={
         "type": "object",
@@ -143,9 +152,7 @@ DECLARATION = Declaration(
                             "items": {
                                 "type": "object",
                                 "description": (
-                                    "a sleep_nights ask also names the record, the hours under "
-                                    "which a night is short, the nights the Short-sleep week "
-                                    "reads and what to give; a lift_doubt ask names the rule "
+                                    "a lift_doubt ask names the rule "
                                     "that fired it in reason, and in params.exposures each "
                                     "session and date it quotes with the logged sets (load, "
                                     "reps, rpe), the prescribed sets (reps, reps_top, rpe, "
@@ -161,13 +168,6 @@ DECLARATION = Declaration(
                                 "properties": {
                                     "ask": {"type": "string"},
                                     "about": {"type": "string"},
-                                    "record": {"type": "string"},
-                                    "under_hours": {"type": "number"},
-                                    "nights": {
-                                        "type": "array",
-                                        "items": {"type": "string", "format": "date"},
-                                    },
-                                    "give": {"type": "string"},
                                     "reason": {"type": "string"},
                                     "params": {"type": "object"},
                                 },

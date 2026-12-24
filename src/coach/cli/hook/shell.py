@@ -1,7 +1,7 @@
 """Finds coach verbs and raw Hevy calls in one Bash command line.
 
 It reads the shell well enough to find what a command runs, and reports what it cannot read
-rather than guess, so an unreadable command reaches a human instead of slipping through.
+rather than guess, so an unreadable command is refused instead of slipping through.
 """
 
 import os
@@ -68,14 +68,14 @@ def scan(command: str, cwd: Path) -> list[Finding]:
 
 def _scan(text: str, cwd: Path, depth: int) -> Iterator[Finding]:
     if depth > MAX_DEPTH:
-        if _mentions(text):
+        if mentions(text):
             yield Unreadable("shell commands nested too deeply")
         return
     scripts: list[str] = []
     try:
         tokens = _tokens(_lift_substitutions(text.replace("\\\n", " "), scripts))
     except ValueError as error:
-        if _mentions(text):
+        if mentions(text):
             yield Unreadable(str(error))
             yield from _hevy_calls(text)
         return
@@ -101,7 +101,7 @@ def _command(words: list[str], text: str, cwd: Path, depth: int) -> Iterator[Fin
             yield from _scan(nested, cwd, depth + 1)
             return
         if program in SHELLS:
-            if _mentions(text):
+            if mentions(text):
                 yield Unreadable("it runs a shell whose script the hook cannot read")
             return
         argv = _coach_argv(rest)
@@ -116,7 +116,7 @@ def _command(words: list[str], text: str, cwd: Path, depth: int) -> Iterator[Fin
             if HEVY_HOST in text.lower() and any(_opaque(word) for word in rest[1:]):
                 yield Unreadable("a URL in it is only known when the shell runs it")
             return
-    if _opaque(words[0]) and _mentions(text):
+    if _opaque(words[0]) and mentions(text):
         yield Unreadable("the program it runs is only known when the shell runs it")
 
 
@@ -134,7 +134,7 @@ def _opaque(word: str) -> bool:
     return "$" in word or SUBSTITUTED in word
 
 
-def _mentions(text: str) -> bool:
+def mentions(text: str) -> bool:
     return "coach" in text or HEVY_HOST in text.lower()
 
 

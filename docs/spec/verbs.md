@@ -5,10 +5,11 @@ default, what a second identical call does, and the rule for adding one. Decided
 (wayfinder #16). The architecture they sit on is ADR 0002: a CLI over plain service functions,
 one JSON envelope per call, one declaration per verb generating `--help`, `schema` and the
 contract tests. Amended 2026-10-31 by [Verb, hook and validation amendments](https://github.com/joeuk89/strength-coach/issues/43):
-the `writes` declaration field, `--dry-run` on every asked verb, the exit-class codes, the
+the `writes` declaration field, `--dry-run` on every Writing verb, the exit-class codes, the
 Draft-local key, `notes` in the plan Draft, and what `status` and `query` return. Amended
 2026-11-07 by the `report` verb (`voice.md`, "Reporting"): the seventeenth leaf, declared
-`writes: github`. Amended 2026-11-27 by the owner on #362: no envelope has a size budget, a list
+`writes: github`. Amended 2026-12-24 by the owner on #410: no verb raises a permission prompt
+(ADR 0006). Amended 2026-11-27 by the owner on #362: no envelope has a size budget, a list
 returns whole by default, and only the history views page.
 
 ## Budget and admission
@@ -34,7 +35,7 @@ printed before its JSON, and the rest asked the six questions the `query` views 
 | `status` | read | where we stand and what needs attention; what the SessionStart hook shows |
 | `schema [verb ...] [--registry <name>]` | read | the verb declarations as JSON Schema, or one registry as data; a two-word verb is given as two words or quoted as one |
 | `import [--full]` | store write | Hevy workouts append-only with tombstones (ADR 0011); kit is a committed file, never imported (ADR 0021); like every verb, rebuilds a missing database from `export/` first (`schema.md`, "The rebuild") |
-| `checkin open [--date <d>] [--tier light\|deep] [--readiness poor\|ok\|good]` | store write (the pull) | the check-in card (`check-in.md`) |
+| `checkin open [--date <d>] [--tier light\|deep] [--readiness poor\|ok\|good] [--sleep poor\|ok\|good]` | store write (the pull) | the check-in card (`check-in.md`) |
 | `checkin record <draft> [--dry-run]` | store write | the Check-in row plus every record the file carries |
 | `record <draft> [--dry-run]` | store write | ledger writes outside a check-in, any mix of record kinds |
 | `plan draft [--week <monday>] [--out <path>] [--refresh <path>]` | store write (the pull), writes a Draft file | derives the week's Prescriptions, writes the plan Draft (with the window's Athlete notes as context and an empty acknowledgement stub per warning), returns its path and summary; `--refresh` re-derives an edited Draft in place |
@@ -44,23 +45,25 @@ printed before its JSON, and the rest asked the six questions the `query` views 
 | `goal adopt <draft> [--dry-run]` | store write | the Goal, and a Phase opened or closed in the same file (`goals.md`) |
 | `progress` | store write (the pull) | the progress view (`goals.md`) |
 | `query <view> [params]` | read | one of the eight read views below |
-| `publish [--dry-run]` | Writing verb (git) | export, pages, the athlete-authored files (`coach.toml`, `profile.md`, `kit/`), one commit (ADR 0001, 0012, 0021) |
+| `publish [--dry-run]` | Writing verb (git) | export, pages, the athlete-authored files (`coach.toml`, `profile.md`, `kit/`), one commit (ADR 0001, 0012, 0021), then a push of the branch to its upstream ("The push") |
 | `upgrade [--dry-run]` | Writing verb (git) | migrate, export, bump the pin, regenerate, commit (ADR 0007) |
 | `init [--dry-run] [--pin <X.Y.Z>]` | Writing verb (git) | create an instance (`instance.md`), then the full pull when Hevy is on and a key is set |
 | `report <draft> [--dry-run]` | Writing verb (github) | file a bug or a Gap on the engine's issue tracker, the engine's footer and labels added (`voice.md`, "Reporting") |
 
 Kinds: a **read** changes nothing (`program show` may write a Draft file, below). A **store write** changes
-only the engine's own store and is allowed without a prompt. A **Writing verb** changes Hevy,
-git or the engine's issue tracker and is asked (ADR 0006). The kind is one declaration field,
-`writes: none | store | hevy | git | github`, and nothing else separates them: the permission
-rules ask on `hevy`, `git` and `github`, the hook runs the dry run of a verb declared `hevy`,
-`git` or `github`, and `coach schema` prints the field. The five asked verbs are the five Writing
-verbs: `plan apply` (`hevy`), `publish`, `upgrade` and `init` (`git`), and `report` (`github`).
-Every one declares `--dry-run`, which is what the hook's prompt shows: `plan
-apply` the Hevy actions and the hash (ADR 0006), `publish` the files it would write, the
-athlete-authored files it would commit and the export row counts per table, `upgrade` the migrations it would run and the files it would
-regenerate, `init` the tree it would write, `report` the repo, title, labels and the whole
-issue body. A Writing verb's dry run touches no file.
+only the engine's own store. A **Writing verb** changes Hevy, git or the engine's issue tracker.
+The kind is one declaration field, `writes: none | store | hevy | git | github`, and nothing else
+separates them: the hook runs the dry run of a verb declared `hevy`, `git` or `github` and
+refuses the command when that is refused, and `coach schema` prints the field. No verb of any
+kind raises a permission prompt: the athlete's yes in the conversation is the approval
+(ADR 0006). The five Writing verbs are `plan apply` (`hevy`), `publish`, `upgrade` and `init`
+(`git`), and `report` (`github`). Every one declares `--dry-run`, which is what the agent tells
+the athlete from: `plan apply` the Hevy actions and the hash (ADR 0006), `publish` the files it
+would write, the athlete-authored files it would commit, the export row counts per table and
+whether it would push,
+`upgrade` the migrations it would run and the files it would regenerate, `init` the tree it would
+write, `report` the repo, title, labels and the whole issue body. A Writing verb's dry run
+touches no file.
 
 A Draft verb's dry run runs the real write inside its transaction and rolls back instead of
 committing, so the ids it reports are the ones the next real run assigns, barring another write
@@ -90,6 +93,23 @@ store was rebuilt first), and `import`'s standing warnings ride in its `warnings
 `query` and `program show` do not pull: the SessionStart hook runs `status`, and the others read
 records rather than derive from workouts. Not a skill step, since a skill never orders commands
 (`skills.md`), and not a hook.
+
+**The push.** After its commit, `publish` pushes the current branch to its configured upstream;
+there is no flag or config key. `push` in the result says what happened:
+
+| `push` | When |
+| --- | --- |
+| `pushed` | the upstream now holds every commit, those an earlier run left behind included, even when this run made none |
+| `up_to_date` | no commit was made and the upstream lacked none; nothing is sent |
+| `no_remote` | the repository has no remote; the commit stands |
+| `no_upstream` | there is a remote, but the branch tracks none of its branches; the commit stands |
+| `failed` | the push was refused, unreachable or timed out; the commit stands, the exit class is 0 and the warning `remote_behind` says why (`validation.md`) |
+
+The push never forces, pulls or merges. It never waits for a password or a host key: a remote
+that asks for one fails. It gives up after 60 seconds. `publish --dry-run` pushes nothing and
+gives the `push` a real run would report if its push works, so `pushed` there means it would
+push. The dry run and `status` count unpushed commits from local git, with no network call, so
+both know the upstream as of the last push or fetch.
 
 Not leaves, and why:
 
@@ -169,7 +189,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 
 | Leaf | Default `result` |
 | --- | --- |
-| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due, its derived tier and the `reasons` it is deep; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
+| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due, its derived tier and the `reasons` it is deep; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`); `unpushed`, the number of commits the upstream lacks, null with no upstream ("The push"). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
 | `schema` | the declaration(s), or the registry rows. A Draft verb's declaration carries `draft`: the Draft `kind` (`program`, `plan`, `ledger`, `check-in`, `goal`, `report`), a JSON Schema 2020-12 `schema` of the TOML file recorded from the verb's own parser, and one minimal `example` the parser accepts. The verb-less listing keeps only the Draft `kind` in each Draft verb's row, never the schema or example. `query --draft` reads a plan Draft too and points to `schema plan apply` for its shape. With `--registry`, a registry whose rows need a pointer carries a `note`: `errors` names `--registry flags` for the codes a Draft violation is refused with |
 | `import` | whether the store was rebuilt from the export first (`rebuilt`, with the manifest's schema version); workouts new, versioned, gone, back, window |
 | `checkin open` | the card (`check-in.md`), derived tier, window, `pull`; the outside-plan codes it reports in `warnings[]` (`week.md`) |
@@ -183,13 +203,13 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 | `program show` | version number, kind, emphasis, adopted date, `because`, sessions with line counts, the lines that state `weeks`; with `--draft`: path and hash |
 | `program adopt --dry-run` | the diff against the previous version with filled defaults, violations, warnings (`program.md`), `pull`; `plan_behind_program` in `warnings[]` when the version would leave this week's plan in force behind |
 | `program adopt` | version number, kind, Block reset or kept, acknowledgements frozen, `pull`; `plan_behind_program` in `warnings[]` when the version leaves this week's plan in force behind, so the week is redrafted and applied again |
-| `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed |
+| `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed, and the date of a restated one where it moved; `milestone_already_met` in `warnings[]` for each new milestone the history already meets |
 | `goal adopt --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `progress` | `goals.md`'s view: per priority lift e1RM trend, cadence signal and open stall, the stall steps taken, milestones, open next steps, Phase status, Block, `pull` |
 | `query` | `rows[]`, `count`, `truncated` |
-| `publish` | commit hash, files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
+| `publish` | commit hash, `push` ("The push"), files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
 | `upgrade`, `init` | ADR 0007 and `instance.md`, and `init`'s `pull`; with `--dry-run`, the migrations and files `upgrade` would touch, the tree `init` would write |
-| `report --dry-run` | repo, title, labels, the whole body as it will be sent, `similar[]` (open `bug` or `enhancement` issues sharing two or more title words, as `{number, title, url}`, or null with a warning when GitHub cannot be read), and the prompt |
+| `report --dry-run` | repo, title, labels, the whole body as it will be sent, and `similar[]` (open `bug` or `enhancement` issues sharing two or more title words, as `{number, title, url}`, or null with a warning when GitHub cannot be read) |
 | `report` | `{number, url, labels}` of the filed issue |
 
 ## Arguments with rules
@@ -281,15 +301,15 @@ pull ("The pull"). A differing hash does what the record's spec says:
 | `goal adopt` | no-op, same goal id | a new Goal row; the earlier is superseded |
 | `plan apply` | resumes: re-PUTs only `unverified` routines and those whose stored projection differs, verifies, and is a no-op `ok` once all are verified (ADR 0006, 0011) | exit 3, `--expect` mismatch; nothing sent |
 
-`report` takes a Draft and stores nothing, so a second call files a second issue: the prompt
-asks each time, and the dry run's `similar[]` shows the first.
+`report` takes a Draft and stores nothing, so a second call files a second issue: each
+takes its own yes, and the dry run's `similar[]` shows the first.
 
 Verbs without a Draft:
 
 | Leaf | Second call |
 | --- | --- |
 | `import` | no new versions, no-op counts of zero |
-| `publish` | nothing to export and no page changed: no commit, `ok` |
+| `publish` | nothing to export and no page changed: no commit, `ok`; commits the upstream lacks are still pushed |
 | `plan draft`, `program show --draft` | `ok` with the same path when the file equals what it would write; the next `-n` suffix when it differs (above); `plan draft --refresh` rewrites the file it names, the same bytes again on an unchanged store |
 | `upgrade` | pin already at the engine version: no-op |
 | `init` | an instance already exists: exit 5, `instance_exists` |
@@ -299,7 +319,7 @@ Verbs without a Draft:
 Hevy call (approval survives a failed push, ADR 0006), each routine is PUT, read back and marked
 `active` or left `unverified`; the client writes the audit's request line before each send and
 its response line when the attempt ends (ADR 0011), so a request with no response line marks
-where a process died. The re-run with the same `--expect` prompts again and resumes from the
+where a process died. The re-run with the same `--expect` resumes from the
 Routine map's statuses. If a routine the Write plan touches changed in the mirror after approval,
 other than by this push's own read-back, the dry run prints a new hash covering the changed
 versions, and the re-run refuses `expect_mismatch` until that hash is approved. On a resume the
@@ -313,7 +333,7 @@ change the numbers, draft a superseding plan.
 | --- | --- |
 | 0 | ok, including every no-op above |
 | 1 | a Draft with any violation on `plan apply --dry-run`, `program adopt`, `checkin record`, `record`, `goal adopt`; `draft_exists` on an explicit `--out`; an unknown view or record kind; a routine read-back that differs (`verify_failed`, ADR 0011); malformed input: an unknown or ill-typed argument, a Draft field that does not parse, an id in the wrong form, a file argument that cannot be read (`invalid_argument`); well-formed input that stored state or a rule forbids, the message naming the rule and the fact (`state_conflict`); a goal naming a priority lift twice (`priority_lift_duplicate`) or a milestone with no target (`milestone_target_missing`); a `[phase]` opening while another is open (`phase_already_open`) |
-| 3 | a guard refuses a write: `plan apply` without `--expect` (`expect_missing`), with a changed hash (`expect_mismatch`), with a routine moved in Hevy since the import (`routine_moved`, ADR 0011), with two Hevy folders sharing the title of a folder it must adopt (`folder_title_shared`, ADR 0011), or when the write audit cannot be opened for append (`audit_unwritable`, ADR 0011). Whether a permission mode allows the prompt is the hook's answer, never the verb's |
+| 3 | a guard refuses a write: `plan apply` without `--expect` (`expect_missing`), with a changed hash (`expect_mismatch`), with a routine moved in Hevy since the import (`routine_moved`, ADR 0011), with two Hevy folders sharing the title of a folder it must adopt (`folder_title_shared`, ADR 0011), or when the write audit cannot be opened for append (`audit_unwritable`, ADR 0011). |
 | 4 | Hevy unreachable or answering with a payload the client cannot read, on `import`, `plan apply` and every pulling verb (`hevy_unreachable`); `init` exits 4 with its tree written and committed; GitHub unreachable or answering `report` with anything but 201, with a hint naming `COACH_GITHUB_TOKEN` on 401, 403 and 404 (`github_unreachable`), the Draft kept |
 | 5 | setup stops it: `init` on an instance (`instance_exists`), `init` on a `.dev` build without `--pin` (`engine_pin_required`), `init` where git is not on the PATH (`git_unavailable`) or knows no committer (`git_identity_missing`), both before a file is written, `init` where a `.env` already exists (`env_file_exists`), before a file is written; `upgrade` on a git tree with uncommitted changes (`git_tree_dirty`), or git refuses the commit (`git_commit_failed`, naming the command that finishes it), or another git step fails (`git_failed`), a pin mismatch (`engine_pin_mismatch`), outside an instance (`no_instance`), a schema behind the engine (`schema_behind`), a `[hevy]` table with no key in the environment or `.env` (`hevy_key_missing`, on `import`, `plan apply` and every pulling verb but `init`, which leaves the pull to the next verb when no key is set yet), an unknown table or key in `coach.toml`, or an `implements` value naming no implement of its location (`config_unknown_key`, on every verb; `instance.md`), a plate-pool location whose `kit/<name>.achievable.json` is missing or carries an `inventory_sha256` other than the hash of `kit/<name>.json` (`kit_tables_stale`, naming the location and the generator command, on `plan draft` and `program adopt`; ADR 0021); on the rebuild, `export_newer_than_engine`, or an export row that does not parse (`jsonl_row_malformed`); on any store write, `store_behind_export` (`schema.md`, "The rebuild"); `report` with no `COACH_GITHUB_TOKEN` in the environment or `.env` (`github_token_missing`; its dry run needs none) |
 

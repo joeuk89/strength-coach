@@ -124,17 +124,17 @@ outside this map.
 
 The coach offers to report when the system fails (a **bug**) or cannot do what the athlete needs
 (a **Gap**), never when it disagrees with an engine rule: the rule stands and the departure is
-recorded (ADR 0020). The athlete approves the exact issue text; the coach never reads the body
-aloud.
+recorded (ADR 0020). The athlete approves the exact issue text, which the coach shows them in
+the conversation: the one place a report's text reaches them word for word.
 
 The one line, in the generated athlete `CLAUDE.md` beside the voice section and nowhere in a
 skill (agent-facing, so it may name the verb):
 
 > When the system fails or cannot do what the athlete needs, offer to report it: write the report
-> as a Draft, run `coach report <draft>`, and tell them in plain words it is written and waits
-> for their yes; the prompt shows them the exact text. Only a bug or a gap is reported, never a
-> disagreement with a rule. If it cannot be sent, say so without the detail and that it is kept;
-> the Draft stays for a later try.
+> as a Draft and show them its title and full body, word for word from the dry run; this is the
+> one exception to the rule above. Wait for their yes, then run `coach report <draft>`. Only a bug
+> or a gap is reported, never a disagreement with a rule. If it cannot be sent, say so without the
+> detail and that it is kept; the Draft stays for a later try.
 
 ### The verb
 
@@ -164,13 +164,12 @@ agent must make that no existing verb can make".
   refusal. The real run never re-checks.
 - **Result**: `{number, url, labels}`. No audit file, nothing stored.
 
-### The prompt
+### The yes
 
-The hook runs the dry run and the permission prompt shows the repo, the title, the labels and the
-full body (ADR 0006). The body is what the athlete approves, so the prompt is exempt from the
-40-line budget and never cuts it. `GATED_WRITES` and `ASKED` gain `github`: the generated
-`settings.json` asks on `coach report` the way it asks on `plan apply`, `publish`, `upgrade` and
-`init`.
+Before the coach files anything, it shows the athlete the title and the full body, footer
+included, as the dry run gives them, and waits for their yes (ADR 0006). It never cuts or
+summarises the body, because the body is what the athlete approves. The hook runs the dry run of
+`report` as it does for every Writing verb, and refuses the command when the dry run is refused.
 
 ### When it cannot be sent
 

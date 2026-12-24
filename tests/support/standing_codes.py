@@ -22,14 +22,23 @@ from coach.store.connection import Connection
 from support.blocks import BOUNDARY, PULL_UP_LINE, two_closed_blocks
 from support.cli import run_coach
 from support.clock import NOON, FixedClock, at
-from support.closed_weeks import a_check_in
+from support.closed_weeks import a_check_in, a_planned_squat_week, closed_through, monday
 from support.fake_hevy import FakeHevy
+from support.git import an_upstream, commit_everything, git_output, isolate_git
 from support.hevy_payloads import a_workout, an_exercise
+from support.history import a_logged_workout
 from support.instances import an_instance
 from support.kit_fixtures import kit_files
 from support.ledger import a_store, a_weigh_in
 from support.plan_drafts import a_plan_draft
-from support.plans import a_frozen_prescription, a_squat_program, an_approved_plan, squat_logged
+from support.plans import (
+    SQUAT_LINE,
+    SQUAT_TEMPLATE,
+    a_frozen_prescription,
+    a_squat_program,
+    an_approved_plan,
+    squat_logged,
+)
 from support.program_drafts import a_draft, a_line, a_session, toml
 from support.programs import a_config
 from support.pushes import a_pushed_week, push
@@ -221,6 +230,27 @@ def session_near_empty(_: Path, __: pytest.MonkeyPatch) -> Standing:
     return Standing(raised, status_codes(conn))
 
 
+def session_runs_over(_: Path, __: pytest.MonkeyPatch) -> Standing:
+    """`lower` takes 90 minutes against 60 on three Mondays; an amend then gives it 90."""
+    conn = a_squat_program(a_session("lower", SQUAT_LINE, minutes=60))
+    for week in range(3):
+        a_planned_squat_week(conn, monday(week))
+        squats = (SQUAT_TEMPLATE, ((54.4, 8, 8.0),) * 4)
+        a_logged_workout(conn, f"h-{week}", monday(week), squats, minutes=90)
+    closed_through(conn, 3)
+    raised = status_codes(conn)
+    longer = a_session("lower", SQUAT_LINE, minutes=90)
+    adopt(
+        conn,
+        toml(a_draft(longer, kind="amend", because="it takes 90")),
+        file="d.toml",
+        config=a_config(),
+        kits=(kit_files(),),
+        clock=FixedClock(at(TODAY)),
+    )
+    return Standing(raised, status_codes(conn))
+
+
 def a_new_version(conn: Connection, *lines: dict[str, object]) -> None:
     adopt(
         conn,
@@ -369,9 +399,26 @@ def generated_file_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sta
     return Standing(raised, cli_status_codes(monkeypatch))
 
 
+def remote_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Standing:
+    """A commit made by hand after the upstream was level; cleared by `coach publish`."""
+    isolate_git(monkeypatch, tmp_path)
+    root = an_instance(tmp_path / "athlete", pin=RELEASE)
+    git_output(root, "init", "--quiet")
+    commit_everything(root, "an instance")
+    an_upstream(root, tmp_path / "remote.git")
+    (root / "profile.md").write_text("# Athlete\n", encoding="utf-8")
+    commit_everything(root, "a profile")
+    monkeypatch.chdir(root)
+    raised = cli_status_codes(monkeypatch)
+    published = run_coach("publish", clock=FixedClock())
+    assert published.code == 0, published.stdout
+    return Standing(raised, cli_status_codes(monkeypatch))
+
+
 SCENARIOS: dict[str, Scenario] = {
     "engine_pin_dev": engine_pin_dev,
     "generated_file_drift": generated_file_drift,
+    "remote_behind": remote_behind,
     "workout_reappeared": workout_reappeared,
     "exercise_unmapped": exercise_unmapped,
     "routine_drift": routine_drift,
@@ -385,6 +432,7 @@ SCENARIOS: dict[str, Scenario] = {
     "activity_cap_exceeded": activity_cap_exceeded,
     "run_spike": run_spike,
     "session_near_empty": session_near_empty,
+    "session_runs_over": session_runs_over,
     "cadence_slow": cadence_slow,
     "cadence_fast": cadence_fast,
     "plan_behind_program": plan_behind_program,

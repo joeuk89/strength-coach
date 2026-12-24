@@ -3,16 +3,18 @@ load, most assistance first; a full hit climbs one rung, the last rung holds and
 `ladder_top`."""
 
 import datetime
+import math
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from typing import cast
 
 from coach.core.anchor import StartLoad, anchor
 from coach.core.cut import rungs_back
-from coach.core.exposure import Exposure, line_top_load
+from coach.core.exposure import Exposure, line_top_load, line_top_sets
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.load import Load
 from coach.core.load_order import LoadOrder
-from coach.core.program.form import Line
+from coach.core.program.form import Line, Number
 from coach.core.progression import judge
 from coach.core.scheme_params import number
 
@@ -40,6 +42,41 @@ def logged_rung(line: Line, exposure: Exposure) -> Load | None:
     if logged is None or not LoadOrder.of_line(line).assists(logged.mode):
         return None
     return Load(rung_of(logged.amount, rungs(line)), logged.mode)
+
+
+@dataclass(frozen=True)
+class LoggedEffort:
+    """The highest RPE an exposure's top group logged, and the rung of `ladder` it was logged on."""
+
+    rpe: float
+    rung: Load
+    ladder: tuple[float, ...]
+
+    @property
+    def rungs_available(self) -> int:
+        return self.ladder.index(self.rung.amount)
+
+    def rungs_owed(self, cap: Number) -> int:
+        """One rung back per RPE point over the cap, rounded up."""
+        return max(0, math.ceil(self.rpe - cap))
+
+    def eased(self, cap: Number) -> Load:
+        return rungs_back(self.ladder, self.rung, self.rungs_owed(cap))
+
+
+def logged_effort(line: Line, exposure: Exposure) -> LoggedEffort | None:
+    """None off an `assistance_ladder`, or where no top set logged both an RPE and assistance. Of
+    two sets at the highest RPE, the easier rung's counts."""
+    if line.scheme.name != "assistance_ladder":
+        return None
+    order = LoadOrder.of_line(line)
+    ladder = rungs(line)
+    efforts = [
+        LoggedEffort(s.rpe, Load(rung_of(s.load.amount, ladder), s.load.mode), ladder)
+        for s in line_top_sets(line, exposure)
+        if s.rpe is not None and s.load is not None and order.assists(s.load.mode)
+    ]
+    return max(efforts, key=lambda e: (e.rpe, e.rung.amount), default=None)
 
 
 def rungs_to_go(

@@ -114,9 +114,15 @@ knows which `--help` to read>
 ```
 
 The closing line of Explain is the one procedural sentence a skill carries, the same in every
-skill. It exists because `checkin record` and the profile edit are not Writing verbs, so no
-permission prompt attaches to them and the code cannot enforce a conversational yes. `plan apply`
-has its own prompt (ADR 0006), so no skill quotes an approval sentence.
+skill. It exists because the yes in the conversation is the approval (ADR 0006): no
+permission prompt attaches to any verb, and the code cannot enforce a conversational yes. It
+covers `plan apply` too, so no skill quotes an approval sentence of its own.
+
+`check-in`, `program` and `plan-week` add one paragraph after it, the same in all three: the
+session ends with `coach publish` once its records are written, and a push that fails is told as
+"saved here but not backed up". The yes to the records covers the publish, so it takes no yes of
+its own, and a session that recorded nothing does not publish. It is a skill's line and not a
+verb's work because one session may write several records and is saved once.
 
 ## Never in a skill
 
@@ -131,7 +137,7 @@ goes there instead.
 | Thresholds and numbers | Code or config with the `rn:` citation; the skill names the flag code |
 | File paths | The generated CLAUDE.md names `profile.md` once; skills say "the profile" |
 | Formatting rules, word ceilings, table layouts | The renderer; the compact summary |
-| The approval sentence | The `plan apply` prompt (ADR 0006) |
+| An approval sentence of its own | The template's closing line (ADR 0006) |
 | A rule the code already enforces, explained | Nowhere: the violation or warning says it |
 | Another skill's name | Nowhere: each skill's description is its own trigger |
 | Coaching principles shared across skills | The profile prose (preferences, voice, ADR 0009); otherwise each skill's own Judge |
@@ -198,10 +204,12 @@ description: The weekly review. Use when a check-in is due, when the athlete rep
 ---
 
 ## Read first
-The profile, once. Take the athlete's readiness (`poor`, `ok`, `good`) from their opening words
-when they give it and state it back for confirmation; ask for it only when they have not. Pass it
-to `coach checkin open --readiness`. The card it returns states what the store already knows and
-asks only what it cannot. Never change its figures or the order of its fields.
+The profile, once. Take the athlete's readiness and how they have slept since the last check-in
+(each `poor`, `ok`, `good`) from their opening words when they give them and state them back for
+confirmation; ask only for what they have not given, and when that is both, in one plain question
+with two answers. Pass them to `coach checkin open --readiness --sleep`, and in the record as
+`readiness` and `sleep`. The card it returns states what the store already knows and asks only
+what it cannot. Never change its figures or the order of its fields.
 
 ## Ask
 Send the card as one message in the coach's voice; the athlete answers by number. A fact the log
@@ -228,10 +236,12 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   compound lifts, elsewhere a rising RPE is a note.
 - **Misses.** A tag per missed core session. Pattern over blame: a run of `time` misses is a
   schedule problem for the plan, not a willpower problem.
-- **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`)
-  shapes next week's dose; one bad night does not. Record the short nights the card's Sleep ask
-  names as `[[sleep_night]]` rows with their hours; a weekly average, when that is all the
-  athlete has, goes in verbatim as an athlete note, never as a night.
+- **Time.** On `session_runs_over`, quote the limit and the logged times, and agree whether to
+  cut the session or raise its minutes; the `program` skill makes the change.
+- **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`: a
+  `poor` answer, or too many short nights) shapes next week's dose; one bad night does not. Never
+  ask for nights or hours: record those the athlete offers as `[[sleep_night]]` rows, and a weekly
+  average verbatim as an athlete note, never as a night.
 - **Phase.** When the card says the until condition is met or the trend is off, or asks
   `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
 - **Long view.** At a light check-in it is for noticing, not for changing the program: mention
@@ -262,8 +272,12 @@ it will contain; the plan does that.
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
-`coach status`, `coach checkin open`, `coach checkin record`, `coach query`
+`coach status`, `coach checkin open`, `coach checkin record`, `coach query`, `coach publish`
 ```
 
 ## Worked example: `program`
@@ -298,6 +312,7 @@ and every session the athlete does not control (coach-led, a sport, a class) wit
 what it trains. Ask only what is missing: the lifts they want to feel first, exercises they
 refuse or love, and for a revision what the last block taught them that the report cannot show.
 One message; follow up only for a gap that blocks the design.
+On a milestone's `not_enough_weigh_ins`, ask for a weigh-in.
 
 ## Judge
 - **The split.** Fit the week to the days the athlete has, never the reverse. Each muscle
@@ -310,7 +325,8 @@ One message; follow up only for a gap that blocks the design.
 - **Order and time.** Priority lifts first (`priority_lift_not_first`), the heaviest work while
   fresh, accessories last and the first cut when `session_over_minutes` fires. Read each
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
-  close. Superset small lifts to buy time, never the compounds.
+  close. The estimate is scaled by how long their own sessions take; where it is not `calibrated`,
+  say it may run longer. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
   double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
   back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
@@ -333,6 +349,9 @@ One message; follow up only for a gap that blocks the design.
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Milestones.** A new one counts from the day it is adopted, a restated one keeps its date. On
+  `milestone_already_met`, ask whether the athlete is winning the level back or it should count, and
+  set `counts_from` to suit.
 - **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
   record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
   `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a
@@ -350,9 +369,13 @@ revision, lead with what the report says changed and what this version does abou
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach record`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`, `coach publish`
 ```
 
 ## Worked example: `kit`
@@ -451,9 +474,10 @@ for confirmation, never asked.
   have. Say what each costs before they name it: a strength scheme, its own weekly dose, first
   place in its session, a test single every light week, the first question at every check-in. A
   lift possible only at a second location is a milestone, not a priority.
-- **Milestones.** Each measurable on one lift with no date; a dated target waits for the first
-  check-in as a follow-up. Set them from the history where there is one, from the athlete's
-  words where not, and never from a formula.
+- **Milestones.** Each measurable on one lift with no deadline; a dated target waits for the first
+  check-in as a follow-up. Each counts from the day it is adopted, so a lost level can be won back;
+  set `counts_from` earlier only when an old best should count. Set them from the history where
+  there is one, from the athlete's words where not, and never from a formula.
 - **Phase.** Deficit when the athlete wants to be leaner and the trend is flat or rising;
   surplus when they want to be bigger, are lean by their own account and the trend is flat;
   maintenance when unsure, in the first weeks of coaching, or when weight is not the point,

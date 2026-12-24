@@ -5,10 +5,12 @@ description: The weekly review. Use when a check-in is due, when the athlete rep
 ---
 
 ## Read first
-The profile, once. Take the athlete's readiness (`poor`, `ok`, `good`) from their opening words
-when they give it and state it back for confirmation; ask for it only when they have not. Pass it
-to `coach checkin open --readiness`. The card it returns states what the store already knows and
-asks only what it cannot. Never change its figures or the order of its fields.
+The profile, once. Take the athlete's readiness and how they have slept since the last check-in
+(each `poor`, `ok`, `good`) from their opening words when they give them and state them back for
+confirmation; ask only for what they have not given, and when that is both, in one plain question
+with two answers. Pass them to `coach checkin open --readiness --sleep`, and in the record as
+`readiness` and `sleep`. The card it returns states what the store already knows and asks only
+what it cannot. Never change its figures or the order of its fields.
 Where a session's figures against the prescription need their lines, read them with
 `coach query against --week <its date> --session <id> --off`: each line beside its logged sets.
 
@@ -39,10 +41,12 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   schedule problem for the plan, not a willpower problem. On `session_near_empty`, ask the
   athlete whether the session counted: a no is a `miss_tag` on it with their reason; a yes needs
   no record, and only then ask its session RPE.
-- **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`)
-  shapes next week's dose; one bad night does not. Record the short nights the card's Sleep ask
-  names as `[[sleep_night]]` rows with their hours; a weekly average, when that is all the
-  athlete has, goes in verbatim as an athlete note, never as a night.
+- **Time.** On `session_runs_over`, quote the limit and the logged times, and agree whether to
+  cut the session or raise its minutes; the `program` skill makes the change.
+- **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`: a
+  `poor` answer, or too many short nights) shapes next week's dose; one bad night does not. Never
+  ask for nights or hours: record those the athlete offers as `[[sleep_night]]` rows, and a weekly
+  average verbatim as an athlete note, never as a night.
 - **Phase.** When the card says the until condition is met or the trend is off, or asks
   `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
 - **Long view.** At a light check-in it is for noticing, not for changing the program: mention
@@ -84,6 +88,10 @@ it will contain; the plan does that.
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach checkin open`, `coach checkin record`, `coach query`,
-`coach schema`
+`coach schema`, `coach publish`

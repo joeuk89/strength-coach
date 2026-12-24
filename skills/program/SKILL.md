@@ -18,6 +18,7 @@ and every session the athlete does not control (coach-led, a sport, a class) wit
 what it trains. Ask only what is missing: the lifts they want to feel first, exercises they
 refuse or love, and for a revision what the last block taught them that the numbers cannot
 show. One message; follow up only for a gap that blocks the design.
+On a milestone's `not_enough_weigh_ins`, ask for a weigh-in.
 
 ## Judge
 - **The split.** Fit the week to the days the athlete has, never the reverse. Each muscle
@@ -30,7 +31,8 @@ show. One message; follow up only for a gap that blocks the design.
 - **Order and time.** Priority lifts first (`priority_lift_not_first`), the heaviest work while
   fresh, accessories last and the first cut when `session_over_minutes` fires. Read each
   session's estimate against its `minutes` in the dry run; cut accessories first where it runs
-  close. Superset small lifts to buy time, never the compounds.
+  close. The estimate is scaled by how long their own sessions take; where it is not `calibrated`,
+  say it may run longer. Superset small lifts to buy time, never the compounds.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
   double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
   back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
@@ -75,6 +77,9 @@ show. One message; follow up only for a gap that blocks the design.
   (`emphasis_off_goal`): maintenance when life asks for less, a strength block when a milestone
   is close. Re-read the Phase at every boundary against the trend the report shows and what the
   athlete says about their body; a new Phase travels in the Goal draft.
+- **Milestones.** A new one counts from the day it is adopted, a restated one keeps its date. On
+  `milestone_already_met`, ask whether the athlete is winning the level back or it should count, and
+  set `counts_from` to suit.
 - **Next steps.** Read the open ones in the report. Make a met one on the athlete's yes and
   record its follow-up `resolved`. A move the athlete agrees to beyond this version is a
   `[[follow_up]]` with a `condition` (`coach schema --registry follow-up-conditions`), never a
@@ -92,6 +97,10 @@ lead with what changed over the block and what this program does about it.
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach progress`, `coach program show`, `coach program adopt`,
-`coach goal adopt`, `coach query`, `coach record`, `coach schema`
+`coach goal adopt`, `coach query`, `coach record`, `coach schema`, `coach publish`

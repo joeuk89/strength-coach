@@ -6,10 +6,12 @@ from collections.abc import Mapping
 from coach.core.exercise_ladder import LadderRead
 from coach.core.phase_trend import RATE_UNITS
 from coach.core.progress import (
+    NOTHING_LATELY,
     AdherenceRead,
     BestSet,
     DoseWeek,
     GoalRead,
+    LiftLevel,
     LiftProgress,
     MilestoneRead,
     PhaseRead,
@@ -37,7 +39,9 @@ def progress_facts(found: Progress) -> Facts:
             }
             for s in found.stall_steps
         ],
-        "milestones": [_milestone(m) for m in found.milestones],
+        "milestones": [
+            _milestone(m, found.milestone_levels[m.milestone.exercise]) for m in found.milestones
+        ],
         "next_steps": [step.describe() for step in found.next_steps],
         "ladders": [ladder_row(r) for r in found.ladders],
         "dose": {"target": dict(found.dose_target), "weeks": [_week(w) for w in found.dose]},
@@ -86,13 +90,34 @@ def _best(best: BestSet | None) -> Facts | None:
     return {"date": best.date.isoformat(), "load": best.load, "reps": best.reps}
 
 
-def _milestone(read: MilestoneRead) -> Facts:
+def _milestone(read: MilestoneRead, level: LiftLevel) -> Facts:
+    counts_from = read.milestone.counts_from
     return {
         "exercise": read.milestone.exercise,
         "target": read.milestone.target.describe(),
+        "counts_from": None if counts_from is None else counts_from.isoformat(),
         "reached": None if read.reached is None else read.reached.isoformat(),
         "to_go": read.to_go if read.computable else "not computable",
+        "reason": None
+        if read.reason is None
+        else {"code": read.reason.code, "message": read.reason.message},
+        "last": None
+        if read.last is None
+        else {"to_go": read.last.to_go, "date": read.last.date.isoformat()},
+        "best": _level_set(level.best),
+        "current": _current(level),
     }
+
+
+def _current(level: LiftLevel) -> Facts | str | None:
+    if level.now is None:
+        return NOTHING_LATELY
+    return _level_set(level.now) if level.below_best else None
+
+
+def _level_set(best: BestSet | None) -> Facts | None:
+    facts = _best(best)
+    return None if best is None or facts is None else {**facts, "load_mode": best.load_mode}
 
 
 def _week(week: DoseWeek) -> Facts:

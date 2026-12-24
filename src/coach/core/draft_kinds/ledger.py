@@ -436,6 +436,7 @@ HEADER = """date = 2026-11-01
 tier = "deep"
 read = "A hard week."
 readiness = "ok"
+sleep = "poor"
 window_start = 2026-10-26
 """
 

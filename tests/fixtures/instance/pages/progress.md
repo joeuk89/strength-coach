@@ -13,9 +13,9 @@ No Block has closed yet.
 
 ## Milestones
 
-| lift | target | reached | to go |
-| --- | --- | --- | --- |
-| Bench Press (Barbell) | load for reps: 185 × 5 | 2026-05-19 | – |
+| lift | target | counts from | reached | to go | best set | current level |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bench Press (Barbell) | load for reps: 185 × 5 | 2025-11-03 | 2026-05-19 | – | 240 × 10 on 2026-10-20 | as the best set |
 
 ## Phase
 

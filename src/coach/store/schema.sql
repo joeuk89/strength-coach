@@ -233,6 +233,7 @@ CREATE TABLE check_in (
   window_start  TEXT NOT NULL,             -- derived; the record file may set it on the first row only (week.md)
   window_end    TEXT NOT NULL,
   readiness     TEXT CHECK (readiness IN ('poor','ok','good')),
+  sleep         TEXT CHECK (sleep IN ('poor','ok','good')),
   read          TEXT NOT NULL,             -- the coach's read, verbatim
   status        TEXT NOT NULL CHECK (status IN ('current','superseded')),
   superseded_by TEXT REFERENCES check_in(id),  -- the supersede write
@@ -362,6 +363,7 @@ CREATE TABLE milestone (                   -- a restated milestone on a new Goal
   exercise_id TEXT NOT NULL REFERENCES exercise(id),
   target_kind TEXT NOT NULL CHECK (target_kind IN ('e1rm','load_x_reps','bodyweight_multiple')),
   target      TEXT NOT NULL,               -- JSON: {value} for e1rm and bodyweight_multiple, {load, reps} for load_x_reps (goals.md)
+  counts_from TEXT,                        -- only exposures on or after this date count; NULL is all history (goals.md)
   CHECK ((target_kind = 'load_x_reps') = (json_type(target, '$.load') IS NOT NULL AND json_type(target, '$.reps') IS NOT NULL)),
   CHECK ((target_kind <> 'load_x_reps') = (json_type(target, '$.value') IS NOT NULL))
 );

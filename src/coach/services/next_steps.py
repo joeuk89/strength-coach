@@ -13,7 +13,6 @@ from coach.core.flag import Flag
 from coach.core.ledger_flags import followup_condition_met
 from coach.core.load_order import LoadOrder
 from coach.core.next_step import (
-    AdoptedForm,
     LadderHistory,
     RungChoice,
     bodyweight_read,
@@ -21,6 +20,7 @@ from coach.core.next_step import (
     target_read,
 )
 from coach.core.phase_trend import WeighIns
+from coach.core.program.form import AdoptedForm
 from coach.services.closed_weeks import WeekLog
 from coach.services.history import read_history
 from coach.services.projections import rung_naming
@@ -80,7 +80,7 @@ class _Facts:
     def ladders(self) -> LadderHistory:
         versions = reversed(programs.newest_first(self.conn))
         return LadderHistory(
-            versions=[AdoptedForm(v.form, v.adopted_on) for v in versions],
+            versions=[AdoptedForm(v.adopted_on, v.form) for v in versions],
             choices=[
                 RungChoice(decision, ended)
                 for decision, ended in decisions.every_dated(self.conn, "ladder_rung", self.zone)

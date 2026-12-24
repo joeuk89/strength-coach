@@ -38,7 +38,7 @@ immutable.
 
 ### Milestone
 
-A strength target on one exercise with no date. A dated target is a Follow-up (ADR 0009); a
+A strength target on one exercise with no deadline. A dated target is a Follow-up (ADR 0009); a
 move agreed for when a target is reached is a next step (**Next steps**).
 
 | Field | Type | Notes |
@@ -47,11 +47,34 @@ move agreed for when a target is reached is a next step (**Next steps**).
 | `target.kind` | `e1rm`, `load_x_reps`, `bodyweight_multiple` | |
 | `target.value` | `e1rm`: a load in athlete units; `bodyweight_multiple`: a multiple | A bodyweight multiple is read against the 14-day Weigh-in average on the exposure's date (the 14 days are opinion) |
 | `target.load`, `target.reps` | `load_x_reps` only: a load in athlete units (0 for an unassisted bodyweight lift) and a rep count | The example below; `schema.md`'s CHECK follows this shape |
+| `counts_from` | date | Only Exposures on or after it count. Optional in the Draft (`counts_from = 2026-01-30`), earlier or later than the adoption: the day of adoption is filled into the row. Null on milestones stored before the field: all history |
 
-**Reached** is derived: the first Exposure whose e1RM (or logged load for reps) meets the
-target, with its date. Never stored. The progress report shows it as a figure; there is no
-`milestone_reached` code (`week.md`). With fewer than two weigh-ins in the 14 days before an exposure, a
-bodyweight multiple is "not computable" and shown as such (two weigh-ins is opinion).
+A milestone in a new Goal that restates one of the Goal it supersedes, the same exercise and target,
+keeps its `counts_from`, null included, unless the Draft sets one. So revising a Goal undoes no
+milestone reached, and a changed target is a new milestone with a new date.
+
+**Reached** is derived: the first Exposure from `counts_from` on whose e1RM (or logged load for
+reps) meets the target, with its date. The distance to go reads the same Exposures. Never stored.
+The progress report shows it as a figure; there is no `milestone_reached` code (`week.md`).
+
+An unreached milestone the engine cannot measure is "not computable" and shown as such, with the
+first `reason` that applies, a code and a message holding the facts:
+
+| `reason` | When |
+| --- | --- |
+| `no_history` | no working set of the exercise is logged, or none since `counts_from` |
+| `no_e1rm` | a bodyweight multiple: the latest exposure gives no e1RM; an `e1rm` target: no exposure gives one |
+| `not_enough_weigh_ins` | a bodyweight multiple: fewer than two weigh-ins in the 14 days up to the latest exposure (two weigh-ins is opinion) |
+
+Where an earlier exposure could be measured, `last` gives what was left to go on the newest such
+exposure, with its date. It is a past figure and never stands in for the distance to go. A next step
+on a load target with nothing to measure still has the whole load to go (**Next steps**).
+
+Beside each milestone the report shows two sets of its exercise: `best`, the all-time best whatever
+`counts_from` says, and `current`, the current level: the best in the last 42 days, the window the
+live e1RM uses (`prescription.md`). The best set is the heaviest, then the most reps at it; under
+assistance, the least assistance. `current` is null when it equals `best`, and says so when nothing
+is logged in the window.
 
 ### Emphasis
 
@@ -90,7 +113,7 @@ changes on its own when its condition is met. A `[[follow_up]]` record, raising 
 | `condition.kind` | Fields | Met when |
 | --- | --- | --- |
 | `ladder_finished` | `session`, `exercise` (the line's own, its first rung's) | the last rung of the line's `exercise_ladder` has met its criterion, or the last rung of its `assistance_ladder` is hit: what `ladder_top` reads |
-| `target_reached` | `exercise`, `target` (a Milestone's, the same three forms) | the Milestone would be **Reached** |
+| `target_reached` | `exercise`, `target` (a Milestone's, the same three forms) | the Milestone would be **Reached**, counting all history |
 | `bodyweight_at_or_below`, `bodyweight_at_or_above` | `value`, in athlete bodyweight units | the 14-day Weigh-in average is there, read only on two weigh-ins or more (opinion) |
 | `athletes_word` | `text` | never evaluated: a deep check-in asks the athlete |
 
@@ -116,8 +139,8 @@ reps, a bodyweight multiple or bodyweight. `unmeasured` says why the engine cann
 
 ## Writing a Goal
 
-`goal adopt <draft>` validates a Draft and records the row. It is a plain store write, not an
-asked verb, because nothing leaves the store; `publish` commits the export as usual. The
+`goal adopt <draft>` validates a Draft and records the row. It is a plain store write, not a
+Writing verb, because nothing leaves the store; `publish` commits the export as usual. The
 `onboard` skill writes the first Goal before the first program; the `program` skill writes a new
 one when the athlete's aim changes. The Draft:
 
@@ -148,7 +171,9 @@ open = { kind = "maintenance", rate_pct_bw_per_week = 0.0, until = { kind = "coa
 ```
 
 `goal adopt` refuses an unknown exercise, a duplicate priority lift, a milestone with no target,
-and a second open Phase. It records the diff from the previous Goal in the envelope.
+and a second open Phase. It records the diff from the previous Goal in the envelope. It warns
+`milestone_already_met` on each new milestone that the history up to the adoption day already
+meets, counting all of it: the first date that met it and whether the milestone counts that.
 
 ## Defaults per emphasis
 
@@ -265,7 +290,7 @@ Compact summary by default; `--full` adds per-line history.
 | --- | --- |
 | Priority lifts | per lift: e1RM now, change over the closed block and over the last three, best load for reps, the scheme, stall streak and resets under the current scheme, cadence signal if any. The scheme, the date it took over, the stall streak and resets all read the lift's first line in a session that is not a `practice`; an `exercise_ladder` line's stall streak reads its standing rung's exercise. A lift on two such lines shows the first one's resets, per lift, under the current scheme. A lift only on a `practice` line shows no scheme, and a stall streak and resets of 0 |
 | Stalls | on a priority lift with a stall open, `stall`: the day it opened, its state, the stall steps taken in it and the one that comes next with the day it is due from; and `stall_steps`, every stall step taken, on any lift and in any stall, with its date and reason (**Stall steps**) |
-| Milestones | per milestone: distance (load, reps or ×BW to go) or the date reached |
+| Milestones | per milestone: distance (load, reps or ×BW to go), the date reached, or why it is not computable with the last figure that was; the date it counts from; its exercise's all-time best set and, where lower, the current level |
 | Next steps | per open next step: what it waits for, the first day its condition was met with the value that met it, or how far it has to go, or why the engine cannot tell |
 | Ladders | per `exercise_ladder` line (ADR 0023): the standing rung, the exposures toward its criterion that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), whether it is met and whether an acknowledgement holds the offer (`held`); the same rows as the check-in card's Ladders field |
 | Dose | per muscle and per priority lift: hard sets achieved against target, by week of the block |

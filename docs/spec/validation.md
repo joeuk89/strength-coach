@@ -57,10 +57,10 @@ scope, so the key is a key. The exceptions are `program adopt`'s, since a ladder
 its scope: one scope holds `hevy_template_missing` once per exercise, `hevy_template_value_unknown`
 once per exercise and bad column, `equipment_unsupplied` once per equipment kind,
 `start_load_missing` and `start_load_off_rack` once per rung, and `rung_repeated` once per
-repeated pair. Each carries the same key, and the params tell them apart. The message is
-display only and is never stored. The params (the facts of the condition: a streak length, a
-ceiling and its kind, a drift class) ride alongside the key and are hashed separately; they are
-condition facts only, never derived display numbers that move with rounding.
+repeated pair. `goal adopt`'s `milestone_already_met` is another: once per milestone on the
+exercise. Each carries the same key, and the params tell them apart. The message is display only
+and is never stored. The params (the facts of the condition: a streak length, a ceiling and its
+kind, a drift class) ride alongside the key and are hashed separately; they are condition facts only, never derived display numbers that move with rounding.
 
 The key renders as one string, the one key grammar every document uses:
 `code@<scope kind>:<ref parts joined by />`, the kind alone when the scope has no ref. A dated
@@ -208,12 +208,17 @@ verbs:
 | `training_max_unused` | `checkin open` | retiring the Decision, or a version giving the exercise a scheme that reads it |
 | `activity_cap_exceeded`, `run_spike` | `checkin open` | history; the week closing |
 | `session_near_empty` | `checkin open` | a `miss_tag` Annotation on the planned session (the athlete said it did not count), or the check-in that reviews it with none (it counted) |
+| `session_runs_over` | `checkin open` | a version changing the session's lines or `minutes`, or the session back inside its `minutes` (`week.md`, "A session running over") |
 | `engine_pin_dev` (ADR 0007) | `status` | `coach upgrade` on a release build, the only writer of `[engine]`; `init` refuses to write a `.dev` pin (`verbs.md`) |
 | `generated_file_drift` (ADR 0007, 0013) | `status` | `coach upgrade` regenerating the file |
+| `remote_behind` | `publish` when its push fails, and `status` while the upstream lacks a commit (`verbs.md`, "The push") | the next `publish` whose push works |
 | `plan_behind_program` | `status`, and the `program adopt` whose version creates it (its dry run included) | a superseding WeekPlan for the week through `plan apply`, or next week's WeekPlan approved under the version in force; it reads only the current week, so it also ends with the week |
 
 A milestone reached is a `progress` figure, not a code (`goals.md`), so nothing here can only
 clear by time.
+
+`milestone_already_met` is not in the table because it never stands: `goal adopt` says it once, in
+its own envelope and its dry run's, and `status` does not repeat it.
 
 ## Violations
 
@@ -303,7 +308,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `rung_met` | line | `rung` the standing rung (from 1), `next` the next rung's exercise id, `next_rung` its index, `exposures` the qualifying exposure refs (`prescription.md`, the `exercise_ladder` row); the message names the next rung by its label (ADR 0025); the params hash covers `rung` and `next` only, so a further qualifying exposure leaves an acknowledgement or `leave_warning` standing until the rung moves | rn:bodyweight-skill-progression.3 |
 | `ladder_top` | line | `rung` the ladder's last: on an `exercise_ladder` its index, raised instead of `rung_met` when the last rung's criterion holds; on an `assistance_ladder` its load and load mode (`{"load": 10, "load_mode": "band"}`), raised when the anchor exposure is a hit on it, so an acknowledgement or `leave_warning` stands until the last rung's load changes | rn:bodyweight-skill-progression.3 |
 | `held_without_effort` | line | weeks, the held load, the exposure refs (`prescription.md`, **A load held unread**) | `null` |
-| `rpe_ceiling_unchecked` | line | cap, clipped load (as the rack step leaves it, the load the line prescribes), anchor exposure ref; the params hash covers the cap only | rn:autoregulation.6 |
+| `rpe_ceiling_unchecked` | line | cap, clipped load (as the rack step leaves it, the load the line prescribes), anchor exposure ref; on an `assistance_ladder` raised only with no logged RPE, or on the first rung with rungs still owed, when the message gives the logged RPE, the cap and the rung (`prescription.md`, **RPE ceilings**); the params hash covers the cap only | rn:autoregulation.6 |
 | `pin_load_capped` | line | the pinned load, the prescribed load (as the rack step leaves it), ceiling kind (illness, light week, niggle: the RPE ceiling that lowered the pin; a return band's is `return_band_disagrees`), RPE cap, ref (the niggle, else none), outcome (`no_effect` when the line prescribes what it would without the pin, else `reduced`); the params hash covers every param but the prescribed load | `null` |
 | `pin_load_no_effect` | line | the pinned load, the line's load mode (`bodyweight`, `duration` or `distance`: the line bears no load for the pin to set) | `null` |
 | `unexplained_drift` | line | last prescription, this prescription, delta | `null` |
@@ -328,7 +333,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `counted_variant_off_pattern` | counted_variant | lift, counted variant, the two patterns, the two primary muscle lists | `null` |
 | `deload_off_emphasis` | version | deload policy, expected shape | rn:goal-programming §6 |
 | `muscle_no_hard_sets` | version | muscle, sessions searched | rn:volume-frequency.1 |
-| `session_over_minutes` | session | estimate, `minutes` | `null` |
+| `session_over_minutes` | session | estimate, unadjusted estimate, ratio (`program.md`, "Adopt"), `set_times` (each line's set groups as count, work and rest seconds), `minutes`; the hash covers the unadjusted estimate, `set_times` and `minutes`, so a new workout moving the ratio leaves an acknowledgement standing and a changed set, rest or limit asks again | `null` |
 | `session_on_unavailable_day` | session | session id, weekday, `[athlete].available_days` | `null` |
 | `block_open_at_redesign` | version | block id, hard weeks so far | `null` |
 | `start_load_ignored` | line | start load, last exposure load, exposure ref | `null` |
@@ -336,6 +341,12 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `session_retired` | version | session id, routine id if mapped | `null` |
 | `scheme_change_off_signal` | line | previous scheme, new scheme, signal key or none, `may_schemes` (`goals.md`, **Response to a cadence signal**) | rn:progression-methods §4 |
 | `core_session_added_low_adherence` | session | session id, adherence, weeks counted (`week.md`) | rn:deloads.7 |
+
+### Warnings on a Goal at adopt (said once)
+
+| Code | Scope | Params | `rn` |
+| --- | --- | --- | --- |
+| `milestone_already_met` | exercise | target, the first date in all history that met it, `counts_from`, the date the milestone reads as reached or null (`goals.md`, **Milestone**) | `null` |
 
 ### Warnings outside a plan (clear by fact)
 
@@ -348,6 +359,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `niggle_unconstrained` | instance | niggle id, opened | `null` |
 | `engine_pin_dev` | instance | pinned version, running version | `null` |
 | `generated_file_drift` | instance | file (`CLAUDE.md` or `.claude/settings.json`), engine version that generated it | `null` |
+| `remote_behind` | instance | number of unpushed commits, why the push failed (`null` from `status`, which tries none) | `null` |
 | `frozen_load_off_rack` | session | week, line, frozen load, location | `null` |
 | `cadence_slow` | exercise | scheme, the scheme's metric (resets, stall streak or e1RM slope), blocks, `may_schemes`, `may`, `never` (the per-scheme condition and the switching table's row, `goals.md`) | rn:training-level §2 |
 | `cadence_fast` | exercise | scheme, the scheme's metric (exposures at top of range, or exposures the one-row cap bound), `may_schemes`, `may`, `never`; raised only on `double_progression` and `top_backoff` | rn:training-level §2 |
@@ -356,6 +368,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `activity_cap_exceeded` | week | cap, observed, activity refs; history, so it has no acknowledgement path and clears when the week closes | rn:running-load.5 and .6 |
 | `run_spike` | workout or activity | run distance, longest in the previous 30 days, ratio; history, clears when the week closes (`week.md`) | rn:running-load.1 and .4 |
 | `session_near_empty` | session | date, working sets logged, working sets prescribed; a matched core session under one-third of its prescribed working sets (`week.md`, "The session gate"; the one-third is opinion) | `null` |
+| `session_runs_over` | session | `minutes`, `logged` (the date and logged minutes of each of the last four trained occurrences; `week.md`, "A session running over") | `null` |
 | `training_max_unused` | exercise | scheme, decision id | `null` |
 | `exercise_unmapped` | workout | Hevy template id, title; a view over logged sets whose template id no Exercise carries, so an `[[exercise]]` record mapping or declaring the Exercise clears it for every version at once (`cutover.md`) | `null` |
 | `plan_behind_program` | week | plan id, the version in force when the plan was approved (or none), the version in force now; raised while the current week's plan in force was approved before the version in force was recorded and no plan for next week was approved under it, so the hash moves only with the plan or the version | `null` |

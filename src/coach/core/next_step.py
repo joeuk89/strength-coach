@@ -12,12 +12,12 @@ from coach.core.draft_fields import required
 from coach.core.exercise_ladder import LineRef, StandingRung, climb_offer, standing_rung
 from coach.core.exposure import Exposure
 from coach.core.flag import Flag, Scope
-from coach.core.goal import Milestone
+from coach.core.goal import Milestone, Target
 from coach.core.load_order import LoadOrder
 from coach.core.phase_trend import WEIGHT_PRECISION, WeighIns, fourteen_day_average
 from coach.core.prescription import DecisionInForce, RungNaming
-from coach.core.program.form import ExerciseLadder, Line, ProgramForm
-from coach.core.progress import enough_weigh_ins, milestone_read
+from coach.core.program.form import AdoptedForm, ExerciseLadder, Line
+from coach.core.progress import PRECISION, enough_weigh_ins, milestone_read
 from coach.core.units import from_kg
 
 _DAY = datetime.timedelta(days=1)
@@ -35,9 +35,17 @@ def target_read(
     read = milestone_read(milestone, exposures, weigh_ins, units, order)
     if read.reached is not None:
         return ConditionRead(met=read.reached, value=read.value)
-    if not read.computable:
+    if read.computable:
+        return ConditionRead(to_go=read.to_go)
+    if milestone.target.kind == "bodyweight_multiple":
         return ConditionRead(unmeasured="not_enough_logged")
-    return ConditionRead(to_go=read.to_go)
+    return ConditionRead(to_go=_whole_load(milestone.target))
+
+
+def _whole_load(target: Target) -> dict[str, float]:
+    """A lift that gives nothing to measure has all of the target's load to go."""
+    load = target.load if target.kind == "load_x_reps" else target.value
+    return {"load": round(required(load), PRECISION)}
 
 
 def bodyweight_read(
@@ -68,12 +76,6 @@ def _average(weigh_ins: WeighIns, on: datetime.date, units: Units) -> float | No
     if kg is None or not enough_weigh_ins(weigh_ins, on):
         return None
     return round(from_kg(kg, units), WEIGHT_PRECISION)
-
-
-@dataclass(frozen=True)
-class AdoptedForm:
-    form: ProgramForm
-    adopted: datetime.date
 
 
 @dataclass(frozen=True)

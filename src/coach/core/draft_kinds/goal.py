@@ -20,6 +20,7 @@ target = { kind = "bodyweight_multiple", value = 2.0 }
 [[milestones]]
 exercise = "pull_up"
 target = { kind = "load_x_reps", load = 0, reps = 5 }
+counts_from = 2026-01-01
 
 [[milestones]]
 exercise = "bb_bench_press"

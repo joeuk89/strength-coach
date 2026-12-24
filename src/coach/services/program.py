@@ -19,7 +19,7 @@ from coach.core.load import Load, LoadMode
 from coach.core.program.checks import AdoptContext, OpenBlock, violations
 from coach.core.program.defaults import Filled, fill
 from coach.core.program.diff import ProgramDiff, diff
-from coach.core.program.estimate import longest_estimate
+from coach.core.program.estimate import SessionRatio, longest_estimate
 from coach.core.program.fold import Folded, fold_overrides
 from coach.core.program.form import AcknowledgeEntry, Line, ProgramForm
 from coach.core.program.parse import parse_program_draft
@@ -27,12 +27,13 @@ from coach.core.program.warnings import adopt_warnings, leave_warnings
 from coach.core.rack import Rack
 from coach.render.program_draft import program_draft
 from coach.services.cadence import cadence_signals
-from coach.services.closed_weeks import ClosedWeeks, closed_weeks
+from coach.services.closed_weeks import ClosedWeeks, WeekLog
 from coach.services.history import read_history
 from coach.services.ladders import RUNG_DECISIONS, standing_rungs
 from coach.services.plan_behind import plan_behind
 from coach.services.projections import rung_naming
 from coach.services.racks import racks_by_location
+from coach.services.session_times import athlete_ratio
 from coach.store import decisions, exercises, goals, phases, programs, routine_map, week_plans
 from coach.store.connection import Connection
 from coach.store.transaction import transaction
@@ -94,20 +95,21 @@ def adopt(
     writing: AbstractContextManager[None] = nullcontext() if dry_run else transaction(conn)
     with writing:
         previous = programs.latest(conn)
+        log = WeekLog(conn, config.athlete.units)
         if previous is not None and previous.draft_hash == draft.hash:
-            return _no_op(conn, previous, config, dry_run)
+            return _no_op(conn, previous, log, config, dry_run)
         version_id = f"pv-{previous.sequence + 1 if previous else 1}"
         start = _position(draft.form, previous, position)
         library = _library(conn)
         _check_declared(draft.form, library)
-        closed = closed_weeks(conn, config.athlete.units)
+        closed = log.closed()
         filled, context = _adopt_context(
             conn,
             draft.form,
             previous=previous,
             version_id=version_id,
             library=library,
-            closed=closed,
+            log=log,
             racks=racks,
             config=config,
             clock=clock,
@@ -136,7 +138,7 @@ def adopt(
             block_reset=reset,
             diff=diff(previous.form if previous else None, filled.form, filled.filled),
             start_loads=_start_loads(filled.form, library, config),
-            sessions=_session_estimates(filled.form),
+            sessions=_session_estimates(filled.form, context.ratio),
             acknowledgements=frozen,
             warnings=warnings,
             dry_run=dry_run,
@@ -168,12 +170,13 @@ def _adopt_context(
     previous: programs.VersionRow | None,
     version_id: str,
     library: Mapping[str, Mapping[str, object]],
-    closed: ClosedWeeks,
+    log: WeekLog,
     racks: Mapping[str, Mapping[str, Rack]],
     config: Config,
     clock: Clock,
 ) -> tuple[Filled, AdoptContext]:
     """The form filled as adopt fills it and the context its warnings and violations read."""
+    closed = log.closed()
     goal = _current_goal(conn)
     phase = _open_phase_kind(conn)
     filled = fill(
@@ -201,6 +204,7 @@ def _adopt_context(
                 conn, closed, units=config.athlete.units, on=clock.today(), zone=clock.zone
             )
         },
+        ratio=athlete_ratio(conn, log, closed.weeks),
     )
     return filled, context
 
@@ -294,7 +298,7 @@ def _raised_keys(
         previous=previous,
         version_id=f"pv-{previous.sequence + 1}",
         library=_library(conn),
-        closed=closed_weeks(conn, config.athlete.units),
+        log=WeekLog(conn, config.athlete.units),
         racks=racks_by_location(config, kits, form.locations()),
         config=config,
         clock=clock,
@@ -421,14 +425,19 @@ def _load_bearers(line: Line) -> Iterable[tuple[int | None, Line]]:
             yield index, rung_line(line, ladder, index)
 
 
-def _session_estimates(form: ProgramForm) -> tuple[Mapping[str, object], ...]:
+def _session_estimates(form: ProgramForm, ratio: SessionRatio) -> tuple[Mapping[str, object], ...]:
+    estimates = ((session, longest_estimate(form, session, ratio)) for session in form.sessions)
     return tuple(
         {
             "id": session.id,
             "minutes": session.minutes,
-            "estimate": longest_estimate(form, session),
+            "estimate": estimate.minutes if estimate else None,
+            "unadjusted_estimate": estimate.unadjusted if estimate else None,
+            "ratio": ratio.shown,
+            "ratio_sessions": ratio.sessions,
+            "calibrated": ratio.calibrated,
         }
-        for session in form.sessions
+        for session, estimate in estimates
     )
 
 
@@ -441,17 +450,18 @@ def _load_mode(
 
 
 def _no_op(
-    conn: Connection, stored: programs.VersionRow, config: Config, dry_run: bool
+    conn: Connection, stored: programs.VersionRow, log: WeekLog, config: Config, dry_run: bool
 ) -> AdoptResult:
+    closed = log.closed()
     return AdoptResult(
         version_id=stored.id,
         kind=stored.form.kind,
         position=stored.position,
-        block=_block_id(closed_weeks(conn, config.athlete.units)),
+        block=_block_id(closed),
         block_reset=False,
         diff=diff(stored.form, stored.form),
         start_loads=_start_loads(stored.form, _library(conn), config),
-        sessions=_session_estimates(stored.form),
+        sessions=_session_estimates(stored.form, athlete_ratio(conn, log, closed.weeks)),
         acknowledgements=programs.acknowledgements(conn, stored.id),
         dry_run=dry_run,
         no_op=True,

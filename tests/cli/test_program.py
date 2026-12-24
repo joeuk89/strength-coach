@@ -158,10 +158,14 @@ def test_program_adopt_dry_run_lists_each_session_with_its_minutes_and_estimate(
     run = coach("program", "adopt", a_draft_file(instance, WORKED_DRAFT_COMPLETE), "--dry-run")
 
     sessions = run.envelope["result"]["sessions"]
+    formula_only = {"ratio": 1.0, "ratio_sessions": 0, "calibrated": False}
     assert sessions[:3] == [
-        {"id": "pt-tuesday", "minutes": None, "estimate": None},
-        {"id": "a-mon-lower", "minutes": 60, "estimate": 49},
-        {"id": "b-sat-push", "minutes": 90, "estimate": 22},
+        {"id": id_, "minutes": minutes, "estimate": n, "unadjusted_estimate": n, **formula_only}
+        for id_, minutes, n in (
+            ("pt-tuesday", None, None),
+            ("a-mon-lower", 60, 49),
+            ("b-sat-push", 90, 22),
+        )
     ]
     assert len(sessions) == 11
 

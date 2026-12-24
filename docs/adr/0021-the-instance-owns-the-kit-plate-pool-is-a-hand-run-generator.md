@@ -75,7 +75,7 @@ the instance; the athlete commits two files to their own repo.
   `publish`. Its When covers the first locations after `coach init`; `onboard` names no skill.
   The athlete says what they bought and says yes; they never run a command.
 - **`publish` commits athlete-authored files too** (`coach.toml`, `profile.md`, `kit/`), listing
-  them in its dry run, so one asked verb covers the instance's state after a conversation.
+  them in its dry run, so one Writing verb covers the instance's state after a conversation.
 - **`init` asks nothing about kit.** It writes `kit/` empty and `[location.<name>]` examples of
   both kinds, commented. The minimum kit for an athlete with one pair of adjustable dumbbells is
   a grid location with an increment and a maximum: no plate-pool, no Node.

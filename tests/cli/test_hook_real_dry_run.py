@@ -14,7 +14,7 @@ def release(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(app, "engine_version", lambda: "0.3.0")
 
 
-def test_init_asks_with_the_tree_its_own_dry_run_would_write(tmp_path: Path) -> None:
+def test_init_whose_own_dry_run_passes_gets_no_answer_and_writes_nothing(tmp_path: Path) -> None:
     run = run_hook(
         "pre-tool-use",
         a_bash_call("coach init --defaults", cwd=str(tmp_path)),
@@ -22,8 +22,8 @@ def test_init_asks_with_the_tree_its_own_dry_run_would_write(tmp_path: Path) -> 
         run_coach=run_in_process,
     )
 
-    assert run.decision == "ask"
-    assert '"coach.toml"' in run.reason
+    assert run.stdout == ""
+    assert run.dry_runs[0][0] == ["init", "--defaults", "--dry-run"]
     assert sorted(p.name for p in tmp_path.iterdir()) == []
 
 

@@ -29,7 +29,7 @@ from coach.core.ledger_draft import (
 from coach.core.ref import Ref
 from coach.core.registries.agent import RECORD_KINDS
 from coach.core.withdrawal import withdrawable
-from coach.services import record_columns
+from coach.services import planned_refs, record_columns
 from coach.services.coaching_ledger import (
     Writing,
     write_annotation,
@@ -37,7 +37,7 @@ from coach.services.coaching_ledger import (
     write_follow_up,
     write_niggle,
 )
-from coach.store import exercises, notes, observations, readings, refs, workouts
+from coach.store import exercises, notes, observations, readings, workouts
 from coach.store.connection import Connection
 from coach.store.ids import next_ids
 
@@ -172,7 +172,7 @@ class _Writer:
 
     def _note(self, record: NoteRecord, id_: str) -> None:
         about = self._resolve(record.about) if record.about else None
-        if about and not refs.exists(self.conn, about):
+        if about and not planned_refs.names_stored(self.conn, about):
             raise Invalid("draft_ref_unresolved", f"[[note]] about {about} names no stored record")
         row = {"id": id_, **record_columns.note(record, self._resolve)}
         notes.insert(self.conn, self._stamped(row))

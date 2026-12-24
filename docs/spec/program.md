@@ -358,7 +358,7 @@ from the last matched Activity; their lines use `hold`.
 
 ## Adopt
 
-`program adopt <draft> [--dry-run] [--position <week>]`. A plain store write, not an asked
+`program adopt <draft> [--dry-run] [--position <week>]`. A plain store write, not a Writing
 verb (nothing leaves the store; `publish` commits the export as usual). It is one transaction:
 validate, fill, upsert declared exercises, record the version, open or continue the Block.
 
@@ -366,11 +366,23 @@ validate, fill, upsert declared exercises, record the version, open or continue 
   changed; the defaults the emphasis filled, marked as such), every flag, each start load in
   athlete units with its Hevy kg (a ladder rung's with its index), and every session of the
   filled version, in version order, with its time estimate beside its filled `minutes`. The
-  estimate sums `count × (duration_s + rest_s)` over each set group of the session's lines, with
-  40 s for a group that states no `duration_s`, and rounds up to whole minutes; where lines state
-  `weeks` it is the longest week's; it is null for a
-  session with no lines or with no `minutes`, and it is the number `session_over_minutes`
-  reports. The `program` skill shows this to the athlete and runs the real adopt on their yes.
+  formula sums `count × (duration_s + rest_s)` over each set group of the session's lines, with
+  40 s for a group that states no `duration_s`; where lines state `weeks` it is the longest
+  week's. The estimate is that total times the athlete's ratio (below), rounded up to whole
+  minutes; it is null for a session with no lines or with no `minutes`, and it is the number
+  `session_over_minutes` reports. Beside it the dry run shows `unadjusted_estimate` (the formula
+  alone), `ratio`, `ratio_sessions` (how many sessions the ratio rests on) and `calibrated`. The
+  `program` skill shows this to the athlete and runs the real adopt on their yes.
+- **The ratio** is how long the athlete's own sessions take against the formula, one figure for
+  every session. It is the median, over the newest eight eligible sessions of the closed weeks, of
+  the logged minutes over the formula applied to the sets that were logged, so a skipped exercise
+  does not distort it. Eligible is a trained `lifting` session matched to a plan, not near-empty
+  (`week.md`), with minutes on every one of its workouts; a session split over several workouts
+  sums its minutes and its sets. Every logged set counts, warm-ups and discounted ones included,
+  since each took time. A set takes its logged duration or 40 s, and the rest of its line (or of
+  the ladder line whose rung it is) in the version in force that day; an exercise with no line
+  takes the mean rest of the session's lines. Below three eligible sessions the ratio is 1 and the
+  estimate is not calibrated. The ratio is never below 1. The eight and the three are opinion.
 - **Kind.** `amend` continues the open Block and the rotation position. `redesign` closes the
   open Block, opens one dated today and restarts the rotation at the first week unless
   `--position` names another; a redesign with an open Block warns `block_open_at_redesign`.
@@ -431,7 +443,7 @@ validate, fill, upsert declared exercises, record the version, open or continue 
 | --- | --- | --- |
 | `emphasis_off_goal`, `scheme_off_emphasis`, `priority_lift_absent`, `priority_lift_not_first`, `dose_off_band`, `counted_variant_off_pattern`, `deload_off_emphasis` | as `goals.md` | as `goals.md` |
 | `muscle_no_hard_sets` | version | muscle, sessions searched |
-| `session_over_minutes` | session | estimate, `minutes` |
+| `session_over_minutes` | session | as `validation.md` |
 | `session_on_unavailable_day` | session | session id, weekday, `[athlete].available_days` |
 | `block_open_at_redesign` | version | block id, hard weeks so far |
 | `start_load_ignored` | line | start load, last exposure load, exposure ref |

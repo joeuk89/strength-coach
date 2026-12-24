@@ -14,7 +14,7 @@ merged; and, as local state that is never committed, `.coach/`: the store, which
 write and which is rebuilt from `export/` when missing (ADR 0001), and `drafts/`, files the
 agent and two verbs write for one verb to consume and nothing reads after (`docs/spec/instance.md`).
 **Append-only**: `hevy/writes.jsonl`. A hand edit to an engine-owned file is overwritten
-at the next regeneration with no merge and no prompt beyond the verb's own ask; `status` has
+at the next regeneration with no merge and nothing to approve beyond the verb itself; `status` has
 already warned on the drift and the git diff of the regenerating commit shows what was lost.
 
 A number has one of three homes, by what it is. A **fact** about the athlete, their kit or their

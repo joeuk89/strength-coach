@@ -11,6 +11,7 @@ from coach.core.exposure import Exposure
 from coach.core.flag import Flag, FlagKey, Scope, raise_flag
 from coach.core.goal import Goal
 from coach.core.muscles import read_muscles
+from coach.core.program.estimate import SessionRatio
 from coach.core.program.form import (
     LOAD_BEARING_MODES,
     RACK_READING_MODES,
@@ -81,7 +82,8 @@ class AdoptContext:
     """What the checks read beside the form, as values. `racks` maps each location in
     `coach.toml` to the rack of every equipment kind it supplies; `last_exposures` each exercise
     with an Exposure anywhere to its latest; `routines` each mapped session to its routine id;
-    `signals` each exercise with an open cadence signal to that signal."""
+    `signals` each exercise with an open cadence signal to that signal; `ratio` scales every
+    session's time estimate."""
 
     version_id: str
     library: Mapping[str, Mapping[str, object]]
@@ -97,6 +99,7 @@ class AdoptContext:
     adherence: Adherence | None = None
     raised_warnings: frozenset[str] = field(default_factory=frozenset[str])
     signals: Mapping[str, Flag] = field(default_factory=dict[str, Flag])
+    ratio: SessionRatio = field(default_factory=SessionRatio)
 
 
 def violations(

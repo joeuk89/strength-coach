@@ -1,13 +1,13 @@
 ---
 status: accepted
 date: 2026-10-27
-amended: 2026-10-31 by wayfinder #41 (adopt fills `[dose]`, `[deload]` and session `minutes` only; scheme, RPE and rest are authored on every line by the `program` skill and adopt warns when they sit outside the emphasis band; cadence signals are defined per scheme); 2026-10-31 by wayfinder #46 (`checkin open` reads the Phase; two violations and seven warnings at adopt); 2026-12-24 by the owner on #381 (agreed next steps are follow-ups with a condition; every check-in shows the long view; a met condition or a stalled priority lift brings the deep check-in forward)
+amended: 2026-10-31 by wayfinder #41 (adopt fills `[dose]`, `[deload]` and session `minutes` only; scheme, RPE and rest are authored on every line by the `program` skill and adopt warns when they sit outside the emphasis band; cadence signals are defined per scheme); 2026-10-31 by wayfinder #46 (`checkin open` reads the Phase; two violations and seven warnings at adopt); 2026-12-24 by the owner on #381 (agreed next steps are follow-ups with a condition; every check-in shows the long view; a met condition or a stalled priority lift brings the deep check-in forward); 2026-12-24 by #413 (a milestone counts from a date, by default the day it is adopted; it still has no deadline)
 ---
 
 # The Goal and the Phase are records, each Program version carries an emphasis, and training level is a derived per-lift signal
 
 The athlete's goal is a ledger record with one current row: a kind (`hypertrophy` or
-`strength`), an ordered list of priority lifts, typed milestones with no date, and the why in
+`strength`), an ordered list of priority lifts, typed milestones with no deadline, and the why in
 words. Each Program version carries an `emphasis` (`hypertrophy`, `strength`, `maintenance`)
 chosen from the goal; at adoption the version's dose and deload are filled from the emphasis when
 unsaid and written into the version, so the weekly rule reads the version and never the goal
@@ -62,6 +62,8 @@ long term).
   formula nothing supports. `experience` leaves `coach.toml`.
 - **Undated milestones as prose (ADR 0009).** Rejected now: a typed target lets code compute
   distance and date reached from e1RM and weigh-ins, which is what makes progress visible.
+  (Amended 2026-12-24: a milestone counts from a date, so an athlete can win back a lost level.
+  Reached is still derived.)
 
 ## Consequences
 

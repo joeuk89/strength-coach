@@ -56,6 +56,19 @@ def drafted(conn: Connection, **config: Any) -> str:
     return show_draft(conn, config=a_config(**config), kits=(kit_files(),), clock=CLOCK).text
 
 
+def uncalibrated(id_: str, minutes: int | None, estimate: int | None) -> dict[str, object]:
+    """A dry run's session row for an athlete with no logged session."""
+    return {
+        "id": id_,
+        "minutes": minutes,
+        "estimate": estimate,
+        "unadjusted_estimate": estimate,
+        "ratio": 1.0,
+        "ratio_sessions": 0,
+        "calibrated": False,
+    }
+
+
 def rotation_draft(**fields: Any) -> bytes:
     draft = a_draft(a_session("push"), a_session("pull", a_line("bb_bent_over_row")), **fields)
     draft["schedule"] = {"rotation": ["A", "B"], "A": {"mon": "push"}, "B": {"mon": "pull"}}
@@ -142,11 +155,11 @@ def test_a_dry_run_lists_every_session_with_its_minutes_and_time_estimate() -> N
         "b-sun-pull",
     ]
     assert list(result.sessions) == [
-        {"id": "pt-tuesday", "minutes": None, "estimate": None},
-        {"id": "a-mon-lower", "minutes": 75, "estimate": 49},
-        {"id": "b-sat-push", "minutes": 90, "estimate": 22},
-        {"id": "a-sat-pull", "minutes": 90, "estimate": 17},
-        *({"id": id_, "minutes": 75, "estimate": 8} for id_ in elided),
+        uncalibrated("pt-tuesday", None, None),
+        uncalibrated("a-mon-lower", 75, 49),
+        uncalibrated("b-sat-push", 90, 22),
+        uncalibrated("a-sat-pull", 90, 17),
+        *(uncalibrated(id_, 75, 8) for id_ in elided),
     ]
 
 
@@ -156,8 +169,8 @@ def test_a_session_estimate_is_the_one_session_over_minutes_reports() -> None:
     result = run(the_worked_store(), draft, dry_run=True)
 
     over = [flag for flag in result.warnings if flag.code == "session_over_minutes"]
-    assert [dict(flag.params) for flag in over] == [{"estimate": 8, "minutes": 5}]
-    assert list(result.sessions) == [{"id": "push", "minutes": 5, "estimate": 8}]
+    assert [(flag.params["estimate"], flag.params["minutes"]) for flag in over] == [(8, 5)]
+    assert list(result.sessions) == [uncalibrated("push", 5, 8)]
 
 
 def test_a_dry_run_of_the_draft_in_force_still_lists_its_sessions() -> None:
@@ -168,8 +181,8 @@ def test_a_dry_run_of_the_draft_in_force_still_lists_its_sessions() -> None:
 
     assert again.no_op
     assert again.sessions[:2] == (
-        {"id": "pt-tuesday", "minutes": None, "estimate": None},
-        {"id": "a-mon-lower", "minutes": 75, "estimate": 49},
+        uncalibrated("pt-tuesday", None, None),
+        uncalibrated("a-mon-lower", 75, 49),
     )
 
 
@@ -194,7 +207,7 @@ def test_a_conditioning_session_with_lines_but_no_minutes_has_no_estimate() -> N
 
     result = run(the_worked_store(), toml(a_draft(a_session("push"), swings)), dry_run=True)
 
-    assert {"id": "swings", "minutes": None, "estimate": None} in result.sessions
+    assert uncalibrated("swings", None, None) in result.sessions
 
 
 def test_a_per_hand_start_load_reports_the_dumbbell_total_hevy_stores() -> None:

@@ -34,6 +34,12 @@ A **ref** is a typed text pointer, `kind:id`, used wherever one column may point
 one table: evidence, a note's `about`, an annotation's target, a flag scope, `derived_from`.
 Validated by the writing service against the live tables; never a SQL foreign key.
 
+A `planned_session` ref resolves when the approved plan covering its date plans that session on
+that date, as the closed week and the check-in card derive the plan's sessions: a session with no
+lines and a dropped session included. A frozen `prescription` row for that date and session also
+resolves it. A dropped session takes no workout, so a `match` or `trained_unlogged` Annotation
+naming one is refused; a `miss_tag`, a `cancelled` and a note are accepted.
+
 This table is the one ref grammar; every document's examples use these forms. A workout id is
 Hevy's (a UUID, `b7e2c1a0-5d3f-4e8a-9c21-7f0a4d6b9e13`) or `w-<n>` for a manual one.
 
@@ -231,7 +237,8 @@ so `exercise_id` alone does not tell them apart. A return band's `cut` step in `
 carries `rung`, the rung it stepped back to; a `cut` step frozen before it did carries none.
 
 A planned session has no table. It is `planned_session:<date>/<session>`, derived from the plan
-in force on that date; a past plan's sessions are read from its `prescription` rows.
+in force on that date ("Refs"). A session with no lines, coach-led or dropped, has no
+`prescription` row.
 
 ### Log
 
@@ -334,6 +341,7 @@ CREATE TABLE check_in (
   window_start  TEXT NOT NULL,             -- derived; the record file may set it on the first row only (week.md)
   window_end    TEXT NOT NULL,
   readiness     TEXT CHECK (readiness IN ('poor','ok','good')),
+  sleep         TEXT CHECK (sleep IN ('poor','ok','good')),
   read          TEXT NOT NULL,             -- the coach's read, verbatim
   status        TEXT NOT NULL CHECK (status IN ('current','superseded')),
   superseded_by TEXT REFERENCES check_in(id),  -- the supersede write
@@ -463,6 +471,7 @@ CREATE TABLE milestone (                   -- a restated milestone on a new Goal
   exercise_id TEXT NOT NULL REFERENCES exercise(id),
   target_kind TEXT NOT NULL CHECK (target_kind IN ('e1rm','load_x_reps','bodyweight_multiple')),
   target      TEXT NOT NULL,               -- JSON: {value} for e1rm and bodyweight_multiple, {load, reps} for load_x_reps (goals.md)
+  counts_from TEXT,                        -- only exposures on or after this date count; NULL is all history (goals.md)
   CHECK ((target_kind = 'load_x_reps') = (json_type(target, '$.load') IS NOT NULL AND json_type(target, '$.reps') IS NOT NULL)),
   CHECK ((target_kind <> 'load_x_reps') = (json_type(target, '$.value') IS NOT NULL))
 );

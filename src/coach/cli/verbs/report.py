@@ -17,7 +17,6 @@ from coach.core.draft_kinds.report import report_kind
 from coach.core.draft_schema import DraftKind
 from coach.core.report import REPO, Footer, Issue, athlete_name, issue_draft
 from coach.github.client import TOKEN_NAME
-from coach.render.report_prompt import report_prompt
 from coach.services.report import file, preview
 from coach.store.chain import engine as engine_chain
 
@@ -50,7 +49,6 @@ def run(call: InstanceCall) -> Outcome:
             "labels": list(issue.labels),
             "body": issue.body,
             "similar": None if looked.similar is None else [_ref(i) for i in looked.similar],
-            "prompt": report_prompt(REPO, issue),
         }
         return Outcome(result, looked.warnings)
     filed = file(call.make_github(github_token(call.env, dotenv)), issue)
@@ -111,7 +109,6 @@ DECLARATION = Declaration(
                 "GitHub cannot be read",
                 "items": ISSUE_REF,
             },
-            "prompt": {"type": "string"},
         },
         "required": ["labels"],
     },

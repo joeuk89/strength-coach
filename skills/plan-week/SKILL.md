@@ -90,6 +90,10 @@ and its reason in plain words. Lines with no flag and no override are shown, not
 Run the verb's dry run and tell the athlete what it will record, every load quoted from it and
 nothing of the system named; they say yes before the verb records it.
 
+Once their records are written, end with `coach publish`; that yes covers it, so do not ask again.
+If nothing was recorded, skip it. On `remote_behind`, tell the athlete in plain words that their
+records are saved here but not backed up.
+
 ## Verbs
 `coach status`, `coach plan draft`, `coach plan apply`, `coach progress`, `coach query`,
-`coach record`
+`coach record`, `coach publish`

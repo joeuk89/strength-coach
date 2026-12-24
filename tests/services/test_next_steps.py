@@ -342,6 +342,38 @@ def test_a_target_takes_the_same_three_forms_as_a_milestone(
     assert CODE in status_codes(conn, "2026-11-08")
 
 
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ('{ kind = "load_x_reps", load = 220, reps = 5 }', ConditionRead(to_go={"load": 220})),
+        ('{ kind = "e1rm", value = 260 }', ConditionRead(to_go={"load": 260})),
+        (
+            '{ kind = "bodyweight_multiple", value = 1.4 }',
+            ConditionRead(unmeasured="not_enough_logged"),
+        ),
+    ],
+)
+def test_a_target_on_a_lift_never_logged_has_all_of_its_load_to_go(
+    target: str, expected: ConditionRead
+) -> None:
+    conn = a_ladder_program()
+    weighed(conn, ("2026-10-31", 82.0), ("2026-11-01", 82.0))
+    condition = f'{{ kind = "target_reached", exercise = "bb_back_squat", target = {target} }}'
+    write(conn, waiting_for(condition))
+
+    assert read(conn, "2026-11-03") == expected
+
+
+def test_an_e1rm_target_has_all_of_its_load_to_go_while_every_set_is_too_long_to_estimate() -> None:
+    conn = a_ladder_program()
+    target = '{ kind = "e1rm", value = 260 }'
+    condition = f'{{ kind = "target_reached", exercise = "bb_back_squat", target = {target} }}'
+    write(conn, waiting_for(condition))
+    squat(conn, "2026-11-02", 100, 20)
+
+    assert read(conn, "2026-11-03") == ConditionRead(to_go={"load": 260})
+
+
 def test_the_athletes_word_never_warns_and_is_asked_about_at_a_deep_check_in() -> None:
     conn = a_ladder_program()
     write(conn, waiting_for(WHEN_READY, "press overhead again"))

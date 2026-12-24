@@ -110,7 +110,8 @@ not a repo and, after a final TTY confirmation listing the files, makes one comm
 `coach init vX.Y.Z`; it is a Writing verb (git) like `upgrade`, with `--dry-run` printing the
 tree it would write. On a `.dev` build it refuses without `--pin X.Y.Z`, the release the
 instance will run, so `[engine]` never holds a `.dev` version (ADR 0007, `verbs.md`). Creating
-the remote repository and pushing are the human's job and are printed as the next step.
+the remote repository and the first push, which sets the upstream `publish` pushes to, are the
+human's job and are printed as the next step.
 With Hevy on and a key set, `init` then runs the full pull into the store (`verbs.md`, "The
 pull"); Hevy unreachable exits 4 with the tree written and committed, and with no key yet the
 next pulling verb runs it.

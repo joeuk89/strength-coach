@@ -114,9 +114,14 @@ def acknowledgeable_warning(
 
 
 def adopt_warning(
-    name: str, scopes: tuple[ScopeKind, ...], params: tuple[str, ...], rn: Citation = ()
+    name: str,
+    scopes: tuple[ScopeKind, ...],
+    params: tuple[str, ...],
+    rn: Citation = (),
+    *,
+    hashed: tuple[str, ...] | None = None,
 ) -> FlagCode:
-    return acknowledgeable_warning(name, scopes, params, rn, ON_A_VERSION)
+    return acknowledgeable_warning(name, scopes, params, rn, ON_A_VERSION, hashed=hashed)
 
 
 def outside_warning(
@@ -464,7 +469,12 @@ ADOPT_WARNINGS = (
         ("muscle", "sessions_searched"),
         ("rn:volume-frequency.1",),
     ),
-    adopt_warning("session_over_minutes", ("session",), ("estimate", "minutes")),
+    adopt_warning(
+        "session_over_minutes",
+        ("session",),
+        ("estimate", "unadjusted_estimate", "ratio", "set_times", "minutes"),
+        hashed=("unadjusted_estimate", "set_times", "minutes"),
+    ),
     adopt_warning(
         "session_on_unavailable_day", ("session",), ("session_id", "weekday", "available_days")
     ),
@@ -502,6 +512,7 @@ OUTSIDE_WARNINGS = (
     outside_warning("niggle_unconstrained", ("instance",), ("niggle_id", "opened")),
     outside_warning("engine_pin_dev", ("instance",), ("pinned_version", "running_version")),
     outside_warning("generated_file_drift", ("instance",), ("file", "engine_version")),
+    outside_warning("remote_behind", ("instance",), ("unpushed", "why")),
     outside_warning(
         "frozen_load_off_rack", ("session",), ("week", "line", "frozen_load", "location")
     ),
@@ -540,9 +551,18 @@ OUTSIDE_WARNINGS = (
         ("rn:running-load.1", "rn:running-load.4"),
     ),
     outside_warning("session_near_empty", ("session",), ("date", "sets_logged", "sets_prescribed")),
+    outside_warning("session_runs_over", ("session",), ("minutes", "logged")),
     outside_warning("training_max_unused", ("exercise",), ("scheme", "decision_id")),
     outside_warning("exercise_unmapped", ("workout",), ("hevy_template_id", "title")),
     outside_warning("plan_behind_program", ("week",), ("plan_id", "approved_under", "version_id")),
 )
 
-FLAGS = Registry("flags", VIOLATIONS + PLAN_WARNINGS + ADOPT_WARNINGS + OUTSIDE_WARNINGS)
+GOAL_WARNINGS = (
+    outside_warning(
+        "milestone_already_met", ("exercise",), ("target", "first_met", "counts_from", "reached")
+    ),
+)
+
+FLAGS = Registry(
+    "flags", VIOLATIONS + PLAN_WARNINGS + ADOPT_WARNINGS + GOAL_WARNINGS + OUTSIDE_WARNINGS
+)
