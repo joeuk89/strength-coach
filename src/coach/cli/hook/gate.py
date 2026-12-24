@@ -5,8 +5,9 @@ from typing import Any, cast
 
 from coach.cli.argv import find_leaf, parse_options
 from coach.cli.declaration import Declaration
+from coach.cli.hook.hevy_host import HevyCall
 from coach.cli.hook.in_process import CoachRun
-from coach.cli.hook.shell import CoachCall, Finding, HevyCall, Unreadable, mentions, scan
+from coach.cli.hook.shell import CoachCall, Finding, Unreadable, mentions, scan
 from coach.core.errors import Invalid
 from coach.core.hevy_api import HEVY_HOST, WORKOUTS_PATH
 
@@ -25,7 +26,9 @@ def refusal(
     try:
         reasons = _reasons(hook_input, declarations(), dry_run)
     except Exception as error:
-        if not mentions(json.dumps(_tool_input(hook_input))):
+        tool_input = _tool_input(hook_input)
+        # The dump escapes the quotes that `mentions` reads through, so it reads the command too.
+        if not mentions(json.dumps(tool_input)) and not mentions(_command_of(tool_input) or ""):
             return None
         return f"the hook failed, so it cannot check this command: {type(error).__name__}: {error}"
     return "\n\n".join(reasons) or None
@@ -35,6 +38,13 @@ def _tool_input(hook_input: object) -> object:
     if not isinstance(hook_input, dict):
         return None
     return cast(dict[str, object], hook_input).get("tool_input")
+
+
+def _command_of(tool_input: object) -> str | None:
+    if not isinstance(tool_input, dict):
+        return None
+    command = cast(dict[str, object], tool_input).get("command")
+    return command if isinstance(command, str) else None
 
 
 def _reasons(
@@ -48,10 +58,8 @@ def _reasons(
             raise ValueError("the hook input names no tool")
         return []
     tool_input = _tool_input(fields)
-    command = (
-        cast(dict[str, Any], tool_input).get("command") if isinstance(tool_input, dict) else None
-    )
-    if not isinstance(command, str):
+    command = _command_of(tool_input)
+    if command is None:
         raise ValueError("the hook input has no Bash command")
     cwd = Path(fields.get("cwd") or Path.cwd())
     reviewed = (_review(found, declarations, dry_run) for found in scan(command, cwd))
@@ -60,7 +68,13 @@ def _reasons(
 
 def _review(found: Finding, declarations: Sequence[Declaration], dry_run: CoachRun) -> str | None:
     if isinstance(found, HevyCall):
-        return _raw_hevy(found)
+        reason = _raw_hevy(found)
+        if not found.host_pattern:
+            return reason
+        return (
+            f"a pattern or variable in a URL's host can make it {HEVY_HOST}, and {reason}; "
+            "if it is another host, write the host out"
+        )
     if isinstance(found, Unreadable):
         return (
             f"the hook cannot read this command: {found.why}; "
