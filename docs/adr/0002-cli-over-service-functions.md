@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-26
-amended: 2026-11-27 by the owner on #362 (no output budget: no envelope is cut to meet a size, a list returns whole by default and only the history views page); 2026-11-07 by #250 (`coach schema` with no argument is exempt from the output budget: every verb and the registry names, never cut); 2026-11-02 (the output budget doubles to 6 KB); 2026-10-31 by wayfinder #43 (the declaration's `writes` field names four kinds; four asked verbs, each with a dry run; permission mode is the hook's concern, not the verb's); 2026-10-31 by wayfinder #44 (`main` takes a client factory and a clock; the suite target is ADR 0019's, now thirty seconds)
+amended: 2026-12-24 by the owner on #410 (no permission rule asks and the hook refuses or stays silent, ADR 0006); 2026-11-27 by the owner on #362 (no output budget: no envelope is cut to meet a size, a list returns whole by default and only the history views page); 2026-11-07 by #250 (`coach schema` with no argument is exempt from the output budget: every verb and the registry names, never cut); 2026-11-02 (the output budget doubles to 6 KB); 2026-10-31 by wayfinder #43 (the declaration's `writes` field names four kinds; four asked verbs, each with a dry run; permission mode is the hook's concern, not the verb's); 2026-10-31 by wayfinder #44 (`main` takes a client factory and a clock; the suite target is ADR 0019's, now thirty seconds)
 ---
 
 # The agent drives the engine through a CLI over plain service functions
@@ -36,8 +36,8 @@ maintenance cost 15, testability 15, context cost per pass 10.
   terminal for debugging. No other agent is served, and nothing may assume Claude Code is the only
   host.
 - **One declaration per verb** (name, arguments, input and output schema, examples, and
-  `writes: none | store | hevy | git`, the one field that separates a read, a store write the
-  permission rules allow, and a Writing verb they ask on; `docs/spec/verbs.md`) generates `coach --help`, `coach <verb> --help`, `coach schema [verb]` as JSON Schema,
+  `writes: none | store | hevy | git | github`, the one field that separates a read, a store
+  write and a Writing verb, whose dry run the hook checks; `docs/spec/verbs.md`) generates `coach --help`, `coach <verb> --help`, `coach schema [verb]` as JSON Schema,
   and the contract tests that check each skill names only verbs that exist. No verb list is
   written by hand anywhere, CLAUDE.md included.
 - **Envelope:** `schema_version`, `ok`, `verb`, `result` or `error {code, message}`, `warnings[]`.
@@ -58,15 +58,12 @@ maintenance cost 15, testability 15, context cost per pass 10.
   write, 4 Hevy unreachable, 5 setup stops it. `error.code` carries the specific reason. Services
   raise typed exceptions (`Refused`, `Invalid`, `Unreachable`, `Setup`) and the CLI maps them to
   codes in one place.
-- **Approval attaches in two layers:** permission rules allow every verb declared `writes: none`
-  or `store` and ask on every verb declared `hevy` or `git` (four in v1: `plan apply`,
-  `publish`, `upgrade`, `init`), and a PreToolUse hook runs that verb's `--dry-run`, which every
-  asked verb declares, so the prompt shows what Hevy, git or the tree will receive. The hook,
-  not the verb, denies in bypass-permissions mode, because nobody would see the prompt; a verb
-  never knows the permission mode. The human side of approval is the Approval UX decision, not
-  this one.
-- **Hooks are thin wrappers over verbs.** SessionStart wraps `coach status`; PreToolUse wraps the
-  asked verb's dry run into ask or deny. Their only logic of their own is the
+- **Approval is the athlete's yes in the conversation** (ADR 0006). The permission rules allow
+  every verb, and a PreToolUse hook runs the `--dry-run` of every verb declared `hevy`, `git` or
+  `github`, which each declares, and refuses the command when the dry run is refused. A verb
+  never knows the permission mode, and neither does the hook.
+- **Hooks are thin wrappers over verbs.** SessionStart wraps `coach status`; PreToolUse wraps a
+  Writing verb's dry run into a refusal or no answer. Their only logic of their own is the
   shell-command parser that finds a coach write or a raw Hevy call, ported trimmed from the old
   `gate.py`.
 - **Testability.** The entry point stays `main(argv, env, stdout, stderr) -> int`, in-process,

@@ -128,8 +128,8 @@ reps, a bodyweight multiple or bodyweight. `unmeasured` says why the engine cann
 
 ## Writing a Goal
 
-`goal adopt <draft>` validates a Draft and records the row. It is a plain store write, not an
-asked verb, because nothing leaves the store; `publish` commits the export as usual. The
+`goal adopt <draft>` validates a Draft and records the row. It is a plain store write, not a
+Writing verb, because nothing leaves the store; `publish` commits the export as usual. The
 `onboard` skill writes the first Goal before the first program; the `program` skill writes a new
 one when the athlete's aim changes. The Draft:
 

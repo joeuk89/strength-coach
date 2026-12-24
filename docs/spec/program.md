@@ -358,7 +358,7 @@ from the last matched Activity; their lines use `hold`.
 
 ## Adopt
 
-`program adopt <draft> [--dry-run] [--position <week>]`. A plain store write, not an asked
+`program adopt <draft> [--dry-run] [--position <week>]`. A plain store write, not a Writing
 verb (nothing leaves the store; `publish` commits the export as usual). It is one transaction:
 validate, fill, upsert declared exercises, record the version, open or continue the Block.
 

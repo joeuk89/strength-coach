@@ -94,8 +94,8 @@ a pushed note the athlete added to is shown whole.
 `checkin record` takes one file holding the tier, the read and the typed records above. The engine
 derives the window, writes everything in one transaction and stamps each record with the check-in
 reference. The athlete's yes is the conversational yes before the agent runs the verb (ADR 0009);
-the verb touches neither Hevy nor git, so it is not a Writing verb and no permission prompt
-attaches to it.
+the verb touches neither Hevy nor git, so it is not a Writing verb and the hook
+does not check it.
 
 ## Correcting
 
