@@ -483,6 +483,11 @@ questions it leaves for the athlete, in a fixed order. A pure function of the st
 stored; the `check-in` skill carries none of it.
 _Avoid_: form (which is a Draft), questionnaire, check-in (which is the event)
 
+**Long view**:
+The part of the Card that looks past the week: the open next steps, the stalled priority lifts and
+the Phase. Shown at every check-in, for noticing.
+_Avoid_: big picture, roadmap, outlook
+
 **Coach's read**:
 The coach's own prose in a check-in: voice, never data. Shown verbatim beside the generated
 facts and never parsed.

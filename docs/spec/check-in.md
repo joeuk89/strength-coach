@@ -134,7 +134,7 @@ All of these are pure functions of the store at a date and are never stored:
 
   | # | Field | Prefill and ask |
   | --- | --- | --- |
-  | 1 | Header | window, derived tier, catch-up or not, plan in force |
+  | 1 | Header | window, derived tier, `reasons` (why it is deep, `week.md`, "When a check-in is due"; `asked_for` where only `--tier deep` made it so), catch-up or not, plan in force |
   | 2 | Sessions | every planned core session in the window: matched (every matched workout, minutes summed over them, session RPE), trained-unlogged, cancelled or missed, a matched session carrying a `miss_tag` read as missed; working sets logged against working sets prescribed and the session's gate result; asks a miss tag per untagged miss and session RPE only where the sets carry none; a near-empty session (`week.md`) has no session RPE and raises `session_near_empty`, and its session RPE is asked only once the athlete says it counted; the against-the-prescription read per session; the Hevy notes on its workouts (`notes`), and in `other_notes` those with no row to sit beside ("Hevy notes"); optional sessions as a done streak. A skipped line of a matched session, core or optional, is its own ask (`skipped_line`, about the exercise): its session, date and prescribed sets, and in `unprescribed` every exercise that session logged and no line prescribed, by its Hevy title where the library has none, since one may be the replacement. The lines are the frozen prescription's, so one the plan dropped is never asked about; nor is any line of a near-empty session, a practice session or a workout that logged no exercise. The answer is an athlete note about the exercise, the session named in its text |
   | 3 | Week kind | the closed week's kind, trained fraction, gate passes (`week.md`) |
   | 4 | Block | hard weeks against the ceiling, triggers fired with evidence refs, the proposal: a light week with the proposed shape (`week.md`), `none` or `skipped (<n> hard weeks)` |
@@ -149,14 +149,19 @@ All of these are pure functions of the store at a date and are never stored:
   | 12 | Niggles | each open one with status and constraints; asks a status |
   | 13 | Follow-ups | those due; the deep tier lists every open one and asks a disposition each. A next step's row adds its condition, the day it was met or what is to go (`goals.md`, **Next steps**), and `condition_met` is asked where only the athlete can tell |
   | 14 | Notes | athlete notes in the window, verbatim |
-  | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire |
+  | 14b | Long view | what outlasts the week: `next_steps`, each open next step as `coach progress` lists it, with what is to go where it can be measured; `stalls`, each priority lift with an open `stall_streak`, with the streak and the day it opened; `phase`, the open Phase's kind, observed rate against target, `until` and whether that is met. A part with nothing to say is left out. It asks only where there is a decision: `disposition` on a met next step (a deep card asks that under Follow-ups), and `keep_or_close` on a Phase whose `until` is met, or on a `coachs_call` one at every deep check-in |
+  | 15 | Deep tier | misses by tag since the last deep row; open Observations to confirm or retire; `progress`, the whole `coach progress` report on the card's date (`goals.md`), and `signals`, the cadence signals it raises |
 
   The outside-plan codes `checkin open` reports are `week.md`'s list.
+- **The program review** is a deep check-in's reading of the whole program. It ends in one of two
+  outcomes, stated in the coach's read: keep the program, or name the changes, which go through the
+  `program` skill. The long view on a light card is for noticing and changes nothing.
 - **Week closure**, **due** (light and deep), **catch-up**: `week.md`. No stored flag, no title.
 - **The rendered record**: rendered on demand from the row, its sourced records and the store as it
   stands now, so later annotations and imports improve an old page rather than being hidden from
-  it. The read is the only frozen text. The page is committed and regenerated at every publish
-  (ADR 0012).
+  it. The long view and the progress report are left out: they say what is open now, which an old
+  page would get wrong, and `pages/progress.md` holds them. The read is the only frozen text. The
+  page is committed and regenerated at every publish (ADR 0012).
 
 ## The prose rule
 

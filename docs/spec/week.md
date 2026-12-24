@@ -241,7 +241,25 @@ same way.
 | Tier | Due when |
 | --- | --- |
 | light | today minus the newest `current` Check-in's `date` is at least `[athlete].checkin_cadence_days` (default 7). With no row, from the first approved WeekPlan's Monday plus the cadence minus one day |
-| deep | 42 days since the newest `current` row with `tier = deep` (rn:deloads.12), or a light week newly proposed, or a `redesign` version adopted since that row, or the previous check-in was a catch-up; suppressed by a `defer_deep_review` Decision until its date |
+| deep | 42 days since the newest `current` row with `tier = deep` (rn:deloads.12), or a light week newly proposed, or a `redesign` version adopted since that row, or the previous check-in was a catch-up, or a next step newly met or a `stall_streak` newly open on a priority lift since that row; suppressed by a `defer_deep_review` Decision until its date |
+
+The 42 days are the longest gap: the last two rules bring the deep check-in forward (ADR 0014).
+
+- A next step is **newly met** when the day its condition was met (`goals.md`, **Next steps**), or
+  the day the step was set if that is later, is after the last deep row's date.
+- A stall is **newly open** when the day it opened is after that date: the day of the third flat
+  exposure (`prescription.md`, **Stalls**). It stays that day while the streak goes on, so one
+  streak brings one deep check-in forward. A gain ends it, and the next stall opens on its own day.
+- With no deep row yet, both count from the first approved WeekPlan's Monday, as the 42 days do.
+
+`checkin open` and `status` give every reason that holds as `reasons`:
+
+| `reason` | `about`, `on` |
+| --- | --- |
+| `longest_gap`, `light_week_proposed`, `redesign`, `after_catch_up` | none |
+| `next_step_met` | the follow-up, the day it was newly met |
+| `stall_opened` | the lift, the day the stall opened |
+| `asked_for` | none; on the card only, where `--tier deep` raised a light check-in |
 
 A **catch-up** is a check-in whose window is longer than 10 days; its deep tier is deferred to
 the next check-in by the same test. `checkin open --tier deep` is honoured on a catch-up, since

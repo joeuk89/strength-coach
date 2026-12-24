@@ -13,9 +13,10 @@ outside the emphasis band. A **Phase** (deficit, maintenance,
 surplus) is the one long-range structure that outlives a block; it tilts the defaults and sets
 the bodyweight trend the week is checked against. At each block boundary a derived progress
 report shows the coach where the athlete stands against the Goal, with per-lift **cadence
-signals** in place of a stored training level. Code reads the Goal at two moments, adopt and
-the block boundary (`coach progress`); it reads the Phase there and at every `checkin open`, for
-the trend and the until condition (**What the Phase changes**); the coach reads both whenever a
+signals** in place of a stored training level. Code reads the Goal at adopt and at the block
+boundary (`coach progress`), and its priority lifts at every `checkin open` and `status`, for the
+stalls the long view shows (`check-in.md`); it reads the Phase at the same moments, for the trend
+and the until condition (**What the Phase changes**); the coach reads both whenever a
 judgement is made.
 
 ## The nouns
@@ -74,7 +75,8 @@ A ledger record, one open at a time.
 
 Opened and closed inside a `checkin record` file or a `goal adopt` draft; the athlete's yes to
 that file is the confirmation. No `phase` verb. A reached `until` condition raises
-`phase_condition_met` at the next check-in; it never closes the phase on its own. Bodyweight
+`phase_condition_met` at the next check-in; it never closes the phase on its own. `coachs_call`
+raises nothing, so every deep check-in asks whether to keep the Phase or close it. Bodyweight
 conditions read the 14-day Weigh-in average. No waist or body-fat condition in v1 (nutrition is
 out of scope, ADR 0004).
 
@@ -99,7 +101,8 @@ it. A `deferred` takes a later due date or a different condition.
 **Met** is derived, never stored: the first day the condition held since it was set. A target's is
 the day the lift first reached it, which can be earlier. It stays met if the weight moves back or
 the line is taken out. A met condition raises `followup_condition_met` until the follow-up is
-deferred, resolved or dropped.
+deferred, resolved or dropped, and brings the deep check-in forward once (`week.md`, "When a
+check-in is due").
 
 **To go** is what remains while unmet: rungs (the standing one included until it is met), load,
 reps, a bodyweight multiple or bodyweight. `unmeasured` says why the engine cannot tell:
@@ -251,7 +254,7 @@ place a coach would look for it.
 The block boundary is the check-in whose closed week ends the Block by its derived kind (`light`,
 `return` or `missed`, `week.md`), or the adoption of a `redesign` version (ADR 0015); there is
 no block reset Decision (`overrides.md`). The `program` skill runs
-then, and a deep check-in reads the same report.
+then, and a deep check-in's card carries the same report for the program review (`check-in.md`).
 
 ### `coach progress`
 
