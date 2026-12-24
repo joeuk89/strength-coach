@@ -363,6 +363,7 @@ CREATE TABLE milestone (                   -- a restated milestone on a new Goal
   exercise_id TEXT NOT NULL REFERENCES exercise(id),
   target_kind TEXT NOT NULL CHECK (target_kind IN ('e1rm','load_x_reps','bodyweight_multiple')),
   target      TEXT NOT NULL,               -- JSON: {value} for e1rm and bodyweight_multiple, {load, reps} for load_x_reps (goals.md)
+  counts_from TEXT,                        -- only exposures on or after this date count; NULL is all history (goals.md)
   CHECK ((target_kind = 'load_x_reps') = (json_type(target, '$.load') IS NOT NULL AND json_type(target, '$.reps') IS NOT NULL)),
   CHECK ((target_kind <> 'load_x_reps') = (json_type(target, '$.value') IS NOT NULL))
 );

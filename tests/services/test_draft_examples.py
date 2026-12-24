@@ -36,7 +36,12 @@ def test_the_program_example_adopts_with_no_violation() -> None:
 
 def test_the_goal_example_adopts() -> None:
     result = goal_adopt(
-        a_library_store(), GOAL.example.encode(), file="draft.toml", clock=CLOCK, dry_run=True
+        a_library_store(),
+        GOAL.example.encode(),
+        file="draft.toml",
+        clock=CLOCK,
+        units="lb",
+        dry_run=True,
     )
 
     assert result.kind == "strength"

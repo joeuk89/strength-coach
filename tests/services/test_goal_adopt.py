@@ -22,7 +22,7 @@ def conn() -> Connection:
 
 
 def adopt(conn: Connection, text: str) -> GoalAdoptResult:
-    return goal_adopt(conn, text.encode("utf-8"), file="g.toml", clock=FixedClock())
+    return goal_adopt(conn, text.encode("utf-8"), file="g.toml", clock=FixedClock(), units="lb")
 
 
 def refused(conn: Connection, text: str) -> Invalid:
@@ -196,7 +196,9 @@ def test_a_refused_draft_writes_nothing(conn: Connection) -> None:
 
 
 def dry_run(conn: Connection, text: str) -> GoalAdoptResult:
-    return goal_adopt(conn, text.encode("utf-8"), file="g.toml", clock=FixedClock(), dry_run=True)
+    return goal_adopt(
+        conn, text.encode("utf-8"), file="g.toml", clock=FixedClock(), units="lb", dry_run=True
+    )
 
 
 def test_a_dry_run_reports_the_ids_the_real_run_then_writes_and_stores_nothing(

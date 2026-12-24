@@ -9,11 +9,12 @@ from typing import Literal
 from coach.core.cadence import BlockSpan
 from coach.core.condition import NextStep
 from coach.core.config import Units
-from coach.core.e1rm import point
+from coach.core.e1rm import WINDOW_DAYS, live_window, point
 from coach.core.exercise_ladder import LadderRead
 from coach.core.exposure import Exposure, ExposureSet
 from coach.core.flag import Flag
 from coach.core.goal import Milestone
+from coach.core.load import LoadMode
 from coach.core.load_order import BAND_RESISTS, LoadOrder
 from coach.core.phase_trend import AVERAGE_DAYS, WeighIns, fourteen_day_average
 from coach.core.stall_steps import StallRead, StallStep
@@ -22,6 +23,8 @@ from coach.core.units import from_kg
 # Two weigh-ins in the 14 days is the engine's opinion (goals.md, "Milestone").
 WEIGH_INS_FOR_AN_AVERAGE = 2
 PRECISION = 2
+NOTHING_LATELY = f"nothing logged in {WINDOW_DAYS} days"
+_DAY = datetime.timedelta(days=1)
 
 type Measure = Callable[[Exposure], float | None]
 
@@ -64,6 +67,16 @@ class BestSet:
     date: datetime.date
     load: float | None
     reps: int
+    load_mode: LoadMode | None
+
+
+@dataclass(frozen=True)
+class LiftLevel:
+    """The all-time best set, and `now`, the best in the live e1RM's window."""
+
+    best: BestSet | None
+    now: BestSet | None
+    below_best: bool
 
 
 def milestone_read(
@@ -73,14 +86,14 @@ def milestone_read(
     units: Units,
     order: LoadOrder = BAND_RESISTS,
 ) -> MilestoneRead:
-    """Reached by the first Exposure meeting the target; never stored."""
+    """Reached by the first Exposure it counts that meets the target; never stored."""
     history = sorted(
-        (e for e in exposures if e.exercise_id == milestone.exercise), key=lambda e: e.date
+        (e for e in exposures if e.exercise_id == milestone.exercise and _counts(milestone, e)),
+        key=lambda e: e.date,
     )
     if not history:
-        return MilestoneRead(
-            milestone, None, reason=NotComputable("no_history", "no working set logged")
-        )
+        logged = f"no working set logged{_since(milestone)}"
+        return MilestoneRead(milestone, None, reason=NotComputable("no_history", logged))
     target = milestone.target
     if target.kind == "load_x_reps":
         assert target.load is not None and target.reps is not None
@@ -91,9 +104,39 @@ def milestone_read(
     return _bodyweight_multiple(milestone, history, target.value, weigh_ins, units)
 
 
+def _counts(milestone: Milestone, exposure: Exposure) -> bool:
+    if milestone.counts_from is None:
+        return True
+    return exposure.date >= milestone.counts_from and bool(exposure.working)
+
+
+def _since(milestone: Milestone) -> str:
+    return "" if milestone.counts_from is None else f" since {milestone.counts_from}"
+
+
+def lift_level(
+    exposures: Sequence[Exposure], exercise_id: str, order: LoadOrder, on: datetime.date
+) -> LiftLevel:
+    """The level as `on` ends."""
+    best = _hardest(exposures, exercise_id, order)
+    now = _hardest(live_window(exposures, exercise_id, on + _DAY), exercise_id, order)
+    return LiftLevel(
+        None if best is None else _as_best(*best),
+        None if now is None else _as_best(*now),
+        best is not None and now is not None and _rank(now[1], order) < _rank(best[1], order),
+    )
+
+
 def best_set(exposures: Iterable[Exposure], exercise_id: str, order: LoadOrder) -> BestSet | None:
     """The heaviest working set, then the most reps at it, first logged; under assistance, the
     least assistance."""
+    found = _hardest(exposures, exercise_id, order)
+    return None if found is None else _as_best(*found)
+
+
+def _hardest(
+    exposures: Iterable[Exposure], exercise_id: str, order: LoadOrder
+) -> tuple[datetime.date, ExposureSet] | None:
     found = [
         (exposure.date, logged)
         for exposure in sorted(exposures, key=lambda e: e.date)
@@ -101,10 +144,21 @@ def best_set(exposures: Iterable[Exposure], exercise_id: str, order: LoadOrder) 
         for logged in exposure.working
         if logged.reps
     ]
-    if not found:
-        return None
-    day, logged = max(found, key=lambda pair: (_load(pair[1], order), pair[1].reps or 0))
-    return BestSet(day, None if logged.load is None else logged.load.amount, logged.reps or 0)
+    return max(found, key=lambda pair: _rank(pair[1], order), default=None)
+
+
+def _rank(logged: ExposureSet, order: LoadOrder) -> tuple[float, int]:
+    return _load(logged, order), logged.reps or 0
+
+
+def _as_best(day: datetime.date, logged: ExposureSet) -> BestSet:
+    load = logged.load
+    return BestSet(
+        day,
+        None if load is None else load.amount,
+        logged.reps or 0,
+        None if load is None else load.mode,
+    )
 
 
 def best_e1rm(exposure: Exposure) -> float | None:
@@ -143,11 +197,12 @@ def _reached_by(
         day, met_by = reached
         return MilestoneRead(milestone, day, value={unit: round(met_by, PRECISION)})
     if not measured:
-        return MilestoneRead(
-            milestone,
-            None,
-            reason=NotComputable("no_e1rm", "no logged working set gives an e1RM"),
+        none = (
+            "no logged working set gives an e1RM"
+            if milestone.counts_from is None
+            else f"no working set logged{_since(milestone)} gives an e1RM"
         )
+        return MilestoneRead(milestone, None, reason=NotComputable("no_e1rm", none))
     best = max(m for _, m in measured)
     return MilestoneRead(milestone, None, {unit: round(target - best, PRECISION)})
 
@@ -270,12 +325,14 @@ class LineHistory:
 
 @dataclass(frozen=True)
 class Progress:
-    """`stall_steps` is every one taken, whatever became of its lift or its stall."""
+    """`stall_steps` is every one taken, whatever became of its lift or its stall.
+    `milestone_levels` holds the level of each milestone's exercise, by its id."""
 
     block: BlockSpan | None
     lifts: tuple[LiftProgress, ...] = ()
     stall_steps: tuple[StallStep, ...] = ()
     milestones: tuple[MilestoneRead, ...] = ()
+    milestone_levels: Mapping[str, LiftLevel] = field(default_factory=dict[str, LiftLevel])
     next_steps: tuple[NextStep, ...] = ()
     ladders: tuple[LadderRead, ...] = ()
     dose: tuple[DoseWeek, ...] = ()

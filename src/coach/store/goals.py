@@ -1,3 +1,4 @@
+import datetime
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -58,10 +59,17 @@ def insert(
         [(id_, rank, lift) for rank, lift in enumerate(goal.priority_lifts, start=1)],
     )
     conn.executemany(
-        "INSERT INTO milestone (id, goal_id, exercise_id, target_kind, target) "
-        "VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO milestone (id, goal_id, exercise_id, target_kind, target, counts_from) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
         [
-            (m_id, id_, m.exercise, m.target.kind, json.dumps(_target_json(m.target)))
+            (
+                m_id,
+                id_,
+                m.exercise,
+                m.target.kind,
+                json.dumps(_target_json(m.target)),
+                None if m.counts_from is None else m.counts_from.isoformat(),
+            )
             for m_id, m in zip(milestone_ids, goal.milestones, strict=True)
         ],
     )
@@ -82,7 +90,8 @@ def get(conn: Connection, goal_id: str) -> StoredGoal | None:
         )
     )
     milestones = conn.execute(
-        "SELECT id, exercise_id, target_kind, target FROM milestone WHERE goal_id = ? ORDER BY id",
+        "SELECT id, exercise_id, target_kind, target, counts_from FROM milestone "
+        "WHERE goal_id = ? ORDER BY id",
         (goal_id,),
     ).fetchall()
     return StoredGoal(
@@ -92,7 +101,10 @@ def get(conn: Connection, goal_id: str) -> StoredGoal | None:
             because=because,
             priority_lifts=lifts,
             why=why,
-            milestones=tuple(Milestone(e, _target(k, t)) for _, e, k, t in milestones),
+            milestones=tuple(
+                Milestone(e, _target(k, t), None if d is None else datetime.date.fromisoformat(d))
+                for _, e, k, t, d in milestones
+            ),
         ),
         milestone_ids=tuple(m[0] for m in milestones),
         status=status,

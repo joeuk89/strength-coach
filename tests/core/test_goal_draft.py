@@ -101,6 +101,24 @@ def test_an_e1rm_milestone_keeps_its_value() -> None:
     assert draft.goal.milestones == (Milestone("bb_squat", Target("e1rm", value=140.0)),)
 
 
+def test_a_milestone_takes_the_date_it_counts_from() -> None:
+    draft = parse(
+        GOAL_ONLY + '\n[[milestones]]\nexercise = "pull_up"\ncounts_from = 2026-01-01\n'
+        'target = { kind = "load_x_reps", load = 0, reps = 1 }\n'
+    )
+
+    assert [m.counts_from for m in draft.goal.milestones] == [datetime.date(2026, 1, 1)]
+
+
+def test_a_counts_from_that_is_no_date_is_invalid_argument() -> None:
+    error = refused(
+        GOAL_ONLY + '\n[[milestones]]\nexercise = "pull_up"\ncounts_from = "last year"\n'
+        'target = { kind = "e1rm", value = 100 }\n'
+    )
+
+    assert error.code == "invalid_argument"
+
+
 def test_a_goal_with_no_priority_lifts_and_no_phase_parses() -> None:
     draft = parse('kind = "hypertrophy"\nbecause = "b"\nwhy = "w"\n')
 

@@ -187,7 +187,7 @@ def test_the_synthetic_cutover_draft_yields_the_acceptance_status() -> None:
     conn = open_store(":memory:")
     with conn:
         seed_catalogue(conn)
-    goal_adopt(conn, WORKED.encode("utf-8"), file="g.toml", clock=at(D(2026, 11, 1)))
+    goal_adopt(conn, WORKED.encode("utf-8"), file="g.toml", clock=at(D(2026, 11, 1)), units="lb")
 
     written = checkin_record(
         conn, CUTOVER.encode("utf-8"), file="ci.toml", clock=at(D(2026, 11, 1))

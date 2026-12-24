@@ -461,8 +461,9 @@ strength scheme, tested at the end of a block and asked about first.
 _Avoid_: main lift, competition lift, focus lift, big lift
 
 **Milestone**:
-A strength target on one exercise with no date: an e1RM, a load for reps or a bodyweight
-multiple. Whether it is reached is read from exposures, never recorded.
+A strength target on one exercise with no deadline: an e1RM, a load for reps or a bodyweight
+multiple. Whether it is reached is read from the exposures since the date it counts from, the day it
+was adopted unless the Goal says otherwise, and never recorded.
 _Avoid_: PR goal, target (alone), follow-up (which has a date or a condition)
 
 ### Ledger

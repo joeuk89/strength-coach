@@ -57,10 +57,10 @@ scope, so the key is a key. The exceptions are `program adopt`'s, since a ladder
 its scope: one scope holds `hevy_template_missing` once per exercise, `hevy_template_value_unknown`
 once per exercise and bad column, `equipment_unsupplied` once per equipment kind,
 `start_load_missing` and `start_load_off_rack` once per rung, and `rung_repeated` once per
-repeated pair. Each carries the same key, and the params tell them apart. The message is
-display only and is never stored. The params (the facts of the condition: a streak length, a
-ceiling and its kind, a drift class) ride alongside the key and are hashed separately; they are
-condition facts only, never derived display numbers that move with rounding.
+repeated pair. `goal adopt`'s `milestone_already_met` is another: once per milestone on the
+exercise. Each carries the same key, and the params tell them apart. The message is display only
+and is never stored. The params (the facts of the condition: a streak length, a ceiling and its
+kind, a drift class) ride alongside the key and are hashed separately; they are condition facts only, never derived display numbers that move with rounding.
 
 The key renders as one string, the one key grammar every document uses:
 `code@<scope kind>:<ref parts joined by />`, the kind alone when the scope has no ref. A dated
@@ -216,6 +216,9 @@ verbs:
 A milestone reached is a `progress` figure, not a code (`goals.md`), so nothing here can only
 clear by time.
 
+`milestone_already_met` is not in the table because it never stands: `goal adopt` says it once, in
+its own envelope and its dry run's, and `status` does not repeat it.
+
 ## Violations
 
 No verb and no flag writes around a violation. `plan apply --dry-run` (the only plan check, `verbs.md`) reports every violation per
@@ -337,6 +340,12 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `session_retired` | version | session id, routine id if mapped | `null` |
 | `scheme_change_off_signal` | line | previous scheme, new scheme, signal key or none, `may_schemes` (`goals.md`, **Response to a cadence signal**) | rn:progression-methods §4 |
 | `core_session_added_low_adherence` | session | session id, adherence, weeks counted (`week.md`) | rn:deloads.7 |
+
+### Warnings on a Goal at adopt (said once)
+
+| Code | Scope | Params | `rn` |
+| --- | --- | --- | --- |
+| `milestone_already_met` | exercise | target, the first date in all history that met it, `counts_from`, the date the milestone reads as reached or null (`goals.md`, **Milestone**) | `null` |
 
 ### Warnings outside a plan (clear by fact)
 
