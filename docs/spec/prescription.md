@@ -99,6 +99,11 @@ Annotation on a planned session, or a hand-entered Workout with no sets (`week.m
 lifting exposure **date** for every line of that session: it resets the layoff and those lifts'
 exposure age, carries no load and never anchors. Nothing else moves days off.
 
+For a line that states `weeks` (`program.md`), the usual interval is at least the longest gap the
+schedule leaves between two dates that train its exercise, in any lifting session and with the
+rotation wrapping round. The time between its scheduled weeks is then never days off, however long
+the rotation; a layoff, or an exposure older than that gap, still counts.
+
 **What the hit test compares against.** `prescribe` cannot see any WeekPlan (ADR 0005), so a
 scheme judges the anchor against the **program version's authored** reps, range and RPE for the
 line, as amended by an override Decision in force on the exposure's date. A past plan's
@@ -156,7 +161,8 @@ Notes:
 - Conditioning sessions carry a session scheme and read the last matched Activity:
   `emom_density` at or under `rpe_target` → `minutes + minutes_step` up to `minutes_cap`, then
   one rep per exercise up to `reps_cap`; over target → hold. `circuit_rounds` → one round up to
-  `rounds_cap`, then reps. No Activity → the params as authored. Their lines run `hold`.
+  `rounds_cap`, then reps. No Activity → the params as authored. Their lines run `hold`. An
+  exercise whose line is off that rotation week is left out of the reps.
 - An `exercise_ladder` line stands on the rung its `ladder_rung` Decision names (`overrides.md`),
   or the first with none, and prescribes that rung's exercise, cues and working group (ADR 0023),
   and on a load-bearing rung its load (`program.md`, **Start loads**; ADR 0025).

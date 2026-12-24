@@ -82,6 +82,7 @@ class LineContext:
     unpinned: Unpinned | None = None
     e1rm: E1rm | None = None
     rung_exercises: tuple[str, ...] = ()
+    scheduled_gap: int = 0
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,7 @@ class _Bounding:
             session_id=request.planned.session_id,
             on=request.planned.date,
             rungs=self.context.rung_exercises,
+            scheduled_gap=self.context.scheduled_gap,
         )
         band = return_band(days.days)
         if band is not None:

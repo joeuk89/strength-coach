@@ -1,4 +1,5 @@
 import datetime
+from dataclasses import replace
 
 from support.exposures import an_exposure
 
@@ -7,16 +8,27 @@ from coach.core.closed_week.dose import (
     dose_under_target,
     lift_dose_under_target,
     minimum_week_floor,
+    off_week_dose,
     session_dose_high,
     trailing_mean,
 )
 from coach.core.closed_week.kind import WeekKind
-from coach.core.closed_week.week import ClosedWeek
+from coach.core.closed_week.week import ClosedWeek, OffWeekDose
+from coach.core.planned_week import planned_sessions
 from coach.core.prescription import (
     LinePrescription,
     PlannedSession,
     PrescribedGroup,
     SessionPrescription,
+)
+from coach.core.program.form import (
+    LiftDose,
+    Line,
+    ProgramForm,
+    Schedule,
+    SchemeRef,
+    Session,
+    SetGroup,
 )
 
 MONDAY = datetime.date(2026, 12, 7)
@@ -169,3 +181,95 @@ def test_a_counted_variants_planned_hard_sets_keep_the_lifts_minimum_week_floor(
 
     assert kept is None
     assert short is not None and short.params["priority_lift"] == "pull_up"
+
+
+ROTATION = ("A", "B")
+
+
+def hard_line(exercise: str, sets: int, *weeks: str) -> Line:
+    return Line(
+        exercise,
+        (SetGroup(sets, reps=8, rpe=8),),
+        90,
+        SchemeRef("double_progression"),
+        weeks=weeks or None,
+    )
+
+
+def off_in(week: str, *lines: Line, target: int = 10) -> OffWeekDose:
+    """The shares of `target` for chest and for the bench press that only a line off `week` holds,
+    in one session run on Monday of both rotation weeks."""
+    session = Session("push", "Push", "lifting", "core", lines=lines)
+    form = ProgramForm(
+        name="Test",
+        kind="redesign",
+        because="first program",
+        emphasis="hypertrophy",
+        location="home",
+        schedule=Schedule(ROTATION, {week: {"mon": ("push",)} for week in ROTATION}),
+        sessions=(session,),
+    )
+    planned = planned_sessions(form, position=week, monday=MONDAY)
+    lifts = {"bb_bench_press": LiftDose(target, ("db_fly",))}
+    muscles = {**MUSCLES, "cable_fly": MUSCLES["db_fly"]}
+    return off_week_dose(form, planned, muscles, per_muscle=target, lifts=lifts)
+
+
+def test_the_sets_only_a_line_off_this_week_would_fill_are_its_share_of_the_target() -> None:
+    lines = (hard_line("bb_bench_press", 7), hard_line("db_fly", 5, "B"))
+
+    assert off_in("A", *lines) == OffWeekDose({"chest": 3}, {"bb_bench_press": 3})
+    assert off_in("B", *lines) == OffWeekDose()
+
+
+def test_a_week_that_reaches_the_target_without_the_line_owes_it_nothing() -> None:
+    alternating = (
+        hard_line("bb_bench_press", 7),
+        hard_line("db_fly", 3, "A"),
+        hard_line("cable_fly", 3, "B"),
+    )
+
+    assert off_in("A", *alternating).muscles == {}
+    assert off_in("B", *alternating).muscles == {}
+
+
+def test_a_version_short_of_the_target_even_with_the_line_owes_only_the_lines_sets() -> None:
+    lines = (hard_line("bb_bench_press", 4), hard_line("db_fly", 2, "B"))
+
+    assert off_in("A", *lines) == OffWeekDose({"chest": 2}, {"bb_bench_press": 2})
+
+
+def a_week_short_of(
+    weeks_ago: int, chest: float, *, off: float, bench: int = 0, bench_off: int = 0
+) -> ClosedWeek:
+    return replace(
+        a_week(weeks_ago, chest),
+        lift_dose={"bb_bench_press": bench},
+        lift_dose_target={"bb_bench_press": 8},
+        off=OffWeekDose({"chest": off}, {"bb_bench_press": bench_off}),
+    )
+
+
+def test_weeks_under_target_only_because_a_line_was_off_are_no_warning() -> None:
+    off = [a_week_short_of(n, 7, off=3, bench=1, bench_off=7) for n in range(4)]
+
+    assert dose_under_target(off, MONDAY, ("chest",)) is None
+    assert lift_dose_under_target(off, MONDAY, {"bb_bench_press": ()}) is None
+
+
+def test_sets_missed_in_weeks_a_line_was_off_still_warn() -> None:
+    missed = [a_week_short_of(n, 6, off=3, bench=0, bench_off=7) for n in range(4)]
+
+    muscle = dose_under_target(missed, MONDAY, ("chest",))
+    lift = lift_dose_under_target(missed, MONDAY, {"bb_bench_press": ()})
+
+    assert muscle is not None and muscle.params["weekly_figures"] == [6, 6, 6, 6]
+    assert lift is not None and lift.params["weekly_figures"] == [0, 0, 0, 0]
+
+
+def test_a_minimum_week_is_not_short_of_a_lift_whose_line_is_off() -> None:
+    sessions = [bench_session()]
+    lifts = ("pull_up",)
+
+    assert minimum_week_floor(sessions, ("push",), lifts, MONDAY) is not None
+    assert minimum_week_floor(sessions, ("push",), lifts, MONDAY, off={"pull_up": 2}) is None

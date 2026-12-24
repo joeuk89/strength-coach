@@ -208,6 +208,11 @@ per-lift target. The card carries it beside the muscle rows; `plan draft` raises
 `lift_dose_under_target` on the same three-of-four rule. The disrupted-week floor
 (`minimum_week_floor`) counts a variant's planned hard sets toward the lift's two.
 
+In a rotation week that leaves a line out (`program.md`, **Line weeks**), these three warnings
+count the line's authored hard sets as delivered, up to what the week's other authored sets leave
+short of the target (for the floor, of the lift's two). Sets missed on the lines that did run
+still count against it. The figures shown stay the delivered ones.
+
 ## Activity rules
 
 Three rules, each a code; the rest of the old activity layer is gone (ADR 0004 amended).

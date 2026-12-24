@@ -13,7 +13,7 @@ def chosen(
 ) -> list[tuple[str, str, str]]:
     form = a_rotation_form()
     planned = planned_sessions(form, position="A", monday=PLANNED, parked=parked)
-    sessions = choose_sessions(planned, overrides, form=form, monday=PLANNED)
+    sessions = choose_sessions(planned, overrides, form=form, position="A", monday=PLANNED)
     return [(s.date.isoformat(), s.session_id, s.location) for s in sessions]
 
 

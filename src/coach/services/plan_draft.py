@@ -10,9 +10,11 @@ from coach.core.activity_rules import quality_stack, status_span_drops
 from coach.core.clock import Clock
 from coach.core.closed_week.block import block_ceiling_exceeded
 from coach.core.closed_week.dose import (
+    PRIORITY_FLOOR,
     dose_under_target,
     lift_dose_under_target,
     minimum_week_floor,
+    off_week_dose,
     session_dose_high,
 )
 from coach.core.closed_week.match import QUALITY_RPE
@@ -38,7 +40,7 @@ from coach.core.prescription import (
     SessionPrescription,
 )
 from coach.core.program.checks import TEMPLATE_COLUMNS
-from coach.core.program.form import ProgramForm
+from coach.core.program.form import LiftDose, ProgramForm
 from coach.render.plan_draft import plan_draft as render_plan_draft
 from coach.services.closed_weeks import (
     ClosedWeeks,
@@ -102,17 +104,19 @@ def plan_draft(
     log = WeekLog(conn, config.athlete.units)
     closed = log.closed_by(check_ins.current_windows(conn))
     hard_week_count = closed.open_block.hard_weeks if closed.open_block else 0
+    scheduled = planned_sessions(
+        version.form,
+        position=rotation.week,
+        monday=monday,
+        rehab=rehab,
+        spans=spans,
+        parked=parked_sessions(conn, monday),
+    )
     planned = choose_sessions(
-        planned_sessions(
-            version.form,
-            position=rotation.week,
-            monday=monday,
-            rehab=rehab,
-            spans=spans,
-            parked=parked_sessions(conn, monday),
-        ),
+        scheduled,
         overrides,
         form=version.form,
+        position=rotation.week,
         monday=monday,
         rehab=rehab,
     )
@@ -165,7 +169,14 @@ def plan_draft(
         ),
         week_checks=(
             *_week_checks(
-                conn, version.form, closed, sessions, overrides, monday=monday, today=clock.today()
+                conn,
+                version.form,
+                closed,
+                scheduled,
+                sessions,
+                overrides,
+                monday=monday,
+                today=clock.today(),
             ),
             *light_week_flags(
                 overrides,
@@ -231,6 +242,7 @@ def _week_checks(
     conn: Connection,
     form: ProgramForm,
     closed: ClosedWeeks,
+    scheduled: Sequence[PlannedSession],
     sessions: Sequence[SessionPrescription],
     overrides: Sequence[PlanOverride],
     *,
@@ -264,7 +276,15 @@ def _week_checks(
     minimum = next((o for o in overrides if o.kind == "minimum_week"), None)
     if minimum is not None:
         kept = cast(Sequence[str], minimum.params.get("keep", ()))
-        found.append(minimum_week_floor(sessions, kept, _priority_lifts(conn), monday, counted))
+        lifts = _priority_lifts(conn)
+        off = off_week_dose(
+            form,
+            scheduled,
+            muscles,
+            per_muscle=0,
+            lifts={lift: LiftDose(PRIORITY_FLOOR, counted.get(lift, ())) for lift in lifts},
+        )
+        found.append(minimum_week_floor(sessions, kept, lifts, monday, counted, off.lifts))
     return tuple(flag for flag in found if flag is not None)
 
 

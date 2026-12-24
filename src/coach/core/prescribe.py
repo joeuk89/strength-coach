@@ -51,6 +51,7 @@ from coach.core.program.form import (
     SchemeRef,
     SetGroup,
 )
+from coach.core.program.line_weeks import longest_scheduled_gap
 from coach.core.rack import Rack, Rounding, next_row_up, round_to_rack
 from coach.core.scheme_moves import Move, SchemeInput, SchemeMoves
 from coach.core.too_light import TooLight, too_light
@@ -74,7 +75,9 @@ def _session_dose(request: PrescribeRequest) -> ConditioningDose | None:
     session = request.version.form.session(request.planned.session_id)
     if session is None or session.scheme is None:
         return None
-    return conditioning_dose(session.scheme, request.activities.get(session.id))
+    running = {line.exercise for line in request.planned.lines}
+    off = {line.exercise for line in session.lines} - running
+    return conditioning_dose(session.scheme, request.activities.get(session.id), off=off)
 
 
 type Applied = tuple[str, PlanOverride]
@@ -89,6 +92,7 @@ class _Derivation:
     standing: StandingRung | None = None
     week_rung: int | None = None
     anchor_exposures: tuple[Exposure, ...] | None = None
+    scheduled_gap: int = 0
 
     @property
     def scope(self) -> Scope:
@@ -105,9 +109,11 @@ class _Derivation:
         if "drop_line" in overrides:
             return None
         ladder = self.line.ladder
+        self.scheduled_gap = self._longest_gap(self.line.exercise)
         authored = self.line if ladder is None else self._week_rung_line(ladder)
         if "swap_exercise" in overrides:
             authored = self._swap(authored, *overrides["swap_exercise"])
+            self.scheduled_gap = self._longest_gap(authored.exercise)
         exercise = self.request.version.exercises.get(authored.exercise)
         if exercise is None:
             self._raise(
@@ -173,6 +179,7 @@ class _Derivation:
                 self.scope,
                 e1rm=read.best,
                 rung_exercises=self.line.rung_exercises,
+                scheduled_gap=self.scheduled_gap,
             )
             opening = _first(move.proposal)
             pinned = None if pin is None else self._pin(opening, authored, mode, *pin)
@@ -207,6 +214,7 @@ class _Derivation:
             unpinned=Unpinned(move.proposal, move.rounding),
             e1rm=read.best,
             rung_exercises=self.line.rung_exercises,
+            scheduled_gap=self.scheduled_gap,
         )
         if pinned is not None:
             bounded = bound(context, _pinned(move.proposal, pinned), "hold", self.steps, self.flags)
@@ -219,6 +227,14 @@ class _Derivation:
         if move.e1rm_source is not None:
             change = f"{change} ({move.e1rm_source})"
         return self._bounded(line, found.derived_from, rack, bounded, change, read)
+
+    def _longest_gap(self, exercise_id: str) -> int:
+        return longest_scheduled_gap(
+            self.request.version.form,
+            self.request.planned.session_id,
+            self.line,
+            (exercise_id, *self.line.rung_exercises),
+        )
 
     def _bounded(
         self,
@@ -248,6 +264,7 @@ class _Derivation:
             exercise_id=line.exercise,
             session_id=planned.session_id,
             on=planned.date,
+            scheduled_gap=self.scheduled_gap,
         )
         return e1rm_read(live, carried)
 
@@ -323,6 +340,7 @@ class _Derivation:
             session_id=planned.session_id,
             on=planned.date,
             rungs=rungs,
+            scheduled_gap=self.scheduled_gap,
         )
         week = standing.index
         band = return_band(days.days)
@@ -433,6 +451,7 @@ class _Derivation:
             exercise_id=line.exercise,
             session_id=planned.session_id,
             on=planned.date,
+            scheduled_gap=self.scheduled_gap,
         )
         if return_band(days.days) is not None:
             return None

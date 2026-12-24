@@ -4,16 +4,19 @@ and the plan warnings that read them (docs/spec/week.md, "Dose")."""
 import datetime
 from collections.abc import Iterable, Mapping, Sequence
 
-from coach.core.closed_week.week import ClosedWeek
+from coach.core.closed_week.week import ClosedWeek, OffWeekDose
 from coach.core.exposure import Exposure
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.planned_week import week_monday
-from coach.core.prescription import LinePrescription, SessionPrescription
-from coach.core.program.form import LiftDose
+from coach.core.prescription import LinePrescription, PlannedSession, SessionPrescription
+from coach.core.program.form import LiftDose, Line, ProgramForm
 from coach.core.registries.program import DOSED_MUSCLES
 
 type MuscleMap = Mapping[str, Mapping[str, Sequence[str]]]
 
+# A matched workout of these kinds yields no Exposures for the dose; coach-led counts its
+# estimated sets instead.
+NO_DOSE_KINDS = ("conditioning", "practice", "coach_led")
 # A hard set is a working set above RPE 5 (rn:proximity-to-failure.5); an unstated RPE counts.
 HARD_SET_RPE = 5
 # rn:volume-frequency.2: direct 1, indirect 0.5.
@@ -59,6 +62,53 @@ def delivered_lift_dose(
     return {lift: _with_variants(hard, lift, target.counts) for lift, target in lifts.items()}
 
 
+def off_week_dose(
+    form: ProgramForm,
+    planned: Iterable[PlannedSession],
+    muscles: MuscleMap,
+    *,
+    per_muscle: int,
+    lifts: Mapping[str, LiftDose],
+) -> OffWeekDose:
+    """What the lines of `planned` that do not run this rotation week leave short of each target,
+    from the authored sets. A target the week's running lines reach is short of nothing."""
+    running: list[Line] = []
+    off: list[Line] = []
+    dose: dict[str, float] = {}
+    for session in planned:
+        authored = form.session(session.session_id)
+        if authored is None:
+            continue
+        for muscle, sets in (authored.estimated_sets or {}).items():
+            dose[muscle] = dose.get(muscle, 0) + sets
+        if session.kind in NO_DOSE_KINDS:
+            continue
+        runs = {line.exercise for line in session.lines}
+        running.extend(session.lines)
+        off.extend(line for line in authored.lines if line.exercise not in runs)
+    if not off:
+        return OffWeekDose()
+    off_dose: dict[str, float] = {}
+    for lines, into in ((running, dose), (off, off_dose)):
+        for line in lines:
+            _add(into, muscles.get(line.exercise), _authored_hard_sets(line))
+    hard, off_hard = _hard_by_exercise(running), _hard_by_exercise(off)
+    short_muscles = {
+        muscle: min(sets, per_muscle - dose.get(muscle, 0)) for muscle, sets in off_dose.items()
+    }
+    short_lifts = {
+        lift: min(
+            _with_variants(off_hard, lift, target.counts),
+            target.sets - _with_variants(hard, lift, target.counts),
+        )
+        for lift, target in lifts.items()
+    }
+    return OffWeekDose(
+        {muscle: sets for muscle, sets in short_muscles.items() if sets > 0},
+        {lift: sets for lift, sets in short_lifts.items() if sets > 0},
+    )
+
+
 def trailing_mean(weeks: Iterable[ClosedWeek], muscle: str) -> float | None:
     trailing = _trailing(weeks)
     if not trailing:
@@ -82,7 +132,7 @@ def dose_under_target(
     trailing = [w for w in _trailing(weeks) if w.dose_target is not None]
     for muscle in muscles:
         figures = [w.dose.get(muscle, 0) for w in trailing]
-        under = sum(1 for w, f in zip(trailing, figures, strict=True) if f < (w.dose_target or 0))
+        under = sum(1 for w in trailing if w.under_target(muscle))
         if under >= UNDER_IN:
             target = trailing[-1].dose_target
             return raise_flag(
@@ -104,7 +154,7 @@ def lift_dose_under_target(
     for lift in counted:
         trailing = [w for w in ordinary if lift in w.lift_dose_target]
         figures = [w.lift_dose.get(lift, 0) for w in trailing]
-        under = sum(1 for w in trailing if w.lift_dose.get(lift, 0) < w.lift_dose_target[lift])
+        under = sum(1 for w in trailing if w.lift_under_target(lift))
         if under >= UNDER_IN:
             target = trailing[-1].lift_dose_target[lift]
             return raise_flag(
@@ -148,14 +198,17 @@ def minimum_week_floor(
     priority_lifts: Sequence[str],
     monday: datetime.date,
     counted: Mapping[str, Sequence[str]] | None = None,
+    off: Mapping[str, int] | None = None,
 ) -> Flag | None:
-    """`counted` names each lift's counted variants, whose planned hard sets count toward it."""
+    """`counted` names each lift's counted variants, whose planned hard sets count toward it;
+    `off` the sets of the floor only a line off this rotation week would have filled."""
     hard: dict[str, int] = {}
     for session in sessions:
         for line in session.lines:
             hard[line.exercise_id] = hard.get(line.exercise_id, 0) + _hard_sets(line)
     for lift in priority_lifts:
-        if _with_variants(hard, lift, (counted or {}).get(lift, ())) < PRIORITY_FLOOR:
+        planned = _with_variants(hard, lift, (counted or {}).get(lift, ()))
+        if planned + (off or {}).get(lift, 0) < PRIORITY_FLOOR:
             return raise_flag(
                 "minimum_week_floor",
                 Scope("week", monday),
@@ -171,6 +224,17 @@ def _trailing(weeks: Iterable[ClosedWeek]) -> list[ClosedWeek]:
 
 def _with_variants(hard: Mapping[str, int], lift: str, variants: Sequence[str]) -> int:
     return sum(hard.get(exercise, 0) for exercise in (lift, *variants))
+
+
+def _hard_by_exercise(lines: Iterable[Line]) -> dict[str, int]:
+    hard: dict[str, int] = {}
+    for line in lines:
+        hard[line.exercise] = hard.get(line.exercise, 0) + _authored_hard_sets(line)
+    return hard
+
+
+def _authored_hard_sets(line: Line) -> int:
+    return sum(group.count for group in line.working_groups() if is_hard(group.rpe))
 
 
 def _hard_sets(line: LinePrescription) -> int:
