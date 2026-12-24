@@ -227,8 +227,8 @@ def _check_in_due(
 def deep_events(
     steps: Sequence[NextStep], stalls: Mapping[str, StallRead]
 ) -> tuple[DeepReason, ...]:
-    """What can bring a deep check-in forward: every met next step and stalled priority lift,
-    with the day it happened."""
+    """What can bring a deep check-in forward: every met next step with the day it was met, and
+    every stalled priority lift with the day it first stalled at a level it has not beaten."""
     return (
         *(
             DeepReason("next_step_met", f"follow_up:{step.id}", step.met_from)
@@ -236,7 +236,7 @@ def deep_events(
             if step.met_from is not None
         ),
         *(
-            DeepReason("stall_opened", f"exercise:{exercise}", read.stall.opened)
+            DeepReason("stall_opened", f"exercise:{exercise}", read.stall.unbeaten_since)
             for exercise, read in stalls.items()
         ),
     )
