@@ -66,8 +66,9 @@ holds for every athlete; no setting brings the prompts back.
   a variable, a command substitution, a brace pattern or a wildcard, the command is refused, with
   `--dry-run` or `--help` too. The verb's place is each word up to the point where a literal word
   rules out every verb, options aside, so `coach plan $V` is refused and `coach nonsense $X` is
-  not. A command that only takes `coach` as text or a path, such as `grep coach *.md`, gets no
-  answer by this rule.
+  not. The rule gives no answer when the hook knows the program never runs its arguments, as in
+  `grep coach *.md`, or for `find` and `git` without a form that runs a command, such as `-exec`
+  or `bisect run`. Any other program may be a wrapper such as `timeout 5`, so the rule covers it.
 - A raw HTTP call to the Hevy API in a Bash command is refused. On `/v1/workouts*`, or a pattern
   that can expand to it, that is every method, GET included, because no command may touch workout
   history (ADR 0011: the client's allow-list is four endpoints and workout POST is not among

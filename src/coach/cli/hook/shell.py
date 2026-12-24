@@ -51,10 +51,14 @@ RESERVED_WORDS = frozenset(
 )
 INTERPRETER = re.compile(r"^(python[\d.]*|node|ruby|perl|php|deno|bun)$")
 TAKES_TEXT_OR_PATHS = frozenset(
-    {"cat", "cp", "diff", "echo", "egrep", "fgrep", "grep", "head", "ls", "mkdir", "mv"}
-    | {"printf", "rg", "rm", "tail", "wc", "which"}
+    {"[", "awk", "cat", "chmod", "chown", "cp", "diff", "du", "echo", "egrep", "fgrep", "grep"}
+    | {"head", "ls", "mkdir", "mv", "printf", "rg", "rm", "sed", "sort", "stat", "tail", "tar"}
+    | {"test", "touch", "tree", "wc", "which"}
 )
 """Programs that never run their arguments. Any other may be a wrapper such as `timeout 5`."""
+FIND_RUNS = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
+GIT_RUNS = (frozenset({"bisect", "run"}), frozenset({"submodule", "foreach"}))
+TIME_OPTIONS = frozenset({"-p", "--"})
 PYTHON = re.compile(r"^python[\d.]*$")
 PYTHON_OPTIONS_WITH_VALUE = frozenset({"-X", "-W", "--check-hash-based-pycs"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=", re.S)
@@ -112,8 +116,7 @@ def _command(
             continue
         if argv is not None:
             opaque = any(_opaque(word) for word in argv)
-            runs = os.path.basename(words[0]) not in TAKES_TEXT_OR_PATHS
-            yield CoachCall(tuple(argv), cwd, opaque, runs)
+            yield CoachCall(tuple(argv), cwd, opaque, _may_run_next(words[:position]))
             return
         if program in HTTP_CLIENTS or INTERPRETER.match(program):
             # The whole text, because a heredoc or a file written earlier in it can carry the URL.
@@ -126,6 +129,22 @@ def _command(
             return
     if _opaque(words[0]) and _mentions(text, hevy_named):
         yield Unreadable("the program it runs is only known when the shell runs it")
+
+
+def _may_run_next(before: list[str]) -> bool:
+    """False when the words `before` one show that it is text or a path, not a program."""
+    if not before:
+        return True
+    if before[1:] == ["in"]:  # `for name in`, whose `for` is already stripped
+        return False
+    program = os.path.basename(before[0])
+    if program == "git":
+        return any(form <= set(before) for form in GIT_RUNS)
+    # An escaped `(` or `;` splits a `find`, so the rest of one starts with an option.
+    if program == "find" or (program.startswith("-") and program not in TIME_OPTIONS):
+        runs_at = [index for index, word in enumerate(before) if word in FIND_RUNS]
+        return bool(runs_at) and _may_run_next(before[runs_at[-1] + 1 :])
+    return program not in TAKES_TEXT_OR_PATHS
 
 
 def _opaque(word: str) -> bool:
