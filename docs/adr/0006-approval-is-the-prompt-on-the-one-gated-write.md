@@ -70,9 +70,9 @@ holds for every athlete; no setting brings the prompts back.
 - The Hevy host may be a pattern. The hook refuses a URL whose host can expand to it: a brace or
   bracket pattern with one alternative that spells it, or a variable or command substitution that
   could complete it in a command that also contains `hevy`, in any case. An HTTP client's argument
-  that starts with a variable, such as `curl $URL`, counts as a URL. The limit: `https://$HOST/...`
-  in a command with no `hevy` in it gets no answer, because refusing it would block unrelated
-  calls.
+  that starts with a variable, such as `curl $URL`, counts as a URL, unless it is the value of an
+  option such as `-o`. The limit: `https://$HOST/...` in a command with no `hevy` in it gets no
+  answer, because refusing it would block unrelated calls.
 - A command that mentions coach or the Hevy host and that the hook cannot read is refused, with
   the reason and the advice to write it plainly.
 - If the hook itself fails, it refuses a command that mentions coach or the Hevy host and gives no

@@ -20,6 +20,7 @@ from coach.cli.hook.hevy_host import (
     hevy_url_argument,
     names_hevy,
 )
+from coach.cli.hook.http_clients import HTTP_CLIENTS, url_arguments
 
 
 @dataclass(frozen=True)
@@ -45,11 +46,6 @@ SHELL_OPTIONS_WITH_VALUE = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--ini
 RESERVED_WORDS = frozenset(
     {"if", "then", "elif", "else", "fi", "do", "done", "while", "until", "for", "case", "esac"}
     | {"select", "function", "time", "{", "}", "!", "[[", "]]"}
-)
-HTTP_CLIENTS = frozenset({"curl", "wget", "http", "https", "xh", "xhs"})
-CURL_OPTIONS_WITH_OTHER_VALUE = frozenset(
-    {"-H", "--header", "-u", "--user", "-o", "--output", "-X", "--request", "-F", "--form"}
-    | {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json"}
 )
 INTERPRETER = re.compile(r"^(python[\d.]*|node|ruby|perl|php|deno|bun)$")
 PYTHON = re.compile(r"^python[\d.]*$")
@@ -113,22 +109,13 @@ def _command(
             # The whole text, because a heredoc or a file written earlier in it can carry the URL.
             calls = _hevy_calls(text, hevy_named)
             yield from calls
-            for word in _url_arguments(program, rest[1:]):
-                yield from hevy_url_argument(word, hevy_named)
+            for word in url_arguments(program, rest[1:]):
+                yield from hevy_url_argument(word.replace(SUBSTITUTED, UNKNOWN), hevy_named)
             if calls and any(_opaque(word) for word in rest[1:]):
                 yield Unreadable("a URL in it is only known when the shell runs it")
             return
     if _opaque(words[0]) and _mentions(text, hevy_named):
         yield Unreadable("the program it runs is only known when the shell runs it")
-
-
-def _url_arguments(program: str, arguments: list[str]) -> Iterator[str]:
-    """The arguments an HTTP client can read as a URL."""
-    if program not in HTTP_CLIENTS:
-        return
-    for before, word in zip(["", *arguments], arguments, strict=False):
-        if program != "curl" or before not in CURL_OPTIONS_WITH_OTHER_VALUE:
-            yield word.removeprefix("--url=").replace(SUBSTITUTED, UNKNOWN)
 
 
 def _opaque(word: str) -> bool:

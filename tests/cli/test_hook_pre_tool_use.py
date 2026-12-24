@@ -326,6 +326,14 @@ HEVY_HOST_PATTERNS = [
         "curl https://a\\pi.hevyapp.{'com',x}/v1/workouts",
         "python3 -c \"import os; os.system('curl https://api.hevyapp.{com}/v1/workouts')\"",
         "curl https://api.hevyapp.${H:-com}/v1/workouts",
+        "curl https://api.hevyapp.${A:-${B}}/v1/workouts",
+        "H=com; curl https://api.hevyapp.${X:-${H}}/v1/workouts",
+        "curl https://api.hevyapp.${A:-${B:-${C}}}/v1/workouts",
+        "curl https://api.hevyapp.${A:-$(echo com)}/v1/workouts",
+        "curl https://api.hevyapp.${A:-{}/v1/workouts",
+        "curl 'https://api.hevyapp.'\"${A:-{com}}/v1/workouts\"",
+        'curl "https://${HEVY_HOST:-${FALLBACK}}/v1/workouts"',
+        "curl https://api.{x,${A:-${B}}}.com/v1/workouts  # hevy",
         "curl https://api.hevyapp.$(echo com)/v1/workouts",
         "curl https://api.hevyapp.$(echo ')' >x; echo com)/v1/workouts",
         "curl https://api.hevyapp.`echo com`/v1/workouts",
@@ -336,6 +344,19 @@ HEVY_HOST_PATTERNS = [
         "curl $HEVY_URL/v1/workouts",
         "curl -s --url=$HEVY_URL/v1/workouts",
         "curl $HEVY_URL/workouts",
+        "curl -s $HEVY_URL",
+        "curl -sS $HEVY_URL",
+        "curl -XGET $HEVY_URL",
+        "curl -ofoo $HEVY_URL",
+        "curl -s$O $HEVY_URL",
+        "curl -o -H $HEVY_URL",
+        "curl -sSo out.json $HEVY_URL",
+        "curl --compressed $HEVY_URL",
+        "curl --url $HEVY_URL",
+        "wget -q $HEVY_URL",
+        "wget -qO- $HEVY_URL",
+        "wget -i $HEVY_URL",
+        "http GET $HEVY_URL",
         "curl $(cat hevy-url)",
     ],
 )
@@ -382,6 +403,20 @@ def test_a_pattern_host_on_another_hevy_path_is_denied_and_names_the_coach_verbs
         "curl 'https://example.com/?from=hevy&to=$X.com'",
         'curl -H "$AUTH" -u "$U:$P" -o "$OUT" https://example.com/hevy',
         'curl -H "x-key: $HEVY_KEY" https://example.com/',
+        'curl -sSo "$OUT" https://example.com/hevy.json',
+        'curl -sH "$AUTH" https://example.com/hevy',
+        *(
+            f'curl {option} "$X" https://example.com/hevy'
+            for option in ("-A", "-b", "-w", "-m", "-T", "-x", "--max-time", "--cacert")
+        ),
+        'curl --output-dir "$DIR" -O https://example.com/hevy',
+        *(
+            f'wget {option} "$X" https://example.com/hevy.json'
+            for option in ("-O", "-qO", "-o", "-P", "--header", "--output-document")
+        ),
+        'http -a "$U:$P" https://example.com/hevy',
+        'curl "https://${HOST:-${FALLBACK}}/v1/workouts"',
+        'curl "https://${A:-${B}}.example.com/hevy"',
         'for f in hevy/*.json; do python3 read.py "$f"; done',
         "grep -r 'api.hevyapp.{com}/v1/workouts' docs",
         "grep -r https://api.hevyapp.$H/v1/workouts docs",
@@ -419,8 +454,13 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "[a-z]" * 20_000,
         "$H" * 20_000,
         "${" * 20_000,
+        "${" * 20_000 + "}" * 20_000,
+        "${A:-{" * 20_000,
         "$(" * 20_000,
         "//$H/" * 20_000,
+        " https://$H/../../" * 5_000,
+        " https://$H/#" * 5_000,
+        "//$H/" * 20 + "%" + "25" * 40_000 + "2f",
     ],
     ids=[
         "nested",
@@ -429,14 +469,28 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "brackets",
         "variables",
         "parameters",
+        "nested parameters",
+        "parameters and braces",
         "substitutions",
         "urls",
+        "urls with one path",
+        "urls with no path",
+        "percent signs",
     ],
 )
 def test_a_huge_pattern_beside_a_pattern_for_the_hevy_host_is_still_denied(pattern: str) -> None:
     command = f"curl https://api.hevyapp.{{com}}/v1/workouts https://api.hevyapp.{pattern}/"
 
     run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "Hevy workout history" in run.reason
+
+
+def test_workout_history_after_many_other_pattern_urls_is_still_named() -> None:
+    others = " ".join(f"https://api.hevyapp.$H/v1/routines/{number}" for number in range(100))
+
+    run = run_hook("pre-tool-use", a_bash_call(f"curl {others} https://api.hevyapp.$H/v1/workouts"))
 
     assert run.decision == "deny"
     assert "Hevy workout history" in run.reason

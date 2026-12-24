@@ -53,8 +53,10 @@ WORD_START = _Place(0)
 URL_HOST = _Place(0, in_url=True)
 
 API_ROOT = "/v1/"
-MAX_CALLS = 20
+MAX_HOST_ENDS = 20
 """One call is enough to refuse a command; the limit bounds the work on overlapping paths."""
+UNREAD_CALL = HevyCall("/", pattern=True, host_pattern=True)
+"""Stands for the calls past the limit, whose paths are not read."""
 
 RECOGNISABLE = 3
 """How many of the host's letters must stand beside a variable when nothing else marks a URL."""
@@ -73,10 +75,12 @@ PATH_AT = re.compile(PATH)
 PATH_PATTERN = re.compile(r"[{}\[\]*$`]")
 QUOTE_OR_ESCAPE = re.compile(r"\\(.)|['\"]", re.S)
 SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
-VARIABLE = re.compile(r"\$(?:\{[^{}]*\}|[A-Za-z_]\w*|[\d@*#?!$-])")
+VARIABLE = re.compile(r"\$(?:[A-Za-z_]\w*|[\d@*#?!$-])")
 BRACKETS = re.compile(r"\[([^\[\]\s/]{1,64})\]")
 LETTER_RANGE = re.compile(r"(.)-(.)(?::(\d{1,6}))?")
 BRACE_RANGE = re.compile(r"\{(.)\.\.(.)(?:\.\.-?(\d{1,6}))?\}")
+# Decoding `%252525...` one layer at a time would take a pass over the path for every `25`.
+ENCODED_PERCENTS = re.compile(r"%(?:25)+")
 MAY_EXPAND = re.compile(r"[{\[$`]")
 
 
@@ -125,14 +129,18 @@ def _pattern_calls(text: str, hevy_named: bool, start: _Place) -> tuple[HevyCall
     if not MAY_EXPAND.search(text):
         return ()
     calls: dict[HevyCall, None] = {}
-    for index, place in _pattern_host_ends(text, start):
-        if place.variable and not hevy_named:
-            continue
+    host_ends = (
+        (index, place)
+        for index, place in _pattern_host_ends(text, start)
+        if hevy_named or not place.variable
+    )
+    for examined, (index, place) in enumerate(host_ends):
+        if examined == MAX_HOST_ENDS:
+            calls[UNREAD_CALL] = None
+            break
         path = _path_at(text, index)
         path_unknown = place.open_ended and not path.startswith(API_ROOT)
         calls[HevyCall(path, path_unknown or bool(PATH_PATTERN.search(path)), True)] = None
-        if len(calls) == MAX_CALLS:
-            break
     return tuple(calls)
 
 
@@ -144,6 +152,7 @@ def _path_at(text: str, index: int) -> str:
 def _pattern_host_ends(text: str, start: _Place) -> Iterator[tuple[int, _Place]]:
     """Where a host that some pattern spells ends in `text`, with the reading that spells it."""
     closed_braces = _closed_braces(text)
+    variable_ends = _variable_ends(text)
     places: _Places = frozenset({TEXT, start})
     # Each open brace pattern: the places before it, and those its finished alternatives reach.
     groups: list[tuple[_Places, _Places]] = []
@@ -166,10 +175,9 @@ def _pattern_host_ends(text: str, start: _Place) -> Iterator[tuple[int, _Place]]
             groups[-1] = (before, reached | places)
             places = before
             continue
-        variable = VARIABLE.match(text, index) if char == "$" else None
-        if variable:
+        if index in variable_ends:
             yield from ((index, place) for place in places if _ends_before_variable(place))
-            _resume(resumed, variable.end(), _after_variable(places))
+            _resume(resumed, variable_ends[index], _after_variable(places))
             places = frozenset({TEXT})
             continue
         if char == "[":
@@ -193,6 +201,19 @@ def _closed_braces(text: str) -> frozenset[int]:
         elif opened:
             closed.update((opened.pop(), match.start()))
     return frozenset(closed)
+
+
+def _variable_ends(text: str) -> dict[int, int]:
+    """Where each variable that starts in `text` ends, keyed by the index of its `$`."""
+    ends = {match.start(): match.end() for match in VARIABLE.finditer(text)}
+    opened: list[int] = []
+    # As in bash, a plain `{` inside `${...}` needs no partner: `${A:-{}` is whole.
+    for match in re.finditer(r"\$\{|\}", text):
+        if match.group() == "${":
+            opened.append(match.start())
+        elif opened:
+            ends[opened.pop()] = match.end()
+    return ends
 
 
 def _resume(resumed: dict[int, _Places], index: int, places: _Places) -> None:
@@ -307,6 +328,6 @@ def _any_of(places: _Places, letters: frozenset[str]) -> _Places:
 
 def _normalised(path: str) -> str:
     path = path.split("?")[0].split("#")[0]
-    while unquote(path) != path:
-        path = unquote(path)
+    while (decoded := unquote(ENCODED_PERCENTS.sub("%25", path))) != path:
+        path = decoded
     return posixpath.normpath(re.sub("/+", "/", path)).lower()
