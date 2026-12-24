@@ -380,6 +380,72 @@ def test_a_reading_the_file_withdraws_and_enters_again_is_not_carried() -> None:
     assert conn.execute("SELECT id FROM weigh_in_current").fetchall() == [("wi-0003",)]
 
 
+DRIFT = '\n[[observation]]\ntext = "drift"\n'
+RETIRED_DRIFT = '\n[[observation]]\nretire = "o-0001"\nbecause = "it stopped"\n'
+RETIRED_CAP = """
+[[decision]]
+kind = "retire"
+decision = "d-0001"
+because = "progress"
+text = "no cap needed"
+"""
+SLEPT = "\n[[sleep_night]]\nnight = 2026-10-31\nhours = 6.5\n"
+LIVE = {
+    "status_span": "SELECT id FROM status_span_current",
+    "weigh_in": "SELECT id FROM weigh_in_current",
+    "sleep_night": "SELECT id FROM sleep_night_current",
+    "annotation": "SELECT id FROM annotation_current WHERE withdraws IS NULL",
+    "observation": "SELECT id FROM observation WHERE retired_at IS NULL",
+    "decision": "SELECT id FROM decision_in_force WHERE kind <> 'retire'",
+}
+
+
+@pytest.mark.parametrize(
+    ("kind", "original", "ending", "original_id", "ending_id"),
+    [
+        ("status_span", ILL, '\n[[status_span]]\nwithdraws = "ss-0001"\n', "ss-0001", "ss-0002"),
+        ("weigh_in", WEIGHT, '\n[[weigh_in]]\nwithdraws = "wi-0001"\n', "wi-0001", "wi-0002"),
+        ("sleep_night", SLEPT, '\n[[sleep_night]]\nwithdraws = "sn-0001"\n', "sn-0001", "sn-0002"),
+        ("annotation", REPAIR, '\n[[annotation]]\nwithdraws = "a-0001"\n', "a-0001", "a-0002"),
+        ("observation", DRIFT, RETIRED_DRIFT, "o-0001", "o-0001"),
+        ("decision", ran_cap(17), RETIRED_CAP, "d-0001", "d-0002"),
+    ],
+)
+def test_a_record_the_file_goes_on_to_end_is_carried_and_only_the_ending_is_written(
+    kind: str, original: str, ending: str, original_id: str, ending_id: str
+) -> None:
+    conn = a_store_with_a_workout()
+    run(conn, a_file(original))
+    ended = a_file(original + ending)
+
+    second = run(conn, ended)
+    held = rows_held(conn)
+    third = run(conn, a_file(original + ending, read="again"))
+    fourth = run(conn, a_file(original + ending, read="and again"))
+
+    assert (second.carried, second.ids) == ({kind: [original_id]}, {kind: [ending_id]})
+    assert conn.execute(LIVE[kind]).fetchall() == []
+    assert rows_held(conn) == held
+    for later in (third, fourth):
+        assert (later.ids, later.withdrawn) == ({}, [])
+        assert later.carried == {kind: [original_id, ending_id]}
+    assert run(conn, ended) == replace(second, no_op=True)
+
+
+def test_a_reading_ended_and_entered_again_after_it_keeps_both_rows() -> None:
+    conn = a_store()
+    run(conn, a_file(WEIGHT))
+    redone = WEIGHT + '\n[[weigh_in]]\nwithdraws = "wi-0001"\n' + WEIGHT
+
+    second = run(conn, a_file(redone))
+    third = run(conn, a_file(redone, read="again"))
+
+    assert second.carried == {"weigh_in": ["wi-0001"]}
+    assert second.ids == {"weigh_in": ["wi-0002", "wi-0003"]}
+    assert (third.ids, third.carried) == ({}, {"weigh_in": ["wi-0001", "wi-0002", "wi-0003"]})
+    assert conn.execute("SELECT id FROM weigh_in_current").fetchall() == [("wi-0003",)]
+
+
 def test_a_version_that_goes_back_to_an_earlier_value_puts_it_in_force_again() -> None:
     conn = a_store()
     coach_record(conn, KNEE, at=NOV_1 - datetime.timedelta(days=2))

@@ -75,7 +75,8 @@ class _History:
 
 @dataclass(frozen=True)
 class _Candidate:
-    """A stored row a record may match. `replaced_by` are the rows that took its place."""
+    """A stored row a record may match. `replaced_by` are the slots of the records that
+    replaced or ended it, which the file must hold too."""
 
     id: str
     row: Row
@@ -90,8 +91,10 @@ class _Matcher:
         self.history = history
         self.records = checkin.draft.records
         self.keys = checkin.draft.keys()
-        self.ended = {end for record in self.records if (end := _ends(record))}
-        self.candidates = [self._candidates(record) for record in self.records]
+        self.ended = {
+            end: index for index, record in enumerate(self.records) if (end := _ends(record))
+        }
+        self.candidates = [self._candidates(i, record) for i, record in enumerate(self.records)]
         self.found: dict[int, _Candidate] = {}
 
     def match(self) -> dict[int, str]:
@@ -152,7 +155,7 @@ class _Matcher:
                 overtaken.add(index)
         return overtaken
 
-    def _candidates(self, record: LedgerRecord) -> list[_Candidate]:
+    def _candidates(self, index: int, record: LedgerRecord) -> list[_Candidate]:
         kind = RECORD_KINDS.get(kind_of(record))
         match record:
             case ExerciseRecord():
@@ -165,18 +168,23 @@ class _Matcher:
                     for id_ in observations.retired_by(self.conn, version.id)
                 ]
                 stored = observations.get(self.conn, target)
-                slot = f"retired {target}"
-                return [_Candidate(target, stored, slot)] if stored and target in retired else []
+                if stored is None or target not in retired:
+                    return []
+                return [_Candidate(target, stored, _retirement_slot(target))]
             case NiggleRecord(niggle=str()) | FollowUpRecord(follow_up=str()):
                 events = written.later_events(self.conn, kind.store_table, self.history.hashes)
                 return [self._event(event, events, kind.store_table) for event in events]
             case _:
                 stored_rows = written.rows(self.conn, kind.store_table, self.history.hashes)
                 return [
-                    _Candidate(str(row["id"]), row, str(row["id"]), replaced_by)
+                    _Candidate(
+                        str(row["id"]),
+                        row,
+                        str(row["id"]),
+                        self._replaced_by(kind.store_table, row),
+                    )
                     for row in stored_rows
-                    if (kind.name, row["id"]) not in self.ended
-                    and (replaced_by := self._replaced_by(kind.store_table, row)) is not None
+                    if self.ended.get((kind.name, str(row["id"])), index) >= index
                 ]
 
     def _event(self, event: Row, events: Sequence[Row], table: str) -> _Candidate:
@@ -189,20 +197,23 @@ class _Matcher:
         )
         return _Candidate(str(event[parent]), event, str(event["id"]), later)
 
-    def _replaced_by(self, table: str, row: Row) -> tuple[str, ...] | None:
-        """The Decision that ended the row, if one had; None for a row withdrawn or retired by
-        something no record of the same kind can stand for."""
+    def _replaced_by(self, table: str, row: Row) -> tuple[str, ...]:
+        """The slot of the record that withdrew, retired or superseded the row, if one had."""
         if "withdraws" in row:
             withdrawal = written.withdrawal_of(self.conn, table, str(row["id"]))
-            return None if withdrawal and self.history.had(withdrawal) else ()
+            return (str(withdrawal["id"]),) if withdrawal and self.history.had(withdrawal) else ()
         if row.get("retired_check_in"):
             retired = self.history.had_ref(Ref("check_in", str(row["retired_check_in"])))
-            return None if retired else ()
+            return (_retirement_slot(str(row["id"])),) if retired else ()
         ending = row.get("superseded_by") or row.get("retired_by")
         if ending is None:
             return ()
         decision = decisions.get(self.conn, str(ending))
         return (str(ending),) if decision and self.history.had(decision) else ()
+
+
+def _retirement_slot(observation: str) -> str:
+    return f"retired {observation}"
 
 
 def _ends(record: LedgerRecord) -> tuple[str, str] | None:
