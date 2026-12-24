@@ -45,7 +45,19 @@ DECISION_KINDS = Registry(
         DecisionKind("defer_deep_review", (), "required"),
         DecisionKind("against_research", ("ref",), "none"),
         DecisionKind("ladder_rung", ("session", "exercise", "rung"), "none"),
+        DecisionKind("stall_step", ("exercise", "step"), "none"),
         DecisionKind("retire", ("decision",), "none"),
+    ),
+)
+
+# docs/spec/goals.md, "Stall steps": in the order they are worked through.
+STALL_STEPS = Registry(
+    "stall-steps",
+    (
+        TitledTerm("check", "check the trend and recovery"),
+        TitledTerm("sets", "change the number of sets"),
+        TitledTerm("variation", "add a variation of the lift"),
+        TitledTerm("last_resort", "swap the exercise or change the scheme"),
     ),
 )
 

@@ -91,6 +91,13 @@ because = "progress"
 text = "two clean holds; the athlete said yes"
 
 [[decision]]
+kind = "stall_step"
+exercise = "bb_bench_press"
+step = "check"
+because = "stall"
+text = "the trend is flat; sleep and food are fine"
+
+[[decision]]
 kind = "leave_warning"
 flag = "offgrid_anchor_ignored@line:lower/bb_back_squat"
 params_hash = "sha256:0f"

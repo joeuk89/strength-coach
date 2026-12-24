@@ -17,6 +17,7 @@ from coach.core.registries.ledger import (
     FOLLOW_UP_EVENTS,
     NIGGLE_STATUSES,
     REASONS,
+    STALL_STEPS,
 )
 from coach.core.registries.log import ANNOTATION_KINDS, REPAIRABLE
 from coach.core.registries.program import LOAD_MODES, SET_TYPES
@@ -335,6 +336,8 @@ def _decision_param(f: Fields, name: str) -> object | None:
             if rung < 1:
                 raise f.wrong(name, "a rung number of at least 1")
             return rung
+        case "step":
+            return required(f.term(name, STALL_STEPS, required=True))
         case _:
             return f.number(name)
 
@@ -387,7 +390,7 @@ def supersede_subject(
             return (kind, session, exercise, cast(Json, params["override"])["kind"])
         case "park_session" | "resume_session":
             return ("session", session)
-        case "training_max" | "safety_ceiling":
+        case "training_max" | "safety_ceiling" | "stall_step":
             return (kind, exercise)
         case "ladder_rung":
             return (kind, session, exercise)
