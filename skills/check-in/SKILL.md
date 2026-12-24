@@ -41,6 +41,8 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   schedule problem for the plan, not a willpower problem. On `session_near_empty`, ask the
   athlete whether the session counted: a no is a `miss_tag` on it with their reason; a yes needs
   no record, and only then ask its session RPE.
+- **Time.** On `session_runs_over`, quote the limit and the logged times, and agree whether to
+  cut the session or raise its minutes; the `program` skill makes the change.
 - **Sleep and weight.** Read the trend, not the week. A short-sleep week (`short_sleep_week`: a
   `poor` answer, or too many short nights) shapes next week's dose; one bad night does not. Never
   ask for nights or hours: record those the athlete offers as `[[sleep_night]]` rows, and a weekly

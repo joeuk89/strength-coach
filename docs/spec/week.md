@@ -112,6 +112,16 @@ it counted. A no is a `miss_tag` Annotation with the athlete's reason, which mak
 untrained; with no answer it stays trained. One-third is opinion: a session that short may be a
 started-and-stopped attempt rather than training, and the athlete knows which.
 
+## A session running over
+
+`checkin open` raises `session_runs_over` on a session whose logged minutes were over its
+`minutes` in at least three of its last four trained occurrences, over the closed weeks with those
+this check-in closes among them. It gives the limit and the logged minutes with their dates. An
+occurrence's minutes are the sum over its workouts; one with a workout that has none is still an
+occurrence, and is not counted as over. Only occurrences after the day the program last changed
+that session's lines or `minutes` count, so a fix clears the warning; a workout on that day was
+the session as it stood. Three of four is opinion: a habit rather than one slow day.
+
 ## Week kind
 
 The closed week's kind is derived once the week has passed, by one precedence order; the first
@@ -280,7 +290,7 @@ A week is **closed** when a `current` Check-in's window covers its Sunday.
 
 | Verb | Codes |
 | --- | --- |
-| `checkin open` | `phase_trend_off`, `phase_condition_met`, `followup_due`, `followup_condition_met`, `niggle_unconstrained`, `cadence_slow`, `cadence_fast`, `training_max_unused`, `activity_cap_exceeded`, `run_spike`, `session_near_empty` |
+| `checkin open` | `phase_trend_off`, `phase_condition_met`, `followup_due`, `followup_condition_met`, `niggle_unconstrained`, `cadence_slow`, `cadence_fast`, `training_max_unused`, `activity_cap_exceeded`, `run_spike`, `session_near_empty`, `session_runs_over` |
 | `import`, and every verb that pulls first (`verbs.md`, "The pull") | `routine_drift`, `workout_reappeared`, `exercise_unmapped` |
 | `status` | `engine_pin_dev`, `generated_file_drift`, `plan_behind_program`, and every code standing |
 | `program adopt` | `plan_behind_program`, when the version it records leaves this week's plan in force behind |
