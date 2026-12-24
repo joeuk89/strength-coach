@@ -5,10 +5,8 @@ from collections.abc import Mapping
 
 from coach.core.config import Units
 from coach.core.flag import Flag
-from coach.core.goal import Target
 from coach.core.pages import PageNames
 from coach.core.progress import Progress
-from coach.core.registries.ledger import MILESTONE_TARGET_KINDS
 from coach.core.registries.program import MUSCLES
 from coach.core.registries.registry import title_of
 from coach.core.registries.schemes import CADENCE_SIGNALS, SCHEMES
@@ -22,6 +20,7 @@ from coach.render.markdown import (
     section,
     table,
 )
+from coach.render.next_steps import condition_text, target_text, to_go_text
 
 PER_MUSCLE = "per_muscle"
 SCHEME_CODE = re.compile(r"\b(?:" + "|".join(SCHEMES.names()) + r")\b")
@@ -78,11 +77,26 @@ def progress_page(
                 [
                     [
                         names.exercise(m.milestone.exercise),
-                        _target(m.milestone.target),
+                        target_text(m.milestone.target),
                         m.reached.isoformat() if m.reached else None,
                         m.to_go if m.computable else "not computable",
                     ]
                     for m in report.milestones
+                ],
+            ),
+        ),
+        section(
+            f"Next steps ({units}, bodyweight {bodyweight_units})",
+            table(
+                ["next step", "waits for", "met", "to go"],
+                [
+                    [
+                        step.text,
+                        condition_text(step.condition, names),
+                        step.read.met.isoformat() if step.read.met else None,
+                        to_go_text(step.describe()),
+                    ]
+                    for step in report.next_steps
                 ],
             ),
         ),
@@ -190,13 +204,6 @@ def _dose_target(target: Mapping[str, int], names: PageNames) -> str:
     if lifts:
         parts.append(_named(lifts, names))
     return f"Target: {', '.join(parts)}."
-
-
-def _target(target: Target) -> str:
-    title = title_of(MILESTONE_TARGET_KINDS, target.kind)
-    if target.kind == "load_x_reps":
-        return f"{title}: {cell(target.load)} × {cell(target.reps)}"
-    return f"{title}: {cell(target.value)}"
 
 
 def _signal(flag: Flag, names: PageNames, pin: str) -> str:

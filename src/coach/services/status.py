@@ -22,6 +22,7 @@ from coach.services.check_in_warnings import check_in_warnings
 from coach.services.closed_weeks import ClosedWeeks, WeekLog
 from coach.services.fatigue import Fatigue
 from coach.services.hevy_import import standing_warnings
+from coach.services.next_steps import next_steps
 from coach.services.plan_behind import plan_behind
 from coach.services.previous_plans import frozen_loads_off_rack
 from coach.services.racks import current_racks
@@ -148,6 +149,7 @@ def status(
     fatigue = Fatigue(conn, log)
     pending = fatigue.standing() is not None
     closed = log.closed_by(check_ins.current_windows(conn))
+    weighed_in: Units = bodyweight_units or units
     return StatusResult(
         engine_version=engine_version,
         pin=pin,
@@ -178,7 +180,15 @@ def status(
                 log,
                 _open_window(conn, today),
                 on=today,
-                bodyweight_units=bodyweight_units or units,
+                bodyweight_units=weighed_in,
+                steps=next_steps(
+                    conn,
+                    on=today,
+                    units=units,
+                    bodyweight_units=weighed_in,
+                    zone=clock.zone,
+                    log=log,
+                ),
             ),
             *cadence_signals(conn, closed, units=units, on=today, zone=clock.zone),
             *plan_behind(conn, today),
@@ -240,7 +250,7 @@ def _follow_ups_due(conn: Connection, today: datetime.date) -> tuple[str, ...]:
     return tuple(
         str(f["id"])
         for f in follow_ups.every(conn)
-        if f["kind"] in ("kept", "deferred") and str(f["due"]) <= today.isoformat()
+        if f["kind"] in ("kept", "deferred") and f["due"] and str(f["due"]) <= today.isoformat()
     )
 
 

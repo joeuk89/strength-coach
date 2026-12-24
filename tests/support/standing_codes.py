@@ -83,6 +83,20 @@ def followup_due(_: Path, __: pytest.MonkeyPatch) -> Standing:
     return Standing(raised, status_codes(conn))
 
 
+def followup_condition_met(_: Path, __: pytest.MonkeyPatch) -> Standing:
+    conn = a_store()
+    a_weigh_in(conn, "2026-11-20", 79.0, id_="wi-0001")
+    a_weigh_in(conn, "2026-11-27", 79.0, id_="wi-0002")
+    recorded(
+        conn,
+        '[[follow_up]]\nraised = 2026-11-01\ntext = "end the cut"\n'
+        'condition = { kind = "bodyweight_at_or_below", value = 80 }\n',
+    )
+    raised = status_codes(conn)
+    recorded(conn, '[[follow_up]]\nfollow_up = "f-0001"\nkind = "dropped"\ndate = 2026-11-29\n')
+    return Standing(raised, status_codes(conn))
+
+
 def niggle_unconstrained(_: Path, __: pytest.MonkeyPatch) -> Standing:
     conn = a_store()
     recorded(
@@ -363,6 +377,7 @@ SCENARIOS: dict[str, Scenario] = {
     "routine_drift": routine_drift,
     "frozen_load_off_rack": frozen_load_off_rack,
     "followup_due": followup_due,
+    "followup_condition_met": followup_condition_met,
     "niggle_unconstrained": niggle_unconstrained,
     "phase_trend_off": phase_trend_off,
     "phase_condition_met": phase_condition_met,

@@ -12,6 +12,7 @@ from coach.core.closed_week.against import LineAgainst, TargetSet
 from coach.core.closed_week.dose import lift_trailing_mean, trailing_mean
 from coach.core.closed_week.sessions import SessionOutcome
 from coach.core.closed_week.week import ClosedWeek
+from coach.core.condition import NextStep
 from coach.core.exercise_ladder import LadderRead
 from coach.core.exposure import ExposureSet
 from coach.core.fatigue import (
@@ -645,25 +646,40 @@ class FollowUpRead:
     id: str
     text: str
     due: datetime.date | None
+    step: NextStep | None = None
 
     def due_by(self, day: datetime.date) -> bool:
         return self.due is not None and self.due <= day
 
 
 def follow_ups(reads: Sequence[FollowUpRead], *, on: datetime.date, deep: bool) -> CardField | None:
-    """Those due; a deep check-in lists every open one and asks a disposition each."""
+    """Those due; a deep check-in lists every open one and asks a disposition each, and whether
+    a condition only the athlete can tell is met."""
     listed = [r for r in reads if deep or r.due_by(on)]
     if not listed:
         return None
-    rows = [
-        {"id": r.id, "text": r.text, "due": None if r.due is None else r.due.isoformat()}
-        for r in listed
-    ]
     return CardField(
         "follow_ups",
-        {"listed": rows},
-        tuple(Ask("disposition", f"follow_up:{r.id}") for r in listed),
+        {"listed": [_follow_up_row(r) for r in listed]},
+        tuple(ask for r in listed for ask in _follow_up_asks(r)),
     )
+
+
+def _follow_up_row(read: FollowUpRead) -> Facts:
+    row: Facts = {
+        "id": read.id,
+        "text": read.text,
+        "due": None if read.due is None else read.due.isoformat(),
+    }
+    return row if read.step is None else {**row, **read.step.describe()}
+
+
+def _follow_up_asks(read: FollowUpRead) -> tuple[Ask, ...]:
+    about = f"follow_up:{read.id}"
+    disposition = Ask("disposition", about)
+    if read.step is None or not read.step.athlete_tells:
+        return (disposition,)
+    return (Ask("condition_met", about), disposition)
 
 
 @dataclass(frozen=True)

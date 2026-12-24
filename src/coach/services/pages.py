@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from coach.core.closed_week.match import PlannedRef
+from coach.core.condition import stored_condition
 from coach.core.config import Config, PlatePoolLocation, Units
 from coach.core.exercise_ladder import OPENING_RUNG, LineRef, RungShape, rung_shapes
 from coach.core.kit import SHORT_HASH_LENGTH, KitFiles, parse_kit_tables
@@ -360,7 +361,12 @@ def _athlete(
             if n["status"] != "resolved"
         ),
         follow_ups=tuple(
-            FollowUpRead(str(f["id"]), str(f["text"]), cast(str | None, f["due"]))
+            FollowUpRead(
+                str(f["id"]),
+                str(f["text"]),
+                cast(str | None, f["due"]),
+                None if f["condition"] is None else stored_condition(cast(Json, f["condition"])),
+            )
             for f in follow_ups.every(conn)
             if f["kind"] in ("kept", "deferred")
         ),

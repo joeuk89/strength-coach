@@ -51,6 +51,7 @@ from coach.services.closed_weeks import (
 )
 from coach.services.fatigue import Fatigue
 from coach.services.history import read_history
+from coach.services.next_steps import met_warnings, next_steps
 from coach.services.previous_plans import second_week_flags
 from coach.services.projections import rung_naming
 from coach.services.racks import racks_by_location
@@ -193,6 +194,16 @@ def plan_draft(
                 },
             ),
             *status_span_drops(sessions, spans),
+            *met_warnings(
+                next_steps(
+                    conn,
+                    on=clock.today(),
+                    units=config.athlete.units,
+                    bodyweight_units=config.athlete.bodyweight_units,
+                    zone=clock.zone,
+                    log=log,
+                )
+            ),
         ),
         hard_week_count=hard_week_count,
         acknowledgements=tuple(acknowledgements),

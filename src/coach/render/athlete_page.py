@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from coach.core.config import GridLocation, Location
 from coach.core.pages import AthletePage, PageNames
 from coach.render.markdown import bullets, cell, page, section, table
+from coach.render.next_steps import condition_text
 
 
 def athlete_page(athlete: AthletePage, *, names: PageNames) -> str:
@@ -47,7 +48,11 @@ def athlete_page(athlete: AthletePage, *, names: PageNames) -> str:
         section(
             "Open follow-ups",
             table(
-                ["follow-up", "due", "text"], [[f.id, f.due, f.text] for f in athlete.follow_ups]
+                ["follow-up", "due", "waits for", "text"],
+                [
+                    [f.id, f.due, f.condition and condition_text(f.condition, names), f.text]
+                    for f in athlete.follow_ups
+                ],
             ),
         ),
         section("Observations", bullets(list(athlete.observations))),

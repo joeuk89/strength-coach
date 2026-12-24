@@ -33,6 +33,7 @@ from coach.services.cadence import cadence_signals, closed_spans
 from coach.services.closed_weeks import ClosedWeeks, closed_weeks
 from coach.services.history import read_history
 from coach.services.ladders import RUNG_DECISIONS, ladder_reads, standing_line
+from coach.services.next_steps import next_steps
 from coach.store import annotations, check_ins, decisions, goals, phases, programs, readings
 from coach.store.connection import Connection
 
@@ -88,6 +89,9 @@ def progress(
         milestones=tuple(
             milestone_read(m, exposures, weigh_ins, units, LoadOrder.of_lift(form, m.exercise))
             for m in (stored.goal.milestones if stored else ())
+        ),
+        next_steps=next_steps(
+            conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone
         ),
         ladders=ladder_reads(conn, units=units, on=on, zone=zone),
         dose=_dose(dosed),
