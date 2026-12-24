@@ -638,8 +638,9 @@ _Avoid_: equipment (which is the kit itself), implement type
 
 **Implement**:
 One thing at a location that a load is set on: a bar, a dumbbell pair, a machine stack, a dip
-belt. At a plate-pool location an implement is a table of the kit tables; at a grid location it
-is one of the location's own implement tables, an increment rule or a listed rack.
+belt, a set of bands. At a plate-pool location an implement is a table of the kit tables, except
+its bands, which are a listed rack; at a grid location it is one of the location's own implement
+tables, an increment rule or a listed rack.
 _Avoid_: apparatus, equipment item
 
 **Safety ceiling**:

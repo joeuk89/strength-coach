@@ -2,7 +2,7 @@
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
@@ -10,6 +10,7 @@ from coach.core.config import GridImplement, IncrementImplement
 from coach.core.load import Load
 
 PRECISION = 6
+LADDER_SCHEMES = ("assistance_ladder", "exercise_ladder")
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,16 @@ def grid_rack(implement: GridImplement) -> Rack:
     if isinstance(implement, IncrementImplement):
         return IncrementRack(implement.increment, implement.base, implement.max)
     return ListedRack(tuple(RackRow(load) for load in implement.rack))
+
+
+def line_rack(
+    racks: Mapping[str, Rack], *, equipment_kind: str, mode: str, scheme: str
+) -> Rack | None:
+    """The rack a line reads of its location's `racks`: for a `band` line the location's band
+    list, and none on a ladder, whose rungs name their own bands."""
+    if mode == "band":
+        return None if scheme in LADDER_SCHEMES else racks.get("band")
+    return racks.get(equipment_kind)
 
 
 def on_rack(rack: Rack, amount: float) -> bool:

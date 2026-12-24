@@ -75,15 +75,29 @@ class ImplementChoice:
         return (self.hardware,) if isinstance(self.hardware, str) else self.hardware
 
 
+type PlatePoolImplement = ImplementChoice | RackImplement
+
+
 @dataclass(frozen=True)
 class PlatePoolLocation:
+    """`implement` holds a choice of kit tables for each implement of the kit, and a listed rack
+    for the location's bands, which no kit table builds."""
+
     name: str
     kit: str
     implements: Mapping[str, str] = field(default_factory=dict[str, str])
-    implement: Mapping[str, ImplementChoice] = field(default_factory=dict[str, ImplementChoice])
+    implement: Mapping[str, PlatePoolImplement] = field(
+        default_factory=dict[str, PlatePoolImplement]
+    )
 
     def choices(self) -> dict[str, ImplementChoice]:
-        return {name: self.implement[name] for name in self.implements.values()}
+        """The implements the kit tables supply."""
+        named = ((name, self.implement[name]) for name in self.implements.values())
+        return {name: choice for name, choice in named if isinstance(choice, ImplementChoice)}
+
+    def listed(self) -> dict[str, RackImplement]:
+        named = ((name, self.implement[name]) for name in self.implements.values())
+        return {name: rack for name, rack in named if isinstance(rack, RackImplement)}
 
 
 @dataclass(frozen=True)
@@ -183,8 +197,10 @@ def _location(name: str, table: Mapping[str, object]) -> Location:
             kit=_field(table, "kit", path, _nonempty_text),
             implements=implements,
             implement={
-                key: _implement_choice(
-                    _table(implement_tables, key, (*path, "implement")), (*path, "implement", key)
+                key: _plate_pool_implement(
+                    _table(implement_tables, key, (*path, "implement")),
+                    (*path, "implement", key),
+                    kinds=[kind for kind, name in implements.items() if name == key],
                 )
                 for key in implement_tables
             },
@@ -212,6 +228,16 @@ def _implements(table: Mapping[str, object], path: tuple[str, ...]) -> dict[str,
     return {kind: _nonempty_text(mapping[kind], (*here, kind)) for kind in mapping}
 
 
+def _plate_pool_implement(
+    table: Mapping[str, object], path: tuple[str, ...], *, kinds: Sequence[str]
+) -> PlatePoolImplement:
+    if "rack" not in table:
+        return _implement_choice(table, path)
+    if kinds != ["band"]:
+        raise _refuse((*path, "rack"), "lists loads for bands alone at a plate-pool location")
+    return _rack_implement(table, path)
+
+
 def _implement_choice(table: Mapping[str, object], path: tuple[str, ...]) -> ImplementChoice:
     _only(table, {"hardware", "single"}, path)
     return ImplementChoice(
@@ -232,15 +258,7 @@ def _grid_implement(table: Mapping[str, object], path: tuple[str, ...]) -> GridI
     if ("increment" in table) == ("rack" in table):
         raise _refuse(path, "needs exactly one of increment or rack")
     if "rack" in table:
-        _only(table, {"rack"}, path)
-        loads = table["rack"]
-        if not _is_list(loads) or not cast(list[object], loads):
-            raise _refuse((*path, "rack"), "must be a list of loads")
-        return RackImplement(
-            rack=tuple(
-                _positive_number(load, (*path, "rack")) for load in cast(list[object], loads)
-            )
-        )
+        return _rack_implement(table, path)
     _only(table, {"increment", "base", "max"}, path)
     increment = _positive_number(table["increment"], (*path, "increment"))
     base = _number(table.get("base", 0), (*path, "base"))
@@ -249,6 +267,16 @@ def _grid_implement(table: Mapping[str, object], path: tuple[str, ...]) -> GridI
     if max_ is not None and max_ < base:
         raise _refuse((*path, "max"), f"is below base {base}")
     return IncrementImplement(increment=increment, base=base, max=max_)
+
+
+def _rack_implement(table: Mapping[str, object], path: tuple[str, ...]) -> RackImplement:
+    _only(table, {"rack"}, path)
+    loads = table["rack"]
+    if not _is_list(loads) or not cast(list[object], loads):
+        raise _refuse((*path, "rack"), "must be a list of loads")
+    return RackImplement(
+        rack=tuple(_positive_number(load, (*path, "rack")) for load in cast(list[object], loads))
+    )
 
 
 def _only(table: Mapping[str, object], allowed: set[str], path: tuple[str, ...]) -> None:

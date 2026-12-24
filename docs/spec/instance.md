@@ -78,7 +78,7 @@ location, stops every verb with exit 5, `error.code = config_unknown_key`, namin
 | `[engine]` | engine | `version`, the engine pin (ADR 0007) |
 | `[athlete]` | athlete | the facts rules read (ADR 0009): `units`, `bodyweight_units`, `week_starts`, `timezone`, `available_days`, `session_minutes`, `checkin_cadence_days`; each has a reader, below |
 | `[hevy]` | athlete | present when Hevy is used; empty in v1 |
-| `[location.<name>]` | athlete | `kind = "plate-pool"` with `kit = "<name>"` (naming `kit/<name>.json` and `kit/<name>.achievable.json`) and one `[location.<name>.implement.<id>]` table per inventory implement id `implements` names, its `hardware` (a hardware id or `none`, or a list of them) and, on a handle, `single` (default false, a pair) choosing which tables apply ("Kit"), or `kind = "grid"` with one `[location.<name>.implement.<implement>]` table per implement; either kind carries `implements`, the map from equipment kind to implement ("Locations", ADR 0008, ADR 0021). No URL: the engine fetches nothing |
+| `[location.<name>]` | athlete | `kind = "plate-pool"` with `kit = "<name>"` (naming `kit/<name>.json` and `kit/<name>.achievable.json`) and one `[location.<name>.implement.<id>]` table per inventory implement id `implements` names, its `hardware` (a hardware id or `none`, or a list of them) and, on a handle, `single` (default false, a pair) choosing which tables apply ("Kit"), its bands' table a listed `rack` instead, or `kind = "grid"` with one `[location.<name>.implement.<implement>]` table per implement; either kind carries `implements`, the map from equipment kind to implement ("Locations", ADR 0008, ADR 0021). No URL: the engine fetches nothing |
 
 No lifting goal (the Goal is a record and the emphasis is on the Program version, ADR 0014), no
 `experience` (level is derived per lift), no caps, no thresholds, no feature toggles (ADR 0004).
@@ -121,13 +121,15 @@ Every location carries `implements`, an inline table from equipment kind (`coach
 --registry equipment-kinds`) to the name of one implement the location has. Adopt reads it for
 every line whose load mode is `total`, `per_hand_x2` or `single_implement`: a kind the session's
 location does not map is `equipment_unsupplied` on the line, and mapping it here is the clearing
-path (`program.md`, `validation.md`). Lines under `bodyweight`, `assisted`, `band`, `duration` or
-`distance` carry no rack load and read no implement. An `implements` key outside the registry,
+path (`program.md`, `validation.md`). A `band` line reads the implement mapped to `band`, the
+location's band list, and a location with none raises nothing (`prescription.md`, "Band loads").
+Lines under `bodyweight`, `assisted`, `duration` or `distance` carry no rack load and read no
+implement. An `implements` key outside the registry,
 or a value naming no implement of the location, is the setup refusal `config_unknown_key` on
 every verb: config is parsed whole before any verb runs.
 
 At a plate-pool location a value names an implement of the kit tables, so the load step is that
-implement's table. At a grid location a value names one of the location's own implement tables,
+implement's table; `band` alone may name a listed rack instead ("Kit"). At a grid location a value names one of the location's own implement tables,
 each either an increment rule or a listed rack (ADR 0008):
 
 ```toml
@@ -152,7 +154,8 @@ increment = 2.5
 
 A grid implement has exactly one of `increment` (with optional `base` and `max`) or `rack`; the
 rack of an `increment` implement is every multiple from `base` to `max`, or unbounded above when
-`max` is absent. The `kit` skill writes this table for the athlete (`skills.md`).
+`max` is absent. Bands are a listed rack, one load per band in athlete units; two bands used
+together are listed as their combined load. The `kit` skill writes this table for the athlete (`skills.md`).
 
 ## Kit
 
@@ -193,6 +196,20 @@ implement has, a hardware choice where they carry none, an empty list, an id lis
 the ids on offer. Implements
 `implements` does not name are ignored. A row's rack load is `total.<units>` and its loading
 `loading.positions[].name` and `.plates`; nothing reads `uneven`, `smallest` or `ids`.
+
+A plate-pool location's bands are no part of its inventory. `implements` maps `band` to an
+implement table holding a listed `rack` alone, in the shape a grid location uses:
+
+```toml
+implements = { barbell = "barbell", dumbbell = "dumbbell", band = "bands" }
+
+[location.home.implement.bands]
+rack = [10, 20, 30, 40]
+```
+
+The engine never looks that table up in the kit tables, so it never makes them stale, and the list
+holds while they are stale. A `rack` on an implement any other kind names, or no kind names, is
+`config_unknown_key`. A line on a listed band carries no per-line link.
 
 A routine page at a plate-pool location carries one set-up link,
 `https://joeuk89.github.io/plate-pool/#inventory=<payload>`, where the payload is the inventory's

@@ -329,7 +329,9 @@ from the last matched Activity; their lines use `hold`.
   return band's business, `prescription.md`). With an Exposure the field is optional and history
   wins; when both exist and differ adopt warns `start_load_ignored`.
 - A start load not on the session location's rack for the exercise's equipment kind is
-  `start_load_off_rack`, a violation naming the two nearest rows. Adopt never rounds silently.
+  `start_load_off_rack`, a violation naming the two nearest rows. Adopt never rounds silently. A
+  `band` line's rack is the location's band list (`instance.md`); with no list, or on either
+  ladder, its start load is not checked.
 - Bodyweight and duration lines take no start load; one present is `unknown_key`.
 - Before any Exposure, `prescribe` takes `start_load` as the load (already a rack row) and the
   scheme's opening position from the table above. Warm-up loads derive from it by the ADR 0008
@@ -338,7 +340,7 @@ from the last matched Activity; their lines use `hold`.
   exercise decides whether it is load-bearing, in its own load mode (ADR 0025). A load-bearing
   rung with none is `start_load_missing` whatever its exercise's history, since exposures before
   a rung's start count for nothing on it, so history never waives it and it raises no
-  `start_load_ignored`. A rung's load off the session location's rack is `start_load_off_rack`.
+  `start_load_ignored`. A rung's load off the session location's rack is `start_load_off_rack`, a `band` rung's excepted.
   Both are scoped to the line with the rung index in params. `start_load` on the first rung or on
   a rung that bears no load is `unknown_key`; the message names the line's `start_load` as the
   place for the first, and says the exercise carries no load for the second. The rung's load

@@ -34,7 +34,8 @@ show. One message; follow up only for a gap that blocks the design.
 - **Scheme, RPE and rest per line.** A top set and back-offs on a load-bearing priority lift,
   double progression elsewhere, a ladder while a lift is assisted (`assistance_ladder` takes one
   back-off group too, `back_off_rungs` easier). A coarse rack, a new lift or a technique lift
-  stays on reps. `scheme_off_emphasis` marks each departure; acknowledge it
+  stays on reps. Take band rungs and band start loads from the bands the location lists in
+  `coach.toml`. `scheme_off_emphasis` marks each departure; acknowledge it
   with the reason or change the line.
 - **Line weeks.** `weeks = ["D"]` runs a line only in those rotation weeks: a heavy single once a
   rotation, or accessories that alternate. The rest of the session stays weekly and keeps its

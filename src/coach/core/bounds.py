@@ -187,7 +187,9 @@ class _Bounding:
     def _return_band(self, band: Band, days: int) -> None:
         cause = f"return {band.label}, {days} days off"
         if self.per_set:
-            self._lower("cut", tuple(self._band_load(band, load) for load in self.loads), cause)
+            cut = tuple(self._band_load(band, load) for load in self.loads)
+            if cut != self.loads:
+                self._lower("cut", cut, cause)
         else:
             self._return_band_load(band, days, cause)
         self._set_count(one_working_set_fewer(self.sets))
@@ -225,16 +227,20 @@ class _Bounding:
             rungs = cast(Sequence[float], self.context.line.scheme.params.get("rungs", ()))
             if rungs:
                 return rungs_back(rungs, base, band.rungs_back)
-        if self.order.assists(base.mode):
-            return base
-        return replace(base, amount=round(base.amount * band.load_factor, 4))
+        return self._cut_by(base, band.load_factor)
+
+    def _cut_by(self, load: Load, factor: float) -> Load:
+        """Assistance is never cut, and a band with no rack holds: there is no list to step down,
+        or an `exercise_ladder` rung names the band without saying which way it runs."""
+        band_without_rack = load.mode == "band" and self.context.rack is None
+        if band_without_rack or self.order.assists(load.mode):
+            return load
+        return replace(load, amount=round(load.amount * factor, 4))
 
     def _light_cut(self, light_week: PlanOverride) -> None:
         shape = light_shape(self.context.request.version.form.deload, light_week.params)
-        assisted = bool(self.loads) and self.order.assists(self.loads[0].mode)
-        if self.loads and shape.load_cut_pct and not assisted:
-            factor = 1 - shape.load_cut_pct / 100
-            cut = tuple(replace(load, amount=round(load.amount * factor, 4)) for load in self.loads)
+        cut = tuple(self._cut_by(load, 1 - shape.load_cut_pct / 100) for load in self.loads)
+        if cut != self.loads:
             self._lower("cut", cut, "light")
         self._set_count(cut_each_working_group(self.sets, shape.set_cut_pct))
         self.sets = close_rep_outs(self.sets)
