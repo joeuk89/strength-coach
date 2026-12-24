@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from coach.core.config import Units
 from coach.core.flag import Flag
 from coach.core.pages import PageNames
-from coach.core.progress import Progress
+from coach.core.progress import MilestoneRead, Progress
 from coach.core.registries.ledger import STALL_STEPS
 from coach.core.registries.program import MUSCLES
 from coach.core.registries.registry import title_of
@@ -87,7 +87,7 @@ def progress_page(
                         names.exercise(m.milestone.exercise),
                         target_text(m.milestone.target),
                         m.reached.isoformat() if m.reached else None,
-                        m.to_go if m.computable else "not computable",
+                        _milestone_to_go(m),
                     ]
                     for m in report.milestones
                 ],
@@ -192,6 +192,15 @@ def progress_page(
         ),
         section("Signals", bullets([_signal(s, names, pin) for s in report.signals])),
     )
+
+
+def _milestone_to_go(read: MilestoneRead) -> str:
+    if read.reason is None:
+        return cell(read.to_go)
+    text = f"not computable: {read.reason.message}"
+    if read.last is None:
+        return text
+    return f"{text}. Last computed on {read.last.date}: {cell(read.last.to_go)} to go"
 
 
 def _stall_steps(report: Progress, names: PageNames) -> str:

@@ -7,6 +7,7 @@ from support.clock import FixedClock
 from support.closed_weeks import a_check_in, a_planned_squat_week, closed_through, monday
 from support.kit_fixtures import kit_files, split_hardware_tables
 from support.ladders import a_ladder_program, logged
+from support.ledger import a_weigh_in
 from support.pages import the_pages
 from support.plans import (
     SQUAT_LINE,
@@ -468,7 +469,25 @@ def test_the_progress_page_shows_each_milestone_target_by_its_kinds_display_name
     rows = the_pages(two_closed_blocks(thursday_pull_ups=True))["pages/progress.md"].splitlines()
 
     assert "| Bench Press (Barbell) | load for reps: 110 × 5 | – | load 10 |" in rows
-    assert "| Bench Press (Barbell) | bodyweight multiple: 0.75 | – | not computable |" in rows
+    assert (
+        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | – | not computable: "
+        "0 weigh-ins in the 14 days to 2026-12-07; two are needed |"
+    ) in rows
+
+
+def test_the_progress_page_shows_a_milestones_last_figure_as_a_past_one() -> None:
+    conn = two_closed_blocks()
+    a_weigh_in(conn, "2026-11-01", 80.0, id_="wi-1")
+    a_weigh_in(conn, "2026-11-02", 80.0, id_="wi-2")
+
+    rows = the_pages(conn)["pages/progress.md"].splitlines()
+
+    # 100 lb for 5 at RPE 8 is an e1RM of 123.33 lb, 0.7 times 80 kg.
+    assert (
+        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | – | not computable: "
+        "0 weigh-ins in the 14 days to 2026-12-07; two are needed. "
+        "Last computed on 2026-11-09: multiple 0.05 to go |"
+    ) in rows
 
 
 def test_the_progress_page_dates_the_closed_block_without_its_id() -> None:

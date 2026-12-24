@@ -50,8 +50,20 @@ move agreed for when a target is reached is a next step (**Next steps**).
 
 **Reached** is derived: the first Exposure whose e1RM (or logged load for reps) meets the
 target, with its date. Never stored. The progress report shows it as a figure; there is no
-`milestone_reached` code (`week.md`). With fewer than two weigh-ins in the 14 days before an exposure, a
-bodyweight multiple is "not computable" and shown as such (two weigh-ins is opinion).
+`milestone_reached` code (`week.md`).
+
+An unreached milestone the engine cannot measure is "not computable" and shown as such, with the
+first `reason` that applies, a code and a message holding the facts:
+
+| `reason` | When |
+| --- | --- |
+| `no_history` | no working set of the exercise is logged |
+| `no_e1rm` | a bodyweight multiple: the latest exposure gives no e1RM; an `e1rm` target: no exposure gives one |
+| `not_enough_weigh_ins` | a bodyweight multiple: fewer than two weigh-ins in the 14 days up to the latest exposure (two weigh-ins is opinion) |
+
+Where an earlier exposure could be measured, `last` gives what was left to go on the newest such
+exposure, with its date. It is a past figure and never stands in for the distance to go. A next step
+on a load target with nothing to measure still has the whole load to go (**Next steps**).
 
 ### Emphasis
 
@@ -265,7 +277,7 @@ Compact summary by default; `--full` adds per-line history.
 | --- | --- |
 | Priority lifts | per lift: e1RM now, change over the closed block and over the last three, best load for reps, the scheme, stall streak and resets under the current scheme, cadence signal if any. The scheme, the date it took over, the stall streak and resets all read the lift's first line in a session that is not a `practice`; an `exercise_ladder` line's stall streak reads its standing rung's exercise. A lift on two such lines shows the first one's resets, per lift, under the current scheme. A lift only on a `practice` line shows no scheme, and a stall streak and resets of 0 |
 | Stalls | on a priority lift with a stall open, `stall`: the day it opened, its state, the stall steps taken in it and the one that comes next with the day it is due from; and `stall_steps`, every stall step taken, on any lift and in any stall, with its date and reason (**Stall steps**) |
-| Milestones | per milestone: distance (load, reps or ×BW to go) or the date reached |
+| Milestones | per milestone: distance (load, reps or ×BW to go), the date reached, or why it is not computable with the last figure that was |
 | Next steps | per open next step: what it waits for, the first day its condition was met with the value that met it, or how far it has to go, or why the engine cannot tell |
 | Ladders | per `exercise_ladder` line (ADR 0023): the standing rung, the exposures toward its criterion that count on it (from the day after its `ladder_rung` Decision, or from adoption on the first rung, `prescription.md`), whether it is met and whether an acknowledgement holds the offer (`held`); the same rows as the check-in card's Ladders field |
 | Dose | per muscle and per priority lift: hard sets achieved against target, by week of the block |

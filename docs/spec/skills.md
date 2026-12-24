@@ -298,6 +298,7 @@ and every session the athlete does not control (coach-led, a sport, a class) wit
 what it trains. Ask only what is missing: the lifts they want to feel first, exercises they
 refuse or love, and for a revision what the last block taught them that the report cannot show.
 One message; follow up only for a gap that blocks the design.
+On a milestone's `not_enough_weigh_ins`, ask for a weigh-in.
 
 ## Judge
 - **The split.** Fit the week to the days the athlete has, never the reverse. Each muscle

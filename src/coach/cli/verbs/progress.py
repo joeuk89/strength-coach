@@ -99,7 +99,7 @@ DECLARATION = Declaration(
         "the best set, the stall streak and resets under the current scheme and any cadence "
         "signal, and on a stalled one whether it is flat, falling or holding and the stall step "
         "that comes next; every stall step taken, with its date and reason; each milestone's "
-        "reached date or what is to go; each open next step with the "
+        "reached date, what is to go or why that is not computable; each open next step with the "
         "day its condition was first met or what is to go; each ladder line's standing "
         "rung, its exposures toward the criterion and whether it is met; hard sets by muscle and "
         "priority lift for each week of the closed Block against target; core adherence and "
@@ -181,8 +181,29 @@ DECLARATION = Declaration(
                         "target": {"type": "object"},
                         "reached": {"type": ["string", "null"], "format": "date"},
                         "to_go": {
-                            "description": "load, reps or multiple to go; null once reached",
+                            "description": "load, reps or multiple to go; null once reached; "
+                            "`not computable` with a reason",
                             "type": ["object", "string", "null"],
+                        },
+                        "reason": {
+                            "description": "why it is not computable, or null",
+                            "type": ["object", "null"],
+                            "properties": {
+                                "code": {
+                                    "enum": ["no_history", "no_e1rm", "not_enough_weigh_ins"],
+                                },
+                                "message": {"type": "string"},
+                            },
+                        },
+                        "last": {
+                            "description": "on one not computable, what was left to go on the "
+                            "newest exposure it could be computed on: a past figure, never "
+                            "today's; null where there is none",
+                            "type": ["object", "null"],
+                            "properties": {
+                                "to_go": {"type": "object"},
+                                "date": {"type": "string", "format": "date"},
+                            },
                         },
                     },
                 },
