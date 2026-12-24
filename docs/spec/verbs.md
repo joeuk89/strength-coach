@@ -45,7 +45,7 @@ printed before its JSON, and the rest asked the six questions the `query` views 
 | `goal adopt <draft> [--dry-run]` | store write | the Goal, and a Phase opened or closed in the same file (`goals.md`) |
 | `progress` | store write (the pull) | the progress view (`goals.md`) |
 | `query <view> [params]` | read | one of the eight read views below |
-| `publish [--dry-run]` | Writing verb (git) | export, pages, the athlete-authored files (`coach.toml`, `profile.md`, `kit/`), one commit (ADR 0001, 0012, 0021) |
+| `publish [--dry-run]` | Writing verb (git) | export, pages, the athlete-authored files (`coach.toml`, `profile.md`, `kit/`), one commit (ADR 0001, 0012, 0021), then a push of the branch to its upstream ("The push") |
 | `upgrade [--dry-run]` | Writing verb (git) | migrate, export, bump the pin, regenerate, commit (ADR 0007) |
 | `init [--dry-run] [--pin <X.Y.Z>]` | Writing verb (git) | create an instance (`instance.md`), then the full pull when Hevy is on and a key is set |
 | `report <draft> [--dry-run]` | Writing verb (github) | file a bug or a Gap on the engine's issue tracker, the engine's footer and labels added (`voice.md`, "Reporting") |
@@ -59,7 +59,8 @@ kind raises a permission prompt: the athlete's yes in the conversation is the ap
 (ADR 0006). The five Writing verbs are `plan apply` (`hevy`), `publish`, `upgrade` and `init`
 (`git`), and `report` (`github`). Every one declares `--dry-run`, which is what the agent tells
 the athlete from: `plan apply` the Hevy actions and the hash (ADR 0006), `publish` the files it
-would write, the athlete-authored files it would commit and the export row counts per table,
+would write, the athlete-authored files it would commit, the export row counts per table and
+whether it would push,
 `upgrade` the migrations it would run and the files it would regenerate, `init` the tree it would
 write, `report` the repo, title, labels and the whole issue body. A Writing verb's dry run
 touches no file.
@@ -92,6 +93,23 @@ store was rebuilt first), and `import`'s standing warnings ride in its `warnings
 `query` and `program show` do not pull: the SessionStart hook runs `status`, and the others read
 records rather than derive from workouts. Not a skill step, since a skill never orders commands
 (`skills.md`), and not a hook.
+
+**The push.** After its commit, `publish` pushes the current branch to its configured upstream;
+there is no flag or config key. `push` in the result says what happened:
+
+| `push` | When |
+| --- | --- |
+| `pushed` | the upstream now holds every commit, those an earlier run left behind included, even when this run made none |
+| `up_to_date` | no commit was made and the upstream lacked none; nothing is sent |
+| `no_remote` | the repository has no remote; the commit stands |
+| `no_upstream` | there is a remote, but the branch tracks none of its branches; the commit stands |
+| `failed` | the push was refused, unreachable or timed out; the commit stands, the exit class is 0 and the warning `remote_behind` says why (`validation.md`) |
+
+The push never forces, pulls or merges. It never waits for a password or a host key: a remote
+that asks for one fails. It gives up after 60 seconds. `publish --dry-run` pushes nothing and
+gives the `push` a real run would report if its push works, so `pushed` there means it would
+push. The dry run and `status` count unpushed commits from local git, with no network call, so
+both know the upstream as of the last push or fetch.
 
 Not leaves, and why:
 
@@ -171,7 +189,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 
 | Leaf | Default `result` |
 | --- | --- |
-| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due, its derived tier and the `reasons` it is deep; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
+| `status` | in order: engine version against the pin; Hevy on or off, age of the last import, workouts stored (Hevy and manual counts); store schema version; each plate-pool location's kit tables, current or stale against its inventory (`kit_tables_stale`, ADR 0021); plan in force (week, approved date, hash, routines verified or `unverified` against the newest approved WeekPlan, which it names: next week's once `plan apply` has pushed it); the rotation's week and position; program version in force; the current Goal (id, kind, priority lifts) and the open Phase (id, kind, `until`); Block (hard weeks against the ceiling, light week or deload pending); check-in due, its derived tier and the `reasons` it is deep; open niggles and due follow-ups as counts with ids; Decisions in force as counts by kind with ids; current Observations as a count with ids; the outside-plan warnings standing (`validation.md`), `plan_behind_program` among them while this week's plan in force was approved under an older version and no plan for next week was approved under the version in force; whether the export is behind the store, or the store behind the export (`store_behind_export`, `schema.md`); `unpushed`, the number of commits the upstream lacks, null with no upstream ("The push"). No prose line. The cutover acceptance check reads this summary and nothing else (`cutover.md`) |
 | `schema` | the declaration(s), or the registry rows. A Draft verb's declaration carries `draft`: the Draft `kind` (`program`, `plan`, `ledger`, `check-in`, `goal`, `report`), a JSON Schema 2020-12 `schema` of the TOML file recorded from the verb's own parser, and one minimal `example` the parser accepts. The verb-less listing keeps only the Draft `kind` in each Draft verb's row, never the schema or example. `query --draft` reads a plan Draft too and points to `schema plan apply` for its shape. With `--registry`, a registry whose rows need a pointer carries a `note`: `errors` names `--registry flags` for the codes a Draft violation is refused with |
 | `import` | whether the store was rebuilt from the export first (`rebuilt`, with the manifest's schema version); workouts new, versioned, gone, back, window |
 | `checkin open` | the card (`check-in.md`), derived tier, window, `pull`; the outside-plan codes it reports in `warnings[]` (`week.md`) |
@@ -189,7 +207,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 | `goal adopt --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `progress` | `goals.md`'s view: per priority lift e1RM trend, cadence signal and open stall, the stall steps taken, milestones, open next steps, Phase status, Block, `pull` |
 | `query` | `rows[]`, `count`, `truncated` |
-| `publish` | commit hash, files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
+| `publish` | commit hash, `push` ("The push"), files written and deleted, export rows per table; with `--dry-run` the same with no commit hash |
 | `upgrade`, `init` | ADR 0007 and `instance.md`, and `init`'s `pull`; with `--dry-run`, the migrations and files `upgrade` would touch, the tree `init` would write |
 | `report --dry-run` | repo, title, labels, the whole body as it will be sent, and `similar[]` (open `bug` or `enhancement` issues sharing two or more title words, as `{number, title, url}`, or null with a warning when GitHub cannot be read) |
 | `report` | `{number, url, labels}` of the filed issue |
@@ -291,7 +309,7 @@ Verbs without a Draft:
 | Leaf | Second call |
 | --- | --- |
 | `import` | no new versions, no-op counts of zero |
-| `publish` | nothing to export and no page changed: no commit, `ok` |
+| `publish` | nothing to export and no page changed: no commit, `ok`; commits the upstream lacks are still pushed |
 | `plan draft`, `program show --draft` | `ok` with the same path when the file equals what it would write; the next `-n` suffix when it differs (above); `plan draft --refresh` rewrites the file it names, the same bytes again on an unchanged store |
 | `upgrade` | pin already at the engine version: no-op |
 | `init` | an instance already exists: exit 5, `instance_exists` |

@@ -292,6 +292,7 @@ A week is **closed** when a `current` Check-in's window covers its Sunday.
 | --- | --- |
 | `checkin open` | `phase_trend_off`, `phase_condition_met`, `followup_due`, `followup_condition_met`, `niggle_unconstrained`, `cadence_slow`, `cadence_fast`, `training_max_unused`, `activity_cap_exceeded`, `run_spike`, `session_near_empty`, `session_runs_over` |
 | `import`, and every verb that pulls first (`verbs.md`, "The pull") | `routine_drift`, `workout_reappeared`, `exercise_unmapped` |
-| `status` | `engine_pin_dev`, `generated_file_drift`, `plan_behind_program`, and every code standing |
+| `status` | `engine_pin_dev`, `generated_file_drift`, `remote_behind`, `plan_behind_program`, and every code standing |
+| `publish` | `remote_behind`, when its push fails |
 | `program adopt` | `plan_behind_program`, when the version it records leaves this week's plan in force behind |
 | `plan draft` | `frozen_load_off_rack` (ADR 0021), `followup_condition_met`, and any of the above that bears on a line (`validation.md`) |

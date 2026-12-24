@@ -85,6 +85,7 @@ def test_status_keys_follow_the_order_where_we_stand_is_read_in(instance: Path) 
         "decisions",
         "observations",
         "export",
+        "unpushed",
     ]
 
 

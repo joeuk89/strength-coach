@@ -211,6 +211,7 @@ verbs:
 | `session_runs_over` | `checkin open` | a version changing the session's lines or `minutes`, or the session back inside its `minutes` (`week.md`, "A session running over") |
 | `engine_pin_dev` (ADR 0007) | `status` | `coach upgrade` on a release build, the only writer of `[engine]`; `init` refuses to write a `.dev` pin (`verbs.md`) |
 | `generated_file_drift` (ADR 0007, 0013) | `status` | `coach upgrade` regenerating the file |
+| `remote_behind` | `publish` when its push fails, and `status` while the upstream lacks a commit (`verbs.md`, "The push") | the next `publish` whose push works |
 | `plan_behind_program` | `status`, and the `program adopt` whose version creates it (its dry run included) | a superseding WeekPlan for the week through `plan apply`, or next week's WeekPlan approved under the version in force; it reads only the current week, so it also ends with the week |
 
 A milestone reached is a `progress` figure, not a code (`goals.md`), so nothing here can only
@@ -358,6 +359,7 @@ a pin, or a number this framework chose, which `research-notes.md` lists as opin
 | `niggle_unconstrained` | instance | niggle id, opened | `null` |
 | `engine_pin_dev` | instance | pinned version, running version | `null` |
 | `generated_file_drift` | instance | file (`CLAUDE.md` or `.claude/settings.json`), engine version that generated it | `null` |
+| `remote_behind` | instance | number of unpushed commits, why the push failed (`null` from `status`, which tries none) | `null` |
 | `frozen_load_off_rack` | session | week, line, frozen load, location | `null` |
 | `cadence_slow` | exercise | scheme, the scheme's metric (resets, stall streak or e1RM slope), blocks, `may_schemes`, `may`, `never` (the per-scheme condition and the switching table's row, `goals.md`) | rn:training-level §2 |
 | `cadence_fast` | exercise | scheme, the scheme's metric (exposures at top of range, or exposures the one-row cap bound), `may_schemes`, `may`, `never`; raised only on `double_progression` and `top_backoff` | rn:training-level §2 |
