@@ -14,7 +14,7 @@ from support.pages import the_pages
 from support.plans import a_squat_program
 from support.program_drafts import a_ladder_line, a_rung
 
-from coach.core.check_in_card import ladder_row
+from coach.core.progress_facts import ladder_row
 from coach.services.progress import progress
 from coach.services.record import record
 from coach.store.connection import Connection

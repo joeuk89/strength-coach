@@ -35,10 +35,12 @@ def test_one_closing_week_gives_the_card_its_fields_in_order_with_the_empty_ones
         "readiness",
         "sleep",
         "weight_phase",
+        "long_view",
     ]
     assert field_of(card, "header").facts == {
         "window": {"start": "2026-11-02", "end": "2026-11-08"},
         "tier": "light",
+        "reasons": [],
         "catch_up": False,
         "plan_in_force": "wp-2026-11-02",
     }
@@ -114,7 +116,13 @@ text = "the knee felt fine on stairs"
 
     card = opened(conn)
 
-    assert [f.name for f in card.fields][-4:] == ["activities", "niggles", "follow_ups", "notes"]
+    assert [f.name for f in card.fields][-5:] == [
+        "activities",
+        "niggles",
+        "follow_ups",
+        "notes",
+        "long_view",
+    ]
     assert field_of(card, "notes").facts == {
         "notes": [{"date": "2026-11-06", "text": "the knee felt fine on stairs", "about": None}]
     }

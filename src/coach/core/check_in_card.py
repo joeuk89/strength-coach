@@ -1,4 +1,4 @@
-"""The check-in card: sixteen fields in a fixed order, each prefilled from the store and asking
+"""The check-in card: seventeen fields in a fixed order, each prefilled from the store and asking
 only what the store cannot know; a field with nothing to say is dropped (docs/spec/check-in.md,
 "Views")."""
 
@@ -6,7 +6,7 @@ import datetime
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from coach.core.check_in import Window
+from coach.core.check_in import DeepReason, Window
 from coach.core.closed_week.adherence import Adherence
 from coach.core.closed_week.against import LineAgainst, TargetSet
 from coach.core.closed_week.dose import lift_trailing_mean, trailing_mean
@@ -33,6 +33,9 @@ from coach.core.lift_doubts import (
     lift_doubts,
 )
 from coach.core.phase_trend import RATE_UNITS
+from coach.core.progress import Progress
+from coach.core.progress_facts import ladder_row, progress_facts
+from coach.core.stall import Stall
 
 FIELDS = (
     "header",
@@ -50,6 +53,7 @@ FIELDS = (
     "niggles",
     "follow_ups",
     "notes",
+    "long_view",
     "deep_tier",
 )
 FIGURE_PRECISION = 2
@@ -95,12 +99,15 @@ def assemble(found: Iterable[CardField | None]) -> tuple[CardField, ...]:
     return tuple(by_name[name] for name in FIELDS if name in by_name)
 
 
-def header(window: Window, tier: str, plan_in_force: str | None) -> CardField:
+def header(
+    window: Window, tier: str, reasons: Sequence[DeepReason], plan_in_force: str | None
+) -> CardField:
     return CardField(
         "header",
         {
             "window": {"start": window.start.isoformat(), "end": window.end.isoformat()},
             "tier": tier,
+            "reasons": [r.describe() for r in reasons],
             "catch_up": window.catch_up,
             "plan_in_force": plan_in_force,
         },
@@ -525,23 +532,6 @@ def ladders(reads: Sequence[LadderRead]) -> CardField | None:
     return CardField("ladders", {"rows": rows}, asks)
 
 
-def ladder_row(read: LadderRead) -> Facts:
-    return {
-        "session": read.line.session_id,
-        "line": read.line.exercise,
-        "rung": read.rung,
-        "exercise": read.exercise,
-        "rungs": read.rungs,
-        "exposures": read.exposures,
-        "needed": read.needed,
-        "met": read.met,
-        "held": read.held,
-        "next": read.next,
-        "label": read.label,
-        "next_label": read.next_label,
-    }
-
-
 def readiness(previous: str | None) -> CardField:
     return CardField("readiness", {"previous": previous}, (Ask("readiness"),))
 
@@ -580,6 +570,7 @@ class PhaseRead:
     target_rate: float
     observed_rate: float | None
     until: Facts
+    met: bool
 
 
 def weight_phase(
@@ -591,15 +582,19 @@ def weight_phase(
         "units": units,
     }
     if phase is not None:
-        facts["phase"] = {
-            "id": phase.id,
-            "kind": phase.kind,
-            "target_rate": phase.target_rate,
-            "observed_rate": phase.observed_rate,
-            "rate_units": RATE_UNITS,
-            "until": phase.until,
-        }
+        facts["phase"] = _phase_row(phase)
     return CardField("weight_phase", facts, () if weigh_ins else (Ask("weigh_in"),))
+
+
+def _phase_row(phase: PhaseRead) -> dict[str, object]:
+    return {
+        "id": phase.id,
+        "kind": phase.kind,
+        "target_rate": phase.target_rate,
+        "observed_rate": phase.observed_rate,
+        "rate_units": RATE_UNITS,
+        "until": phase.until,
+    }
 
 
 @dataclass(frozen=True)
@@ -709,18 +704,61 @@ def notes(reads: Sequence[NoteRead]) -> CardField | None:
     return CardField("notes", {"notes": rows})
 
 
+def long_view(
+    steps: Sequence[NextStep],
+    stalls: Mapping[str, Stall],
+    phase: PhaseRead | None,
+    *,
+    deep: bool,
+) -> CardField | None:
+    """The open next steps, the stalled priority lifts by exercise and the open Phase, asking only
+    where there is a decision to make. A deep card asks about each step under its follow-ups."""
+    facts: dict[str, object] = {}
+    asks: list[Ask] = []
+    if steps:
+        facts["next_steps"] = [step.describe() for step in steps]
+    if not deep:
+        asks += [Ask("disposition", f"follow_up:{s.id}") for s in steps if s.read.met is not None]
+    if stalls:
+        facts["stalls"] = [
+            {
+                "exercise": exercise,
+                "stall_streak": len(stall.streak),
+                "opened": stall.opened.isoformat(),
+            }
+            for exercise, stall in stalls.items()
+        ]
+    if phase is not None:
+        facts["phase"] = {**_phase_row(phase), "met": phase.met}
+        if phase.met or (deep and phase.until["kind"] == "coachs_call"):
+            asks.append(Ask("keep_or_close", f"phase:{phase.id}"))
+    return CardField("long_view", facts, tuple(asks)) if facts else None
+
+
 @dataclass(frozen=True)
 class DeepRead:
+    """`report` is `coach progress` on the card's date; a recorded check-in carries none."""
+
     misses_by_tag: Mapping[str, int] = field(default_factory=dict[str, int])
     observations: tuple[str, ...] = ()
+    report: Progress | None = None
 
 
 def deep_tier(read: DeepRead, *, tier: str) -> CardField | None:
     if tier != "deep":
         return None
+    facts: dict[str, object] = {
+        "misses_by_tag": dict(read.misses_by_tag),
+        "observations": list(read.observations),
+    }
+    if read.report is not None:
+        facts["progress"] = progress_facts(read.report)
+        facts["signals"] = [
+            {"exercise": s.scope.exercise_id, "signal": s.code} for s in read.report.signals
+        ]
     return CardField(
         "deep_tier",
-        {"misses_by_tag": dict(read.misses_by_tag), "observations": list(read.observations)},
+        facts,
         tuple(Ask("confirm_or_retire", f"observation:{o}") for o in read.observations),
     )
 

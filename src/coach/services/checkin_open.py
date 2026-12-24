@@ -4,11 +4,12 @@ check-in.md, "Views"; docs/spec/week.md, "Which verb reports which outside-plan 
 import datetime
 from collections import Counter
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import cast
 
 from coach.core import check_in_card as card
 from coach.core.activity_rules import QUALITY_CAP, run_spikes
-from coach.core.check_in import Window, check_in_window
+from coach.core.check_in import DeepReason, Window, check_in_window
 from coach.core.check_in_card import Card, CardField
 from coach.core.clock import Clock
 from coach.core.closed_week.adherence import adherence
@@ -20,9 +21,15 @@ from coach.core.exposure import Exposure, ExposureSet
 from coach.core.hevy_notes import HevyNotes
 from coach.core.lift_doubts import LoggedLine, logged_lines, unmatched_line
 from coach.core.load_order import LoadOrder
-from coach.core.phase_trend import fourteen_day_average, observed_rate
+from coach.core.phase_trend import (
+    WeighIns,
+    fourteen_day_average,
+    observed_rate,
+    phase_condition_met,
+)
 from coach.core.planned_week import DAYS_IN_WEEK, week_monday
 from coach.core.program.form import ProgramForm
+from coach.core.progress import Progress
 from coach.core.registries.program import COMPOUND_PATTERNS
 from coach.core.units import from_kg
 from coach.services.cadence import cadence_signals
@@ -31,8 +38,10 @@ from coach.services.closed_weeks import WeekLog
 from coach.services.fatigue import Fatigue
 from coach.services.hevy_notes import read_hevy_notes
 from coach.services.ladders import ladder_reads
+from coach.services.lift_stalls import open_stalls
 from coach.services.next_steps import next_steps
-from coach.services.status import check_in_due_on
+from coach.services.progress import progress
+from coach.services.status import check_in_due_on, deep_events
 from coach.store import (
     annotations,
     check_ins,
@@ -75,22 +84,58 @@ def checkin_open(
         first_plan_monday=week_plans.first_week(conn),
     )
 
-    def chosen(proposed: bool) -> str:
-        due = check_in_due_on(conn, on, cadence_days, light_week_proposed=proposed)
-        derived = "light" if window.catch_up else due.tier
-        return "deep" if tier == "deep" else derived
+    log = WeekLog(conn, units)
+    zone = clock.zone
+    steps = next_steps(
+        conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
+    )
+    stalls = open_stalls(conn, on=on, units=units, zone=zone, log=log)
+
+    def chosen(proposed: bool) -> _Tier:
+        due = check_in_due_on(
+            conn, on, cadence_days, deep_events(steps, stalls), light_week_proposed=proposed
+        )
+        if due.tier == "deep" and not window.catch_up:
+            return _Tier("deep", due.reasons)
+        return _Tier("deep", (DeepReason("asked_for"),)) if tier == "deep" else _Tier("light")
+
+    def review(chosen: str, phase: card.PhaseRead | None) -> _Review:
+        deep = chosen == "deep"
+        return _Review(
+            card.long_view(steps, stalls, phase, deep=deep),
+            progress(conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone)
+            if deep
+            else None,
+        )
 
     return _card(
         conn,
+        log,
         on,
         window,
         previous,
         readiness,
+        steps,
         chosen,
+        review,
         units=units,
         bodyweight_units=bodyweight_units,
-        zone=clock.zone,
+        zone=zone,
     )
+
+
+@dataclass(frozen=True)
+class _Tier:
+    name: str
+    reasons: tuple[DeepReason, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Review:
+    """What only an opening card shows of the whole program."""
+
+    long_view: CardField | None = None
+    report: Progress | None = None
 
 
 def record_card(
@@ -102,14 +147,21 @@ def record_card(
     zone: datetime.tzinfo,
 ) -> Card:
     """The card over a recorded Check-in's own window and tier, from the store as it stands now:
-    what its rendered record shows (check-in.md, "Views")."""
+    what its rendered record shows (check-in.md, "Views"). The long view and the progress report
+    read what is open now, so an old check-in's page carries neither."""
+    log = WeekLog(conn, units)
     return _card(
         conn,
+        log,
         row.date,
         row.window,
         check_ins.newest_current(conn, before=row.date),
         row.readiness,
-        lambda _: row.tier,
+        next_steps(
+            conn, on=row.date, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
+        ),
+        lambda _: _Tier(row.tier),
+        lambda _tier, _phase: _Review(),
         units=units,
         bodyweight_units=bodyweight_units,
         zone=zone,
@@ -118,37 +170,38 @@ def record_card(
 
 def _card(
     conn: Connection,
+    log: WeekLog,
     on: datetime.date,
     window: Window,
     previous: check_ins.StoredCheckIn | None,
     readiness: str | None,
-    tier_of: Callable[[bool], str],
+    steps: Sequence[NextStep],
+    tier_of: Callable[[bool], _Tier],
+    review_of: Callable[[str, card.PhaseRead | None], _Review],
     *,
     units: Units,
     bodyweight_units: Units,
     zone: datetime.tzinfo,
 ) -> Card:
-    log = WeekLog(conn, units)
     fatigue = Fatigue(conn, log)
     earlier = [r for r in fatigue.check_ins if r.date < on]
     windows = [*((r.window.start, r.window.end) for r in earlier), (window.start, window.end)]
     opened = fatigue.opened(window, readiness, windows)
     standing = fatigue.standing(before=on)
-    chosen = tier_of(opened.proposal.state == "propose")
+    tier = tier_of(opened.proposal.state == "propose")
+    chosen = tier.name
     closed = log.closed_by(windows)
     closing = [w for w in closed.weeks if window.start <= w.monday + WEEK - _DAY <= window.end]
     plan = week_plans.in_force(conn, week_monday(on).isoformat())
     version = programs.latest(conn)
     weighed = weigh_ins(conn)
     logged = activities(conn, log)
-    phase = phases.in_force(conn)
+    phase = _phase_read(conn, weighed, on, bodyweight_units)
+    review = review_of(chosen, phase)
     hevy_notes = read_hevy_notes(conn, units)
-    steps = next_steps(
-        conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
-    )
     session_reads = _session_reads(log, window, closing, hevy_notes)
     fields: list[CardField | None] = [
-        card.header(window, chosen, None if plan is None else str(plan["id"])),
+        card.header(window, chosen, tier.reasons, None if plan is None else str(plan["id"])),
         card.sessions(session_reads, _other_notes(log, window, session_reads, hevy_notes)),
         card.week_kind(closing),
         None
@@ -173,15 +226,7 @@ def _card(
             sum(1 for d in weighed if window.start <= d <= window.end),
             _in_units(fourteen_day_average(weighed, on), bodyweight_units),
             bodyweight_units,
-            None
-            if phase is None
-            else card.PhaseRead(
-                phase.id,
-                phase.kind,
-                phase.rate_pct_bw_per_week,
-                observed_rate(weighed, on),
-                {"kind": phase.until.kind, "value": _plain(phase.until.value)},
-            ),
+            phase,
         ),
         card.activities(
             [
@@ -198,7 +243,8 @@ def _card(
         card.niggles(_niggle_reads(conn)),
         card.follow_ups(_follow_up_reads(conn, steps), on=on, deep=chosen == "deep"),
         card.notes(_note_reads(conn, window)),
-        card.deep_tier(_deep_read(conn), tier=chosen),
+        review.long_view,
+        card.deep_tier(_deep_read(conn, review.report), tier=chosen),
     ]
     warnings = (
         *check_in_warnings(
@@ -400,7 +446,23 @@ def _note_reads(conn: Connection, window: Window) -> list[card.NoteRead]:
     return found
 
 
-def _deep_read(conn: Connection) -> card.DeepRead:
+def _phase_read(
+    conn: Connection, weighed: WeighIns, on: datetime.date, bodyweight_units: Units
+) -> card.PhaseRead | None:
+    phase = phases.in_force(conn)
+    if phase is None:
+        return None
+    return card.PhaseRead(
+        phase.id,
+        phase.kind,
+        phase.rate_pct_bw_per_week,
+        observed_rate(weighed, on),
+        {"kind": phase.until.kind, "value": _plain(phase.until.value)},
+        phase_condition_met(phase, weighed, on, units=bodyweight_units) is not None,
+    )
+
+
+def _deep_read(conn: Connection, report: Progress | None) -> card.DeepRead:
     """Misses by tag since the last deep check-in, and the open Observations."""
     since = check_ins.last_deep(conn)
     tags: Counter[str] = Counter()
@@ -410,7 +472,7 @@ def _deep_read(conn: Connection) -> card.DeepRead:
         day = str(row["target"]).partition(":")[2][:10]
         if since is None or day > since.isoformat():
             tags[str(row["because"])] += 1
-    return card.DeepRead(dict(sorted(tags.items())), tuple(observations.current(conn)))
+    return card.DeepRead(dict(sorted(tags.items())), tuple(observations.current(conn)), report)
 
 
 def _priority_lifts(conn: Connection) -> tuple[str, ...]:

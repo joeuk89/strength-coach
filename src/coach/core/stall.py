@@ -1,6 +1,7 @@
 """Stalls (docs/spec/prescription.md, "Stalls"): three consecutive ordinary exposures of a line
 with no gain on the scheme's metric."""
 
+import datetime
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -55,6 +56,29 @@ def stall_streak(line: Line, history: Sequence[Exposure]) -> tuple[Exposure, ...
         return ()
     first, *later = (metric(line, exposure) for exposure in streak)
     return streak if max(later) <= first else ()
+
+
+@dataclass(frozen=True)
+class Stall:
+    """An open `stall_streak`: its newest three exposures, oldest first, and the day the third
+    flat one opened it. Later flat exposures move the streak on and leave `opened` alone."""
+
+    streak: tuple[Exposure, ...]
+    opened: datetime.date
+
+
+def open_stall(line: Line, history: Sequence[Exposure]) -> Stall | None:
+    """`history` as `stall_streak` reads it."""
+    streak = stall_streak(line, history)
+    if not streak:
+        return None
+    first = streak
+    for newest in range(1, len(history)):
+        earlier = stall_streak(line, history[newest:])
+        if not earlier:
+            break
+        first = earlier
+    return Stall(streak, first[-1].date)
 
 
 def _missed(line: Line, exposure: Exposure) -> bool:

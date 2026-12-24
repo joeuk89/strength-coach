@@ -43,8 +43,13 @@ follow-up with a condition); on a `condition_met` ask, ask whether it is met.
   shapes next week's dose; one bad night does not. Record the short nights the card's Sleep ask
   names as `[[sleep_night]]` rows with their hours; a weekly average, when that is all the
   athlete has, goes in verbatim as an athlete note, never as a night.
-- **Phase.** When the card says the until condition is met or the trend is off, propose
-  closing or keeping it with the athlete; a new Phase opens in the record.
+- **Phase.** When the card says the until condition is met or the trend is off, or asks
+  `keep_or_close`, propose closing or keeping it with the athlete; a new Phase opens in the record.
+- **Long view.** At a light check-in it is for noticing, not for changing the program: mention
+  what bears on the week, ask only what it asks and leave the rest for the program review.
+- **Program review.** On a deep tier, say why from the header's `reasons`, then read the deep
+  tier's `progress` against the Goal and its `why`. End in one of two outcomes and state it in the
+  read: keep the program, or name the changes, which the `program` skill then makes.
 - **Ladders.** The card's Ladders field is the week's ask: a `met` (`rung_met` standing) or a
   manual rung's question. On the athlete's yes, record a `ladder_rung` Decision naming the next
   rung in the check-in record, reason `progress`; without one the rung stands. A `met` on the

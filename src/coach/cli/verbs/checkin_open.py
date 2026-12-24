@@ -11,8 +11,10 @@ from coach.cli.declaration import (
     Json,
     Outcome,
 )
+from coach.cli.deep_reasons import DEEP_REASONS_SCHEMA
 from coach.cli.instance import open_instance_store
 from coach.cli.pull import PULL_SCHEMA
+from coach.cli.verbs.progress import NEXT_STEP_SCHEMA
 from coach.core.check_in_card import Ask, CardField
 from coach.core.errors import Invalid
 from coach.core.phase_trend import RATE_UNITS
@@ -98,7 +100,8 @@ DECLARATION = Declaration(
         "triggers and the light-week proposal, adherence, dose, lifts, ladders (each "
         "exercise_ladder line's standing rung, its exposures toward the criterion, met, held and "
         "the manual-rung question), readiness, sleep, weight and Phase, activities, niggles, "
-        "follow-ups, notes and the deep tier, in that order, each "
+        "follow-ups, notes, the long view (open next steps, stalled priority lifts and the open "
+        "Phase) and the deep tier (with the `coach progress` report), in that order, each "
         "prefilled from the store with `asks` for what only the athlete knows; a field with "
         "nothing to say is left out. The outside-plan codes it owns come in warnings[]."
     ),
@@ -170,9 +173,45 @@ DECLARATION = Declaration(
                                 "required": ["ask"],
                             },
                         },
+                        "reasons": {**DEEP_REASONS_SCHEMA, "description": "header only: why deep"},
+                        "next_steps": {
+                            "type": "array",
+                            "description": "long_view only: as `progress` lists them",
+                            "items": NEXT_STEP_SCHEMA,
+                        },
+                        "stalls": {
+                            "type": "array",
+                            "description": "long_view only: each priority lift with a stall open",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "exercise": {"type": "string"},
+                                    "stall_streak": {"type": "integer"},
+                                    "opened": {"type": "string", "format": "date"},
+                                },
+                            },
+                        },
+                        "progress": {
+                            "type": "object",
+                            "description": "deep_tier only: what `progress` returns on the date",
+                        },
+                        "signals": {
+                            "type": "array",
+                            "description": "deep_tier only: the cadence signals `progress` raises",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "exercise": {"type": "string"},
+                                    "signal": {"enum": ["cadence_slow", "cadence_fast"]},
+                                },
+                            },
+                        },
                         "phase": {
                             "type": "object",
-                            "description": "weight_phase only, with an open Phase",
+                            "description": (
+                                "weight_phase and long_view, with an open Phase; `met` on "
+                                "long_view only"
+                            ),
                             "properties": {
                                 "id": {"type": "string"},
                                 "kind": {"type": "string"},
@@ -180,6 +219,7 @@ DECLARATION = Declaration(
                                 "observed_rate": {"type": ["number", "null"]},
                                 "rate_units": {"const": RATE_UNITS},
                                 "until": {"type": "object"},
+                                "met": {"type": "boolean"},
                             },
                         },
                     },
