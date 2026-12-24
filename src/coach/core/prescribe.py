@@ -385,6 +385,7 @@ class _Derivation:
             exercise_id=self.line.exercise,
             session_id=planned.session_id,
             on=planned.date,
+            scheduled_gap=self.scheduled_gap,
         )
         return found if return_band(days.days) is None else None
 
