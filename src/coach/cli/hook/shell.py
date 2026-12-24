@@ -29,6 +29,8 @@ class CoachCall:
     cwd: Path
     opaque: bool
     """True when a word is only known once the shell runs, such as `$HASH` or `$(cat f)`."""
+    runs: bool
+    """False when the command only takes `coach` as text or a path, such as `grep coach *.md`."""
 
 
 @dataclass(frozen=True)
@@ -48,9 +50,19 @@ RESERVED_WORDS = frozenset(
     | {"select", "function", "time", "{", "}", "!", "[[", "]]"}
 )
 INTERPRETER = re.compile(r"^(python[\d.]*|node|ruby|perl|php|deno|bun)$")
+TAKES_TEXT_OR_PATHS = frozenset(
+    {"[", "awk", "cat", "chmod", "chown", "cp", "diff", "du", "echo", "egrep", "fgrep", "grep"}
+    | {"head", "ls", "mkdir", "mv", "printf", "rg", "rm", "sed", "sort", "stat", "tail", "tar"}
+    | {"test", "touch", "tree", "wc", "which"}
+)
+"""Programs that never run their arguments. Any other may be a wrapper such as `timeout 5`."""
+FIND_RUNS = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
+GIT_RUNS = (frozenset({"bisect", "run"}), frozenset({"submodule", "foreach"}))
+TIME_OPTIONS = frozenset({"-p", "--"})
 PYTHON = re.compile(r"^python[\d.]*$")
 PYTHON_OPTIONS_WITH_VALUE = frozenset({"-X", "-W", "--check-hash-based-pycs"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=", re.S)
+BRACE_OR_WILDCARD = re.compile(r"[{*?\[]")
 FD_BEFORE_REDIRECT = re.compile(r"(?<![\w-])\d+(?=[<>])")
 SUBSTITUTED = "__coach_hook_substituted__"
 
@@ -103,7 +115,8 @@ def _command(
         if argv and os.path.basename(argv[0]) == "coach":
             continue
         if argv is not None:
-            yield CoachCall(tuple(argv), cwd, any(_opaque(word) for word in argv))
+            opaque = any(_opaque(word) for word in argv)
+            yield CoachCall(tuple(argv), cwd, opaque, _may_run_next(words[:position]))
             return
         if program in HTTP_CLIENTS or INTERPRETER.match(program):
             # The whole text, because a heredoc or a file written earlier in it can carry the URL.
@@ -118,8 +131,29 @@ def _command(
         yield Unreadable("the program it runs is only known when the shell runs it")
 
 
+def _may_run_next(before: list[str]) -> bool:
+    """False when the words `before` one show that it is text or a path, not a program."""
+    if not before:
+        return True
+    if before[1:2] == ["in"]:  # `for name in`, whose `for` is already stripped
+        return False
+    program = os.path.basename(before[0])
+    if program == "git":
+        return any(form <= set(before) for form in GIT_RUNS)
+    # An escaped `(` or `;` splits a `find`, so the rest of one starts with an option.
+    if program == "find" or (program.startswith("-") and program not in TIME_OPTIONS):
+        runs_at = [index for index, word in enumerate(before) if word in FIND_RUNS]
+        return bool(runs_at) and _may_run_next(before[runs_at[-1] + 1 :])
+    return program not in TAKES_TEXT_OR_PATHS
+
+
 def _opaque(word: str) -> bool:
     return "$" in word or SUBSTITUTED in word
+
+
+def may_expand(word: str) -> bool:
+    """True when the shell can turn `word` into another word."""
+    return _opaque(word) or bool(BRACE_OR_WILDCARD.search(word))
 
 
 def mentions(text: str) -> bool:

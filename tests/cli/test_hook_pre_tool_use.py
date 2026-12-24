@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 from support.hook import HASH, a_bash_call, clean_dry_run, run_hook
 
+from coach.cli.registry import declarations
+
 EVERY_MODE = [
     "default",
     "acceptEdits",
@@ -286,6 +288,106 @@ def test_a_program_or_hevy_url_known_only_when_the_shell_runs_is_denied(command:
     assert "cannot read" in run.reason
     assert "write it plainly" in run.reason
     assert run.dry_runs == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "V=publish; coach $V",
+        "coach plan $V x.toml",
+        "coach pub$X",
+        "coach plan app${X}",
+        "python -m coach $V",
+        "timeout 5 coach $V",
+        "bash -c 'coach $V'",
+        "coach $(echo publish)",
+        "coach `echo publish`",
+        "coach {publish,}",
+        "coach {plan,apply} x.toml",
+        "coach pub*",
+        "coach publis?",
+        "coach publis[h]",
+        "coach $V --help",
+        "coach --help $V",
+        "coach plan $V --dry-run",
+        "coach --dry-run $V",
+        "coach --fields x $V",
+        "coach --fields=x $V",
+        "coach --full $V",
+        "coach plan --last 5 $V",
+        "coach --$X",
+        "coach $X nonsense",
+        "time -p coach $V",
+        "find . -exec coach $V \\;",
+        "find . -name x -execdir timeout 5 coach $V \\;",
+        "find . -exec true \\; -ok coach $V \\;",
+        "git bisect run coach $V",
+        "git -C repo submodule --quiet foreach coach $V",
+        "for V in publish; do coach $V; done",
+    ],
+)
+def test_a_verb_known_only_when_the_shell_runs_is_denied_without_a_dry_run(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command), declarations=declarations)
+
+    assert run.decision == "deny"
+    assert "literal values" in run.reason
+    assert run.dry_runs == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "coach query $KIND",
+        "coach query {flags,lines}",
+        "coach program show $X",
+        "coach --fields x query $KIND",
+        "coach --fields $PATHS",
+        "coach --last $N status",
+        "coach nonsense",
+        "coach nonsense $X",
+        "coach plan nonsense $X",
+        "coach",
+        "coach plan",
+        "coach --help",
+        "grep coach *.md",
+        "ls src/coach $DIR",
+        "find src/coach -name '*.py'",
+        "find . -name coach -path '*x*'",
+        "find . \\( -name coach -o -name '*.py' \\)",
+        "find . -exec grep coach {} +",
+        "find . -exec true \\; -exec grep coach {} \\;",
+        "git diff src/coach '*.md'",
+        "git add src/coach $X",
+        "sed -n 1p coach *.md",
+        "awk 1 coach *.md",
+        "stat coach *",
+        "chmod 755 coach *",
+        "chown me coach *",
+        "du -sh ~/coach *",
+        "tree coach *",
+        "tar czf a.tgz coach *.md",
+        "touch coach *.md",
+        "sort coach *.md",
+        "test -e coach -o $X",
+        "[ -e coach -o $X ]",
+        "for d in src/coach tests/*; do ls $d; done",
+        "for d in tests src/coach docs/*; do ls $d; done",
+    ],
+)
+def test_a_command_whose_words_name_no_writing_verb_gets_no_answer(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command), declarations=declarations)
+
+    assert run.code == 0
+    assert run.stdout == ""
+    assert run.dry_runs == []
+
+
+@pytest.mark.parametrize("command", ["coach publish *.md", "coach publish {a,b}"])
+def test_a_pattern_in_the_arguments_of_a_writing_verb_still_reads_as_literal(command: str) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "does not parse" in run.reason
 
 
 HEVY_HOST_PATTERNS = [

@@ -3,11 +3,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-from coach.cli.argv import find_leaf, parse_options
+from coach.cli.argv import GLOBAL_OPTIONS, find_leaf, parse_options
 from coach.cli.declaration import Declaration
 from coach.cli.hook.hevy_host import HevyCall
 from coach.cli.hook.in_process import CoachRun
-from coach.cli.hook.shell import CoachCall, Finding, Unreadable, mentions, scan
+from coach.cli.hook.shell import CoachCall, Finding, Unreadable, may_expand, mentions, scan
 from coach.core.errors import Invalid
 from coach.core.hevy_api import HEVY_HOST, WORKOUTS_PATH
 
@@ -16,6 +16,7 @@ EXPECT = "--expect"
 HASH_FIELD = "write_plan_hash"
 INTERNAL_ERROR = "internal_error"
 FIELDS = "--fields"
+GLOBALS_WITH_VALUE = frozenset(option.name for option in GLOBAL_OPTIONS if option.takes_value)
 BASH = "Bash"
 
 
@@ -107,22 +108,21 @@ def _coach(found: CoachCall, declarations: Sequence[Declaration], dry_run: Coach
     try:
         declaration, tokens = find_leaf(found.words, declarations)
     except Invalid:
-        return None
-    if declaration is None or declaration.writes not in GATED_WRITES:
+        declaration, tokens = None, []
+    if declaration is None:
+        unknown = found.runs and _verb_unknown(found.words, declarations)
+        return _not_literal("coach") if unknown else None
+    if declaration.writes not in GATED_WRITES:
         return None
     label = f"coach {declaration.name}"
-    not_literal = (
-        f"{label} has a word that is only known when the shell runs it; "
-        "write the command out with literal values"
-    )
     try:
         options = parse_options(declaration, tokens)
     except Invalid as error:
-        return not_literal if found.opaque else f"{label} does not parse: {error.message}"
+        return _not_literal(label) if found.opaque else f"{label} does not parse: {error.message}"
     if options.help or options.args.get("dry_run") is True:
         return None
     if found.opaque:
-        return not_literal
+        return _not_literal(label)
     try:
         argv = [*declaration.name.split(), *_without_fields(tokens), "--dry-run"]
         envelope = dry_run(argv, found.cwd)
@@ -136,6 +136,32 @@ def _coach(found: CoachCall, declarations: Sequence[Declaration], dry_run: Coach
     if any(a.name == EXPECT for a in declaration.arguments):
         return _stale_expect(label, options.args.get("expect"), envelope["result"].get(HASH_FIELD))
     return None
+
+
+def _verb_unknown(words: Sequence[str], declarations: Sequence[Declaration]) -> bool:
+    """True when a word the shell can expand comes before the literal words settle the verb."""
+    verbs = [declaration.name.split() for declaration in declarations]
+    spelled: list[str] = []
+    rest = iter(words)
+    for word in rest:
+        option, has_inline, _ = word.partition("=")
+        if option.startswith("-") and not may_expand(option):
+            if option in GLOBALS_WITH_VALUE and not has_inline:
+                next(rest, None)
+            continue
+        if may_expand(word):
+            return True
+        spelled.append(word)
+        if spelled in verbs or not any(verb[: len(spelled)] == spelled for verb in verbs):
+            return False
+    return False
+
+
+def _not_literal(label: str) -> str:
+    return (
+        f"{label} has a word that is only known when the shell runs it; "
+        "write the command out with literal values"
+    )
 
 
 def _stale_expect(label: str, expected: object, current: object) -> str | None:
