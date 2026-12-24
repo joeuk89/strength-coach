@@ -147,7 +147,11 @@ DECLARATION = Declaration(
                                     "reps, rpe), the prescribed sets (reps, reps_top, rpe, "
                                     "load), on exposures_disagree each one's e1rm, and on "
                                     "rpe_missing and effort_missing each set's position and "
-                                    "seconds, the prescribed seconds and the repair target"
+                                    "seconds, the prescribed seconds and the repair target; a "
+                                    "skipped_line ask names in about the exercise a matched "
+                                    "session logged no set of, and in params the session, the "
+                                    "date, the prescribed sets and the exercises logged there "
+                                    "unprescribed"
                                 ),
                                 "properties": {
                                     "ask": {"type": "string"},
@@ -178,6 +182,11 @@ DECLARATION = Declaration(
                             },
                         },
                     },
+                    "description": (
+                        "a sessions core row and a lifts row carry notes, the athlete's Hevy "
+                        "notes word for word, where there are any; other_notes on sessions holds "
+                        "those with no such row"
+                    ),
                     "required": ["field", "asks"],
                 },
             },

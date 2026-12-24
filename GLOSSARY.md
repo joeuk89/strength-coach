@@ -379,6 +379,12 @@ A planned session whose week has ended with no match, no move and no cancellatio
 athlete said did not count (a near-empty session given a miss tag). Derived, never stored.
 _Avoid_: skipped session (an optional session skipped is not a miss)
 
+**Skipped line**:
+A prescribed line of a matched session with no working set logged for it.
+The check-in asks why, once per line, and the answer is an athlete note about the exercise.
+_Avoid_: missed line (a miss is a session, or a set short of its target), dropped line (which the
+plan took out)
+
 **Activity**:
 A logged non-lifting bout (a run, a class, a conditioning session's workout) with date, duration,
 RPE and whether it was quality work.
@@ -500,6 +506,11 @@ _Avoid_: limitation, missing feature, enhancement (the tracker's label, not the 
 Something the athlete said at a check-in, kept verbatim with the date and, when it is about one
 thing, a pointer to it. Surfaced where it is next useful, never classified by code.
 _Avoid_: free text, comment, feedback
+
+**Hevy note**:
+What the athlete typed in Hevy on an exercise or on a workout, shown verbatim and never
+interpreted by code. The text the plan pushed is not one until the athlete adds to it.
+_Avoid_: set note, athlete note (which is said at a check-in), routine note (which the plan writes)
 
 **Block**:
 A run of weeks under one hard-week ceiling, opened at a redesign or the week after one closed,

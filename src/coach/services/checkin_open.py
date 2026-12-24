@@ -16,6 +16,7 @@ from coach.core.closed_week.week import ClosedWeek
 from coach.core.config import DEFAULT_CHECKIN_CADENCE_DAYS, Units
 from coach.core.e1rm import e1rm
 from coach.core.exposure import Exposure
+from coach.core.hevy_notes import HevyNotes
 from coach.core.lift_doubts import LoggedLine, logged_lines, unmatched_line
 from coach.core.phase_trend import fourteen_day_average, observed_rate
 from coach.core.planned_week import DAYS_IN_WEEK, week_monday
@@ -25,6 +26,7 @@ from coach.services.cadence import cadence_signals
 from coach.services.check_in_warnings import activities, check_in_warnings, weigh_ins
 from coach.services.closed_weeks import WeekLog
 from coach.services.fatigue import Fatigue
+from coach.services.hevy_notes import read_hevy_notes
 from coach.services.ladders import ladder_reads
 from coach.services.status import check_in_due_on
 from coach.store import (
@@ -39,6 +41,7 @@ from coach.store import (
     phases,
     programs,
     week_plans,
+    workouts,
 )
 from coach.store.connection import Connection
 from coach.store.rows import Row
@@ -135,10 +138,11 @@ def _card(
     weighed = weigh_ins(conn)
     logged = activities(conn, log)
     phase = phases.in_force(conn)
-    session_reads = _session_reads(log, window, closing)
+    hevy_notes = read_hevy_notes(conn, units)
+    session_reads = _session_reads(log, window, closing, hevy_notes)
     fields: list[CardField | None] = [
         card.header(window, chosen, None if plan is None else str(plan["id"])),
-        card.sessions(session_reads),
+        card.sessions(session_reads, _other_notes(log, window, session_reads, hevy_notes)),
         card.week_kind(closing),
         None
         if version is None
@@ -151,7 +155,7 @@ def _card(
         None if version is None else card.adherence(adherence(closed.weeks, on)),
         card.dose(closing, closed.weeks),
         card.lifts(
-            _lift_reads(conn, log, window),
+            _lift_reads(conn, log, window, hevy_notes),
             emphasis=version.form.emphasis if version else "hypertrophy",
             lines=_logged_lines(log, window, session_reads),
         ),
@@ -197,20 +201,65 @@ def _card(
 
 
 def _session_reads(
-    log: WeekLog, window: Window, closing: Sequence[ClosedWeek]
+    log: WeekLog, window: Window, closing: Sequence[ClosedWeek], hevy_notes: HevyNotes
 ) -> list[card.SessionRead]:
     closes = {w.monday for w in closing}
     found: list[card.SessionRead] = []
     if not log.redesigns:
         return found
+    unmapped = _unmapped_titles(log.conn)
     monday = max(week_monday(window.start), week_monday(log.redesigns[0]))
     while monday <= window.end:
         for outcome in log.week(monday).sessions:
             if not window.start <= outcome.session.date <= window.end:
                 continue
-            found.append(card.SessionRead(outcome, monday in closes))
+            titles = dict.fromkeys(t for w in outcome.workout_ids for t in unmapped.get(w, ()))
+            notes = (hevy_notes.on_workout(w) for w in outcome.workout_ids)
+            found.append(
+                card.SessionRead(
+                    outcome,
+                    monday in closes,
+                    tuple(titles),
+                    tuple(note for note in notes if note is not None),
+                )
+            )
         monday += WEEK
     return found
+
+
+def _unmapped_titles(conn: Connection) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for logged in workouts.unmapped_sets(conn):
+        found.setdefault(logged.workout_id, []).append(logged.hevy_title or logged.hevy_template_id)
+    return found
+
+
+def _other_notes(
+    log: WeekLog, window: Window, reads: Sequence[card.SessionRead], hevy_notes: HevyNotes
+) -> list[card.NoteOn]:
+    """The window's Hevy notes with no core session's row or lift's row to sit beside."""
+    rowed = {w for r in reads if r.outcome.session.tier == "core" for w in r.outcome.workout_ids}
+    lifted = {(e.workout_id, e.exercise_id) for e in _trained(log, window)}
+    found: list[card.NoteOn] = []
+    for workout in log.workouts:
+        if not window.start <= workout.date <= window.end:
+            continue
+        match = log.match_of(workout.id)
+        session = None if match is None else match.session_id
+        note = hevy_notes.on_workout(workout.id)
+        if note is not None and workout.id not in rowed:
+            found.append(card.NoteOn(workout.date, session, note))
+        found += [
+            card.NoteOn(workout.date, session, text, exercise)
+            for exercise, text in hevy_notes.on_exercises(workout.id).items()
+            if (workout.id, exercise) not in lifted
+        ]
+    return found
+
+
+def _trained(log: WeekLog, window: Window) -> list[Exposure]:
+    """The window's exposures the Lifts rows read."""
+    return [e for e in log.exposures if window.start <= e.date <= window.end and e.working]
 
 
 def _logged_lines(
@@ -220,24 +269,28 @@ def _logged_lines(
     taken = {w for read in reads for w in read.outcome.workout_ids}
     return [
         *(line for read in reads for line in logged_lines(read.outcome)),
-        *(
-            unmatched_line(e)
-            for e in log.exposures
-            if window.start <= e.date <= window.end and e.working and e.workout_id not in taken
-        ),
+        *(unmatched_line(e) for e in _trained(log, window) if e.workout_id not in taken),
     ]
 
 
-def _lift_reads(conn: Connection, log: WeekLog, window: Window) -> list[card.LiftRead]:
+def _lift_reads(
+    conn: Connection, log: WeekLog, window: Window, hevy_notes: HevyNotes
+) -> list[card.LiftRead]:
     every = log.exposures
-    inside = [e for e in every if window.start <= e.date <= window.end and e.working]
+    inside = sorted(_trained(log, window), key=lambda e: e.date)
     patterns = {str(r["id"]): r["pattern"] for r in exercises.every(conn)}
     priority = _priority_lifts(conn)
     by_ref = {e.ref: e for e in every}
     counts = Counter(e.exercise_id for e in inside)
     latest: dict[str, Exposure] = {}
-    for exposure in sorted(inside, key=lambda e: e.date):
+    notes: dict[str, list[card.NoteOn]] = {}
+    for exposure in inside:
         latest[exposure.exercise_id] = exposure
+        note = hevy_notes.on_exercise(exposure.workout_id, exposure.exercise_id)
+        if note is not None:
+            notes.setdefault(exposure.exercise_id, []).append(
+                card.NoteOn(exposure.date, exposure.session_id, note)
+            )
     reads: list[card.LiftRead] = []
     for exercise_id, exposure in latest.items():
         top = max(exposure.working, key=lambda s: (s.load.amount if s.load else 0, s.reps or 0))
@@ -256,6 +309,7 @@ def _lift_reads(conn: Connection, log: WeekLog, window: Window) -> list[card.Lif
                 _source(exposure),
                 _source(by_ref[after.exposure]) if after else None,
                 counts[exercise_id],
+                tuple(notes.get(exercise_id, ())),
             )
         )
     return reads

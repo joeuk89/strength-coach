@@ -15,6 +15,7 @@ from coach.core.routine_projection import (
     RungKey,
     RungLabels,
     SessionRoutine,
+    exercise_notes,
     project_routine,
     row_in_routine,
     rung_labels,
@@ -77,21 +78,52 @@ def projection(
         for r in week_plans.prescriptions(conn, str(plan["id"]))
         if r["session_id"] == session_id and row_in_routine(r)
     ]
-    first = min(str(r["date"]) for r in rows)
     folders = {f.role: f.hevy_id for f in mirrors.folders(conn)}
     library = exercises.every(conn)
-    session = SessionRoutine(
-        title=facts.session.title,
-        folder_id=folders[folder_role(facts)],
-        week_line=f"Week of {plan['week']}, rotation week {plan['position']}",
-        authored=facts.session.lines,
-        lines=[_frozen(r) for r in rows if r["date"] == first],
-        names=_library_names(library),
+    session = _session_routine(
+        plan, rows, facts, folder_id=folders[folder_role(facts)], names=_library_names(library)
     )
     templates = {
         str(row["id"]): str(row["hevy_template_id"]) for row in library if row["hevy_template_id"]
     }
     return project_routine(session, templates, units)
+
+
+def _session_routine(
+    plan: Mapping[str, object],
+    rows: Sequence[Row],
+    facts: SessionFacts,
+    *,
+    folder_id: str,
+    names: Mapping[str, str],
+) -> SessionRoutine:
+    first = min(str(r["date"]) for r in rows)
+    return SessionRoutine(
+        title=facts.session.title,
+        folder_id=folder_id,
+        week_line=f"Week of {plan['week']}, rotation week {plan['position']}",
+        authored=facts.session.lines,
+        lines=[_frozen(r) for r in rows if r["date"] == first],
+        names=names,
+    )
+
+
+def pushed_notes(conn: Connection, units: Units) -> frozenset[str]:
+    """Every exercise note a WeekPlan projects. Superseded plans count, and so does every week: a
+    workout may start from the push before its week's plan, or from the next week's."""
+    names = _library_names(exercises.every(conn))
+    found: set[str] = set()
+    for plan in week_plans.every(conn):
+        facts = session_facts(conn, plan)
+        by_session: dict[str, list[Row]] = {}
+        for row in week_plans.prescriptions(conn, str(plan["id"])):
+            if row_in_routine(row):
+                by_session.setdefault(str(row["session_id"]), []).append(row)
+        for session_id, rows in by_session.items():
+            if session_id in facts:
+                routine = _session_routine(plan, rows, facts[session_id], folder_id="", names=names)
+                found.update(note.strip() for note in exercise_notes(routine, units))
+    return frozenset(found)
 
 
 def rung_naming(conn: Connection, units: Units) -> RungNaming:

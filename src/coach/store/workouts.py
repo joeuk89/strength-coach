@@ -47,6 +47,14 @@ class UnmappedSet:
     hevy_title: str | None
 
 
+@dataclass(frozen=True)
+class SetNote:
+    workout_id: str
+    hevy_template_id: str | None
+    hevy_title: str | None
+    note: str
+
+
 def insert(conn: Connection, workout: WorkoutRow, sets: Sequence[SetRow]) -> None:
     """One workout version and its logged sets."""
     conn.execute(f"INSERT INTO workout VALUES ({', '.join('?' * 14)})", astuple(workout))
@@ -78,6 +86,23 @@ def unmapped_sets(conn: Connection) -> list[UnmappedSet]:
         "ORDER BY w.date, w.id, s.position"
     ).fetchall()
     return [UnmappedSet(*row) for row in rows]
+
+
+def workout_notes(conn: Connection) -> dict[str, str]:
+    """The note on each current workout that carries one, by workout id."""
+    return dict(
+        conn.execute("SELECT id, notes FROM workout_current WHERE notes IS NOT NULL").fetchall()
+    )
+
+
+def set_notes(conn: Connection) -> list[SetNote]:
+    """Every note on a logged set of a current workout, warm-ups included, in workout order."""
+    rows = conn.execute(
+        "SELECT w.id, s.hevy_template_id, s.hevy_title, s.note FROM workout_current w "
+        "JOIN logged_set s ON s.workout_id = w.id AND s.workout_updated_at = w.updated_at "
+        "WHERE s.note IS NOT NULL ORDER BY w.date, w.id, s.position"
+    ).fetchall()
+    return [SetNote(*row) for row in rows]
 
 
 def latest(conn: Connection, *, current_only: bool) -> list[Row]:

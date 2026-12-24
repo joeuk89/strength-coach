@@ -69,6 +69,8 @@ def _field_text(field: CardField, names: PageNames) -> str:
     if field.name == "lifts":
         rows = cast(Sequence[Mapping[str, object]], facts["rows"])
         facts = {**facts, "rows": [_lift_row(r, names) for r in rows]}
+    if field.name == "sessions" and "other_notes" in facts:
+        facts = {**facts, "other_notes": _notes(facts["other_notes"], names)}
     return facts_text(facts, _shown(names))
 
 
@@ -78,10 +80,17 @@ def _lift_row(row: Mapping[str, object], names: PageNames) -> Mapping[str, objec
     top = cast(Mapping[str, object], row["top_set"])
     shown = {key: value for key, value in row.items() if key != "e1rm_from"}
     shown["top_set"] = {**top, "session": _session_name(top["session"], names)}
+    if "notes" in shown:
+        shown["notes"] = _notes(shown["notes"], names)
     if source is None or (source["date"], source["session"]) == (top["date"], top["session"]):
         return shown
     where = _session_name(source["session"], names) or "workout"
     return {**shown, "e1rm_from": f"{where} on {source['date']}"}
+
+
+def _notes(rows: object, names: PageNames) -> Sequence[Mapping[str, object]]:
+    notes = cast(Sequence[Mapping[str, object]], rows)
+    return [{**n, "session": _session_name(n["session"], names)} for n in notes]
 
 
 def _session_name(session: object, names: PageNames) -> str | None:

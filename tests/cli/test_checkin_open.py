@@ -7,6 +7,7 @@ from support.clock import FixedClock
 from support.goals import WORKED
 from support.history import a_logged_workout
 from support.instances import an_instance
+from support.pulled import a_pulled_workout, an_entry, lb_sets
 
 from coach.cli import app
 from coach.store import exercises
@@ -159,3 +160,25 @@ def test_a_card_field_with_fifteen_rows_returns_all_fifteen(instance: Path) -> N
 
     [field] = [f for f in card if f["field"] == "activities"]
     assert (len(field["rows"]), field["count"], field["truncated"]) == (15, 15, False)
+
+
+def test_a_note_typed_in_hevy_reaches_the_card_and_the_exposures_unchanged(instance: Path) -> None:
+    (instance / ".coach").mkdir()
+    with closing(open_store(instance / ".coach" / "coach.db")) as conn:
+        with conn:
+            seed_catalogue(conn)
+            exercises.update(conn, "bb_back_squat", {"hevy_template_id": "SQ-0001"})
+        squat = an_entry("SQ-0001", *lb_sets(3, 120, 8), note="Knee fine – 3rd set “easy”")
+        a_pulled_workout(conn, "h-1", "2026-10-30", squat, description="Slept 4 hours.")
+
+    card = coach("checkin", "open", "--date", "2026-10-30").envelope["result"]["card"]
+    [exposure] = coach("query", "exposures").envelope["result"]["rows"]
+
+    by_field = {f["field"]: f for f in card}
+    assert by_field["lifts"]["rows"][0]["notes"] == [
+        {"date": "2026-10-30", "session": None, "note": "Knee fine – 3rd set “easy”"}
+    ]
+    assert by_field["sessions"]["other_notes"] == [
+        {"date": "2026-10-30", "session": None, "exercise": None, "note": "Slept 4 hours."}
+    ]
+    assert exposure["note"] == "Knee fine – 3rd set “easy”"

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from coach.core.check_in import Window
 from coach.core.closed_week.adherence import Adherence
-from coach.core.closed_week.against import TargetSet
+from coach.core.closed_week.against import LineAgainst, TargetSet
 from coach.core.closed_week.dose import lift_trailing_mean, trailing_mean
 from coach.core.closed_week.sessions import SessionOutcome
 from coach.core.closed_week.week import ClosedWeek
@@ -108,10 +108,14 @@ def header(window: Window, tier: str, plan_in_force: str | None) -> CardField:
 @dataclass(frozen=True)
 class SessionRead:
     """One planned session as the card reads it; `closes` is whether this check-in closes its
-    week, which is what makes an untrained session a Miss rather than still to come."""
+    week, which is what makes an untrained session a Miss rather than still to come. `unmapped`
+    are the Hevy titles its workouts logged that no Exercise carries, `notes` its workouts' Hevy
+    notes."""
 
     outcome: SessionOutcome
     closes: bool
+    unmapped: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     @property
     def ref(self) -> str:
@@ -150,11 +154,41 @@ class SessionRead:
             rated = [w.session_rpe for w in workouts if w.session_rpe is not None]
         return round(sum(rated) / len(rated), 1) if rated else None
 
+    @property
+    def skipped(self) -> tuple[LineAgainst, ...]:
+        """The prescribed lines to ask about: none where the session has its own question, is
+        practice, or logged no exercise at all, as a workout entered with only its minutes."""
+        outcome = self.outcome
+        asked_already = self.state != "matched" or outcome.near_empty
+        if asked_already or outcome.session.kind == "practice":
+            return ()
+        if not self.unmapped and not any(line.logged for line in outcome.lines):
+            return ()
+        return tuple(line for line in outcome.lines if line.state == "not_logged")
 
-def sessions(reads: Sequence[SessionRead]) -> CardField | None:
+    @property
+    def unprescribed(self) -> tuple[str, ...]:
+        """The exercises logged and not prescribed, by Hevy title where the library has none."""
+        lines = self.outcome.lines
+        return (*(ln.exercise for ln in lines if ln.state == "not_prescribed"), *self.unmapped)
+
+
+@dataclass(frozen=True)
+class NoteOn:
+    """A Hevy note with the date and session of its workout; `exercise` is `None` on a workout's
+    own note, and a Hevy title where the library has no such exercise."""
+
+    date: datetime.date
+    session: str | None
+    text: str
+    exercise: str | None = None
+
+
+def sessions(reads: Sequence[SessionRead], other_notes: Sequence[NoteOn] = ()) -> CardField | None:
+    """`other_notes` are the window's Hevy notes with no session or lift row to sit beside."""
     core = [r for r in reads if r.outcome.session.tier == "core"]
     optional = [r for r in reads if r.outcome.session.tier != "core"]
-    if not core and not optional:
+    if not core and not optional and not other_notes:
         return None
     rows: list[Facts] = []
     asks: list[Ask] = []
@@ -164,11 +198,39 @@ def sessions(reads: Sequence[SessionRead]) -> CardField | None:
             asks.append(Ask("miss_tag", read.ref))
         if read.state == "matched" and read.session_rpe is None and not read.outcome.near_empty:
             asks.append(Ask("session_rpe", read.ref))
+    asks += [_skipped_ask(read, line) for read in reads for line in read.skipped]
     done = sum(1 for r in optional if r.outcome.trained)
-    return CardField(
-        "sessions",
-        {"core": rows, "optional": {"done": done, "planned": len(optional)}},
-        tuple(asks),
+    facts: dict[str, object] = {
+        "core": rows,
+        "optional": {"done": done, "planned": len(optional)},
+    }
+    if other_notes:
+        facts["other_notes"] = [
+            {
+                "date": n.date.isoformat(),
+                "session": n.session,
+                "exercise": n.exercise,
+                "note": n.text,
+            }
+            for n in other_notes
+        ]
+    return CardField("sessions", facts, tuple(asks))
+
+
+def _skipped_ask(read: SessionRead, line: LineAgainst) -> Ask:
+    """Why the line was skipped: `about` is what the athlete note that answers it is about."""
+    return Ask(
+        "skipped_line",
+        f"exercise:{line.exercise}",
+        params={
+            "session": read.outcome.session.session_id,
+            "date": read.outcome.workouts[0].date.isoformat(),
+            "prescribed": [
+                _prescribed_row(t) | ({} if t.seconds is None else {"seconds": t.seconds})
+                for t in line.targets
+            ],
+            "unprescribed": list(read.unprescribed),
+        },
     )
 
 
@@ -196,6 +258,8 @@ def _session_row(read: SessionRead) -> Facts:
             "effort_off": against.effort_off,
             "rpe_missing": against.rpe_missing,
         }
+    if read.notes:
+        row["notes"] = list(read.notes)
     return row
 
 
@@ -293,7 +357,7 @@ class LiftRead:
     """A lift trained in the window: its last top set and its e1RM before and after the window,
     in athlete units, with the exposure each was read from and how many exposures of the lift
     the window holds. A timed lift adds the seconds of each working set of that exposure and
-    the seconds its line prescribed."""
+    the seconds its line prescribed. `notes` are the Hevy notes on its exposures in the window."""
 
     exercise_id: str
     priority: bool
@@ -306,6 +370,7 @@ class LiftRead:
     top_from: ExposureSource | None = None
     e1rm_from: ExposureSource | None = None
     exposures: int = 1
+    notes: tuple[NoteOn, ...] = ()
 
     @property
     def timed(self) -> bool:
@@ -415,6 +480,10 @@ def _lift_row(read: LiftRead, under_authored: Sequence[Facts]) -> Facts:
         row["prescribed_seconds"] = read.prescribed_seconds
     if under_authored:
         row["under_authored_rpe"] = list(under_authored)
+    if read.notes:
+        row["notes"] = [
+            {"date": n.date.isoformat(), "session": n.session, "note": n.text} for n in read.notes
+        ]
     return row
 
 
