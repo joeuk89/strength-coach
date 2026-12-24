@@ -63,6 +63,16 @@ rate_pct_bw_per_week = -0.5
 until = { kind = "bodyweight_at_or_below", value = 80 }
 because = "lean out"
 """
+CLOSE = '\n[phase]\nclose = true\nbecause = "done"\n'
+BENCHED = """
+[[workout]]
+date = 2026-10-28
+
+[[workout.sets]]
+exercise = "bb_bench_press"
+reps = 5
+"""
+NEW_TEMPLATE = '\n[[exercise]]\nid = "bb_bench_press"\nhevy_template_id = "NEW1"\n'
 EVERY_KIND = (
     PHASE
     + KNEE
@@ -485,13 +495,45 @@ because = "fatigue"
 def test_a_phase_close_is_carried() -> None:
     conn = a_store()
     run(conn, a_file(PHASE))
-    close = '\n[phase]\nclose = true\nbecause = "done"\n'
-    run(conn, a_file(close, date="2026-11-08"))
+    run(conn, a_file(CLOSE, date="2026-11-08"))
 
-    second = run(conn, a_file(close, date="2026-11-08", read="again"))
+    second = run(conn, a_file(CLOSE, date="2026-11-08", read="again"))
 
     assert (second.phase_closed, second.carried) == (None, {"phase": ["ph-0001"]})
     assert conn.execute("SELECT closed_by FROM phase").fetchall() == [("check_in:ci-2026-11-08",)]
+
+
+def test_a_version_that_goes_back_to_a_close_closes_the_phase_opened_between() -> None:
+    conn = a_store()
+    run(conn, a_file(PHASE))
+    close = a_file(CLOSE, date="2026-11-08")
+    run(conn, close)
+    run(conn, a_file(PHASE.replace("80", "79"), date="2026-11-08"))
+    again = a_file(CLOSE, date="2026-11-08", read="again")
+
+    third = run(conn, again)
+    replayed = run(conn, again)
+    fourth = run(conn, a_file(CLOSE, date="2026-11-08", read="fourth"))
+
+    assert (third.phase_closed, third.carried) == ("ph-0002", {})
+    assert replayed == replace(third, no_op=True)
+    assert (fourth.phase_closed, fourth.carried) == (None, {"phase": ["ph-0002"]})
+    assert conn.execute("SELECT id FROM phase WHERE closed IS NULL").fetchall() == []
+
+
+def test_a_carried_close_is_still_reported_after_a_later_check_in_opens_a_phase() -> None:
+    conn = a_store()
+    run(conn, a_file(PHASE))
+    run(conn, a_file(CLOSE, date="2026-11-08"))
+    changed = a_file(CLOSE, date="2026-11-08", read="again")
+    second = run(conn, changed)
+    nov_15 = NOV_1 + datetime.timedelta(days=14)
+    run(conn, a_file(PHASE, date="2026-11-15"), at=nov_15)
+
+    replayed = run(conn, changed, at=nov_15)
+
+    assert second.carried == {"phase": ["ph-0001"]}
+    assert replayed == replace(second, no_op=True)
 
 
 def test_a_changed_phase_beside_the_open_one_is_still_refused() -> None:
@@ -518,21 +560,43 @@ def test_a_changed_exercise_edit_is_written_and_an_unchanged_one_carried() -> No
 
 def test_a_workout_is_carried_after_its_exercises_title_changes() -> None:
     conn = a_store_with_a_workout()
-    workout = """
-[[workout]]
-date = 2026-10-28
-
-[[workout.sets]]
-exercise = "bb_bench_press"
-reps = 5
-"""
-    run(conn, a_file(workout))
+    run(conn, a_file(BENCHED))
     edit = '\n[[exercise]]\nid = "bb_bench_press"\nhevy_title = "Flat Bench"\n'
-    run(conn, a_file(workout + edit))
+    run(conn, a_file(BENCHED + edit))
 
-    third = run(conn, a_file(workout + edit, read="again"))
+    third = run(conn, a_file(BENCHED + edit, read="again"))
 
     assert third.carried == {"workout": ["w-0001"], "exercise": ["bb_bench_press"]}
+
+
+@pytest.mark.parametrize("title", ["", 'hevy_title = "Flat Bench"\n'])
+def test_a_workout_is_carried_after_its_exercises_template_changes(title: str) -> None:
+    conn = a_store_with_a_workout()
+    run(conn, a_file(BENCHED))
+    edited = a_file(BENCHED + NEW_TEMPLATE + title)
+
+    second = run(conn, edited)
+    third = run(conn, a_file(BENCHED + NEW_TEMPLATE + title, read="again"))
+    replayed = run(conn, edited)
+
+    assert second.carried == {"workout": ["w-0001"]}
+    assert third.carried == {"workout": ["w-0001"], "exercise": ["bb_bench_press"]}
+    assert (replayed.ids, replayed.carried) == ({}, third.carried)
+    assert conn.execute("SELECT id FROM workout WHERE source = 'manual'").fetchall() == [
+        ("w-0001",)
+    ]
+
+
+def test_a_set_moved_to_another_exercise_is_written_after_the_first_ones_template_changes() -> None:
+    conn = a_store_with_a_workout()
+    an_exercise(conn, "bb_row", hevy_template_id="AAAA0002")
+    run(conn, a_file(BENCHED))
+    run(conn, a_file(BENCHED + NEW_TEMPLATE))
+
+    third = run(conn, a_file(BENCHED.replace("bb_bench_press", "bb_row") + NEW_TEMPLATE))
+
+    assert third.ids == {"workout": ["w-0002"]}
+    assert third.carried == {"exercise": ["bb_bench_press"]}
 
 
 def test_a_record_an_unrelated_check_in_wrote_is_not_carried() -> None:
@@ -568,8 +632,7 @@ def test_the_same_file_again_returns_the_ids_it_carried_whatever_came_after() ->
     second = run(conn, changed)
     coach_record(conn, '[[weigh_in]]\nwithdraws = "wi-0001"\n' + ran_cap(20))
     nov_8 = NOV_1 + datetime.timedelta(days=7)
-    close = '\n[phase]\nclose = true\nbecause = "done"\n'
-    run(conn, a_file(knee_event("resolved") + close, date="2026-11-08"), at=nov_8)
+    run(conn, a_file(knee_event("resolved") + CLOSE, date="2026-11-08"), at=nov_8)
     run(conn, a_file(knee_event("aggravated"), read="third"), at=nov_8)
 
     repeated = run(conn, changed, at=nov_8)

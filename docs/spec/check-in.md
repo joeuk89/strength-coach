@@ -116,9 +116,9 @@ written, its id stands and it keeps its original check-in stamp.
 - **Identical** is equal after parsing: comments, key order and formatting do not matter. Two
   identical records in one file match two stored ones, never one twice.
 - **Live** is not withdrawn, superseded, retired or closed; a niggle or follow-up event is live
-  until a later version of the check-in records another for the same date. A record replaced by
-  one the new file also holds is carried with it. A record the new file itself withdraws or
-  retires is not carried.
+  until a later version of the check-in records another for the same date; a Phase's close is
+  live until another Phase opens. A record replaced by one the new file also holds is carried
+  with it. A record the new file itself withdraws or retires is not carried.
 - A `key` on a carried record resolves to its stored id, so a new record can cite it.
 - Changed and new records are written. The result, and the dry run, list carried ids apart from
   written ones. The same file again lists the same, except an `[[exercise]]` edit it made, which

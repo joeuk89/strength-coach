@@ -238,7 +238,10 @@ def _holds(row: Row, wanted: Columns) -> bool:
 
 
 def _same(stored: object, wanted: object) -> bool:
-    """A child table's row is compared by the columns the record fills; a JSON column, whole."""
+    """A child table's row is compared by the columns the record fills; a JSON column, whole. A
+    stored set of ids matches any of them, and anything when it is empty."""
+    if isinstance(stored, frozenset):
+        return not stored or wanted in stored
     if isinstance(wanted, dict | list) and isinstance(stored, str):
         return json.loads(stored) == json.loads(json.dumps(wanted))
     if isinstance(stored, dict) and isinstance(wanted, dict):
@@ -250,15 +253,20 @@ def _same(stored: object, wanted: object) -> bool:
 
 
 def _phase(conn: Connection, checkin: CheckInFile, history: _History) -> str | None:
-    for stored in reversed(phases.every(conn)):
-        closed = stored.closed_by is not None and history.had_ref(Ref.parse(stored.closed_by))
-        match checkin.phase:
-            case PhaseOpen() as phase:
-                if stored.opened_by in history.refs and stored.phase == phase and not closed:
-                    return stored.id
-            case PhaseClose(because=because):
-                if stored.closed_by in history.refs and stored.closed_because == because:
-                    return stored.id
-            case None:
-                pass
-    return None
+    stored = list(reversed(phases.every(conn)))
+    open_ = [
+        phase
+        for phase in stored
+        if history.had_ref(Ref.parse(phase.opened_by))
+        and not (phase.closed_by and history.had_ref(Ref.parse(phase.closed_by)))
+    ]
+    match checkin.phase:
+        case PhaseOpen() as wanted:
+            same = [p for p in open_ if p.opened_by in history.refs and p.phase == wanted]
+        case PhaseClose(because=because) if not open_:
+            same = [
+                p for p in stored if p.closed_by in history.refs and p.closed_because == because
+            ]
+        case _:
+            same = []
+    return same[0].id if same else None

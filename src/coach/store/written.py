@@ -72,14 +72,20 @@ def _with_constraints(conn: Connection, event: Row) -> Row:
 
 
 def _logged_sets(conn: Connection, workout: Row) -> list[Row]:
-    """Each set names its Exercise as a record does, by id."""
+    """Each set's `exercise` is the set of ids it may name."""
     found = select(
         conn,
         "SELECT * FROM logged_set WHERE workout_id = ? AND workout_updated_at = ? "
         "ORDER BY position",
         (workout["id"], workout["updated_at"]),
     )
-    return [
-        {**row, "exercise": exercises.carrying_template(conn, str(row["hevy_template_id"]))}
-        for row in found
-    ]
+    return [{**row, "exercise": _exercises_of(conn, row)} for row in found]
+
+
+def _exercises_of(conn: Connection, logged: Row) -> frozenset[str]:
+    """By its template, else by its title, since either may have been edited since; empty when
+    the library holds neither."""
+    carrying = exercises.carrying_template(conn, str(logged["hevy_template_id"]))
+    if carrying is not None:
+        return frozenset({carrying})
+    return frozenset(exercises.titled(conn, str(logged["hevy_title"])))
