@@ -140,6 +140,11 @@ def by_id(conn: Connection, plan_id: str) -> Row:
     return select(conn, f"{READ} WHERE id = ?", (plan_id,))[0]
 
 
+def every(conn: Connection) -> list[Row]:
+    """Every WeekPlan, superseded ones included, oldest week first."""
+    return select(conn, f"{READ} ORDER BY week, recorded_at, id")
+
+
 def every_of_week(conn: Connection, week: str) -> list[Row]:
     """Every WeekPlan of the week, superseded ones included, oldest first."""
     return select(
