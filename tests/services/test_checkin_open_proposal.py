@@ -1,6 +1,8 @@
 import datetime
+from pathlib import Path
 from typing import cast
 
+import pytest
 from support.check_in_cards import field_of, opened
 from support.clock import FixedClock
 from support.closed_weeks import a_check_in, a_hard_squat_week, a_planned_squat_week, monday
@@ -12,12 +14,15 @@ from support.plans import (
     squat_logged,
 )
 
+from coach.core.check_in import Answers
 from coach.services.checkin_open import record_card
 from coach.services.checkin_record import checkin_record
 from coach.services.record import record
 from coach.services.status import StatusResult, status
 from coach.store import check_ins, week_plans
-from coach.store.connection import Connection
+from coach.store.connection import Connection, connect
+from coach.store.export import export
+from coach.store.rebuild import rebuild_missing
 
 FOURTH_SUNDAY = datetime.date(2026, 11, 29)
 
@@ -41,9 +46,13 @@ def four_hard_weeks(*, readiness: str | None = None) -> Connection:
 
 
 def block_of(
-    conn: Connection, on: datetime.date = FOURTH_SUNDAY, *, readiness: str | None = None
+    conn: Connection,
+    on: datetime.date = FOURTH_SUNDAY,
+    *,
+    readiness: str | None = None,
+    sleep: str | None = None,
 ) -> dict[str, object]:
-    return dict(field_of(opened(conn, on, readiness=readiness), "block").facts)
+    return dict(field_of(opened(conn, on, readiness=readiness, sleep=sleep), "block").facts)
 
 
 def light_week_pending(conn: Connection, on: datetime.date) -> bool:
@@ -110,6 +119,90 @@ def test_under_three_hard_weeks_the_block_line_says_skipped() -> None:
     assert block_of(conn, datetime.date(2026, 11, 15))["proposal"] == "skipped (2 hard weeks)"
 
 
+def hard_weeks(count: int) -> Connection:
+    """`count` hard squat weeks, all but the last closed by a check-in."""
+    conn = a_squat_program()
+    for n in range(count):
+        a_hard_squat_week(conn, monday(n))
+    a_check_in(conn, monday(0), f"2026-11-{1 + 7 * (count - 1):02d}", readiness="ok", sleep="ok")
+    return conn
+
+
+def test_a_poor_sleep_answer_alone_is_one_short_sleep_week_and_a_watch() -> None:
+    block = block_of(four_hard_weeks(), sleep="poor")
+
+    assert block["triggers"] == [{"trigger": "short_sleep_week", "evidence": ["reported_poor"]}]
+    assert (block["proposal"], block["watch"]) == ("none", "short_sleep_week")
+
+
+@pytest.mark.parametrize("answer", ["ok", "good"])
+def test_a_sleep_answer_of_ok_or_good_fires_nothing(answer: str) -> None:
+    block = block_of(four_hard_weeks(), sleep=answer)
+
+    assert (block["proposal"], block["triggers"]) == ("none", [])
+
+
+def test_poor_answers_on_both_after_three_hard_weeks_propose_with_the_load_held() -> None:
+    block = block_of(hard_weeks(3), datetime.date(2026, 11, 22), readiness="poor", sleep="poor")
+
+    assert (block["hard_weeks"], block["proposal"]) == (3, "light_week")
+    assert block["reasons"] == ["readiness", "short_sleep_week"]
+    assert block["shape"] == {"set_cut_pct": 40, "load_cut_pct": 0, "rpe_cap": 8}
+
+
+def test_poor_answers_on_both_after_two_hard_weeks_are_skipped() -> None:
+    block = block_of(hard_weeks(2), datetime.date(2026, 11, 15), readiness="poor", sleep="poor")
+
+    assert block["proposal"] == "skipped (2 hard weeks)"
+
+
+def test_a_poor_sleep_answer_and_four_short_nights_are_one_trigger_and_a_watch() -> None:
+    conn = four_hard_weeks()
+    nights = ("2026-11-23", "2026-11-24", "2026-11-26", "2026-11-28")
+    short_nights(conn, *nights)
+
+    block = block_of(conn, sleep="poor")
+
+    assert block["triggers"] == [
+        {"trigger": "short_sleep_week", "evidence": ["reported_poor", *nights]}
+    ]
+    assert (block["proposal"], block["watch"]) == ("none", "short_sleep_week")
+
+
+def test_a_recorded_poor_sleep_answer_keeps_the_proposal_it_supports_standing() -> None:
+    conn = hard_weeks(3)
+    draft = (
+        'date = 2026-11-22\ntier = "light"\nread = "Worn out."\n'
+        'readiness = "poor"\nsleep = "poor"\n'
+    )
+
+    checkin_record(conn, draft.encode(), file="c.toml", clock=FixedClock())
+
+    row = check_ins.current(conn)[-1]
+    recorded = record_card(conn, row, units="lb", bodyweight_units="kg", zone=datetime.UTC)
+    assert field_of(recorded, "block").facts["proposal"] == "light_week"
+    assert field_of(recorded, "sleep").facts["answer"] == "poor"
+    later = opened(conn, FOURTH_SUNDAY)
+    assert field_of(later, "block").facts["standing_from"] == "ci-2026-11-22"
+    assert field_of(later, "sleep").facts["previous"] == "poor"
+    assert light_week_pending(conn, datetime.date(2026, 11, 24))
+
+
+def test_a_proposal_resting_on_a_sleep_answer_stands_after_an_export_and_a_rebuild(
+    tmp_path: Path,
+) -> None:
+    conn = hard_weeks(3)
+    a_check_in(conn, "2026-11-16", "2026-11-22", readiness="poor", sleep="poor")
+    for name, text in export(conn, "0.11.0").files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+
+    rebuild_missing(tmp_path / "coach.db", tmp_path)
+
+    rebuilt = connect(tmp_path / "coach.db")
+    assert check_ins.current(rebuilt)[-1].answers == Answers("poor", "poor")
+    assert block_of(rebuilt, FOURTH_SUNDAY)["standing_from"] == "ci-2026-11-22"
+
+
 def short_nights(conn: Connection, *nights: str) -> None:
     draft = "".join(f"[[sleep_night]]\nnight = {n}\nhours = 6\n" for n in nights)
     record(conn, draft.encode(), file="s.toml", clock=FixedClock())
@@ -141,7 +234,7 @@ def test_checkin_record_stores_the_readiness_given_at_open_and_the_proposal_stan
 
     checkin_record(conn, draft.encode(), file="c.toml", clock=FixedClock())
 
-    assert check_ins.current(conn)[-1].readiness == "poor"
+    assert check_ins.current(conn)[-1].answers.readiness == "poor"
     assert block_of(conn, datetime.date(2026, 12, 6))["standing_from"] == "ci-2026-11-29"
 
 

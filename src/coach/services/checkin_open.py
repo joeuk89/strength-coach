@@ -9,7 +9,7 @@ from typing import cast
 
 from coach.core import check_in_card as card
 from coach.core.activity_rules import QUALITY_CAP, run_spikes
-from coach.core.check_in import DeepReason, Window, check_in_window
+from coach.core.check_in import Answers, DeepReason, Window, check_in_window
 from coach.core.check_in_card import Card, CardField
 from coach.core.clock import Clock
 from coach.core.closed_week.adherence import adherence
@@ -73,10 +73,11 @@ def checkin_open(
     date: datetime.date | None = None,
     tier: str | None = None,
     readiness: str | None = None,
+    sleep: str | None = None,
     cadence_days: int = DEFAULT_CHECKIN_CADENCE_DAYS,
 ) -> Card:
     """`tier` only raises the derived tier to `deep`, and is honoured on a catch-up. `readiness`
-    is the athlete's answer for this check-in, asked before the card."""
+    and `sleep` are the athlete's answers for this check-in, asked before the card."""
     on = date or clock.today()
     previous = check_ins.newest_current(conn, before=on)
     window = check_in_window(
@@ -117,7 +118,7 @@ def checkin_open(
         on,
         window,
         previous,
-        readiness,
+        Answers(readiness, sleep),
         steps,
         chosen,
         review,
@@ -159,7 +160,7 @@ def record_card(
         row.date,
         row.window,
         check_ins.newest_current(conn, before=row.date),
-        row.readiness,
+        row.answers,
         next_steps(
             conn, on=row.date, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
         ),
@@ -177,7 +178,7 @@ def _card(
     on: datetime.date,
     window: Window,
     previous: check_ins.StoredCheckIn | None,
-    readiness: str | None,
+    answers: Answers,
     steps: Sequence[NextStep],
     tier_of: Callable[[bool], _Tier],
     review_of: Callable[[str, card.PhaseRead | None], _Review],
@@ -189,7 +190,7 @@ def _card(
     fatigue = Fatigue(conn, log)
     earlier = [r for r in fatigue.check_ins if r.date < on]
     windows = [*((r.window.start, r.window.end) for r in earlier), (window.start, window.end)]
-    opened = fatigue.opened(window, readiness, windows)
+    opened = fatigue.opened(window, answers, windows)
     standing = fatigue.standing(before=on)
     tier = tier_of(opened.proposal.state == "propose")
     chosen = tier.name
@@ -223,8 +224,13 @@ def _card(
             lines=_logged_lines(log, window, session_reads),
         ),
         card.ladders(ladder_reads(conn, units=units, on=on, zone=zone)),
-        card.readiness(previous.readiness if previous else None),
-        card.sleep(fatigue.nights, window.end),
+        card.readiness(previous.answers.readiness if previous else None),
+        card.sleep(
+            fatigue.nights,
+            window.end,
+            answers.sleep,
+            previous=previous.answers.sleep if previous else None,
+        ),
         card.weight_phase(
             sum(1 for d in weighed if window.start <= d <= window.end),
             _in_units(fourteen_day_average(weighed, on), bodyweight_units),

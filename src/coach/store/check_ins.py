@@ -2,11 +2,11 @@ import datetime
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from coach.core.check_in import Window
+from coach.core.check_in import Answers, Window
 from coach.store import rows
 from coach.store.connection import Connection
 
-COLUMNS = "id, date, tier, window_start, window_end, status, readiness"
+COLUMNS = "id, date, tier, window_start, window_end, status, readiness, sleep"
 
 
 @dataclass(frozen=True)
@@ -16,7 +16,7 @@ class StoredCheckIn:
     tier: str
     window: Window
     status: str
-    readiness: str | None = None
+    answers: Answers
 
 
 @dataclass(frozen=True)
@@ -96,9 +96,10 @@ def _one(conn: Connection, sql: str, params: tuple[object, ...]) -> StoredCheckI
 
 
 def _stored(found: tuple[str, ...]) -> StoredCheckIn:
-    id_, date, tier, start, end, status, readiness = found
+    id_, date, tier, start, end, status, readiness, sleep = found
     window = Window(datetime.date.fromisoformat(start), datetime.date.fromisoformat(end))
-    return StoredCheckIn(id_, datetime.date.fromisoformat(date), tier, window, status, readiness)
+    answers = Answers(readiness, sleep)
+    return StoredCheckIn(id_, datetime.date.fromisoformat(date), tier, window, status, answers)
 
 
 def current(conn: Connection) -> list[StoredCheckIn]:

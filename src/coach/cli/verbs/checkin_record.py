@@ -43,8 +43,8 @@ DECLARATION = Declaration(
     summary=(
         "Record a check-in file: the Check-in row with its derived window, and every record "
         "the file carries stamped with it, in one transaction. The header is date, tier, read, "
-        "readiness, and window_start on the instance's first check-in only; [phase] opens or "
-        "closes the Phase; [[observation]] is reserved to this file. The same file again "
+        "readiness, sleep, and window_start on the instance's first check-in only; [phase] opens "
+        "or closes the Phase; [[observation]] is reserved to this file. The same file again "
         "writes nothing; a changed file for the same date supersedes the row "
         "and carries its unchanged records."
     ),

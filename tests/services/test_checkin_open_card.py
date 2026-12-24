@@ -174,6 +174,8 @@ def test_four_sleep_nights_under_seven_hours_and_no_others_are_a_short_sleep_wee
     triggers = cast(list[dict[str, object]], field_of(card, "block").facts["triggers"])
     assert {"trigger": "short_sleep_week", "evidence": list(short)} in triggers
     assert field_of(card, "sleep").facts == {
+        "answer": None,
+        "previous": None,
         "nights": 4,
         "short_nights": 4,
         "short_sleep_week": True,

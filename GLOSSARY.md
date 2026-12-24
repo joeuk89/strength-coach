@@ -577,7 +577,8 @@ Hevy routine. Retired in place, never deleted.
 _Avoid_: close (which is a week's), archive, remove
 
 **Short-sleep week**:
-The fatigue trigger read from Sleep nights: too many short nights in the week before a check-in.
+The fatigue trigger read from the athlete's sleep answer and from Sleep nights: they report their
+sleep since the last check-in as `poor`, or too many nights in the week before it were short.
 The counts and the hours are `docs/spec/week.md`'s, cited there.
 _Avoid_: sleep trigger, poor sleep
 

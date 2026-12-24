@@ -307,7 +307,7 @@ def _record(
         date=row.date,
         tier=row.tier,
         window=row.window,
-        readiness=row.readiness,
+        readiness=row.answers.readiness,
         read=check_ins.read_of(conn, row.id),
         card=record_card(conn, row, units=units, bodyweight_units=bodyweight_units, zone=zone),
         decisions=tuple(_decision(d) for d in _sourced(conn, row, every_decision)),

@@ -44,6 +44,7 @@ def opened(
     *,
     tier: str | None = None,
     readiness: str | None = None,
+    sleep: str | None = None,
     bodyweight_units: Units = "kg",
 ) -> Card:
     """Lift loads in lb and bodyweight in kg, so a test catches either read in the other's units."""
@@ -53,6 +54,7 @@ def opened(
         date=on,
         tier=tier,
         readiness=readiness,
+        sleep=sleep,
         units="lb",
         bodyweight_units=bodyweight_units,
     )

@@ -22,7 +22,7 @@ def a_closed_first_week() -> Connection:
     conn = a_two_session_program()
     a_planned_two_session_week(conn, monday(0))
     squat_logged(conn, "h-1", monday(0), *[(120, 8, 8)] * 4)
-    a_check_in(conn, monday(0), "2026-11-08", readiness="ok")
+    a_check_in(conn, monday(0), "2026-11-08", readiness="ok", sleep="poor")
     return conn
 
 
@@ -61,6 +61,17 @@ def test_every_number_in_the_generated_sections_is_one_the_card_derives_from_the
     assert shown
     assert shown <= derived
     assert {120.0, 8.0} <= shown
+
+
+def test_the_page_shows_the_sleep_answer_with_the_night_counts() -> None:
+    sleep = the_record(a_closed_first_week()).partition("## Sleep")[2].partition("\n## ")[0]
+
+    assert sleep.split("\n- ")[1:] == [
+        "answer: poor",
+        "nights: 0",
+        "short nights: 0",
+        "short sleep week: yes\n",
+    ]
 
 
 def test_the_read_appears_verbatim_once() -> None:

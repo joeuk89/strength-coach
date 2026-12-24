@@ -112,6 +112,7 @@ FOLLOW_UP_CONDITIONS = Registry(
 CHECK_IN_STATUSES = terms("check-in-statuses", "current", "superseded")
 CHECK_IN_TIERS = terms("check-in-tiers", "light", "deep")
 READINESS = terms("readiness", "poor", "ok", "good")
+SLEEP_ANSWERS = terms("sleep-answers", "poor", "ok", "good")
 GOAL_KINDS = terms("goal-kinds", "hypertrophy", "strength")
 GOAL_STATUSES = terms("goal-statuses", "current", "superseded")
 MILESTONE_TARGET_KINDS = Registry(
