@@ -16,11 +16,9 @@ def names_stored(conn: Connection, ref: Ref) -> bool:
 
 
 def refuse_dropped(conn: Connection, ref: Ref, where: str) -> None:
-    """A session dropped and added back froze lines on its new date and is not refused."""
-    if refs.exists(conn, ref):
-        return
+    """A session dropped and added back is refused on its first date, not on the date added."""
     week = _planning(conn, ref)
-    if week is not None and _session_id(ref) in week.dropped:
+    if week is not None and _dropped_on(week, ref):
         raise Invalid(
             "state_conflict",
             f"{where} cites {ref}, which the plan in force dropped; a dropped session takes no "
@@ -44,5 +42,12 @@ def _planning(conn: Connection, ref: Ref) -> PlannedWeek | None:
     return week if ref.id in planned else None
 
 
-def _session_id(ref: Ref) -> str:
-    return ref.id.partition("/")[2]
+def _dropped_on(week: PlannedWeek, ref: Ref) -> bool:
+    day, _, session_id = ref.id.partition("/")
+    added_back = any(
+        o.kind == "add_session"
+        and o.session_id == session_id
+        and o.date == datetime.date.fromisoformat(day)
+        for o in week.overrides
+    )
+    return session_id in week.dropped and not added_back

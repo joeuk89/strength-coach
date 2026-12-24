@@ -59,6 +59,25 @@ def a_week_with_push_dropped() -> Connection:
     return conn
 
 
+def replaced_on_friday(conn: Connection, plan_id: str, session: str) -> None:
+    a_plan_override(conn, plan_id, "drop_session", session, None)
+    with conn:
+        rows.insert(
+            conn,
+            "override",
+            {
+                "id": "o-0002",
+                "plan_id": plan_id,
+                "kind": "add_session",
+                "session_id": session,
+                "date": "2026-11-06",
+                "params": "{}",
+                "because": "schedule",
+                "text": "Friday instead.",
+            },
+        )
+
+
 def run(conn: Connection, text: str) -> RecordResult:
     return record(conn, text.encode("utf-8"), file="d.toml", clock=FixedClock())
 
@@ -163,22 +182,7 @@ def test_a_dropped_session_takes_no_workout(draft: str) -> None:
 
 def test_a_session_dropped_and_added_back_on_another_day_may_be_trained_unlogged() -> None:
     conn, plan_id = a_week_with_a_coach_led_tuesday(push_frozen=False)
-    a_plan_override(conn, plan_id, "drop_session", "push", None)
-    with conn:
-        rows.insert(
-            conn,
-            "override",
-            {
-                "id": "o-0002",
-                "plan_id": plan_id,
-                "kind": "add_session",
-                "session_id": "push",
-                "date": "2026-11-06",
-                "params": "{}",
-                "because": "schedule",
-                "text": "Friday instead.",
-            },
-        )
+    replaced_on_friday(conn, plan_id, "push")
     a_frozen_prescription(
         conn,
         plan_id,
@@ -193,6 +197,21 @@ def test_a_session_dropped_and_added_back_on_another_day_may_be_trained_unlogged
     run(conn, annotation("trained_unlogged", added))
 
     assert row_of(conn, added)["state"] == "trained_unlogged"
+
+
+def test_a_coach_led_session_dropped_and_added_back_is_refused_only_on_its_first_date() -> None:
+    conn, plan_id = a_week_with_a_coach_led_tuesday()
+    replaced_on_friday(conn, plan_id, "pt")
+    added = "planned_session:2026-11-06/pt"
+
+    run(conn, annotation("trained_unlogged", added))
+
+    assert row_of(conn, added)["state"] == "trained_unlogged"
+    with pytest.raises(Invalid) as raised:
+        run(conn, annotation("trained_unlogged", PT))
+    assert raised.value.code == "state_conflict"
+    assert PT in raised.value.message
+    assert "dropped" in raised.value.message
 
 
 def test_a_moved_coach_led_session_resolves_on_the_date_the_card_prints() -> None:
