@@ -8,6 +8,7 @@ from support.clock import FixedClock
 from support.closed_weeks import a_check_in, monday
 from support.history import Logged, a_logged_workout
 from support.kit_fixtures import kit_files
+from support.ladders import leave_warning, the_prompts_flag
 from support.ledger import a_store, an_exercise
 from support.plan_drafts import a_plan_draft
 from support.plans import a_frozen_prescription, a_squat_program, an_approved_plan
@@ -101,6 +102,41 @@ def test_a_band_ladder_logged_in_hevy_moves_on_its_logged_band(last_reps: int, l
     log(conn, "2026-10-26", (60, 5), (60, 5), (60, last_reps))
 
     assert first_load(dry(conn)) == load
+
+
+def test_the_plans_acknowledgement_leaves_ladder_top_on_a_finished_band_ladder() -> None:
+    conn = training(LADDER)
+    log(conn, "2026-10-26", *[(30, 5)] * 3)
+    raised = the_prompts_flag(conn, "ladder_top")
+    acknowledge = (
+        f'[[acknowledge]]\nflag = "{raised.key}"\nparams_hash = "{raised.params_hash}"\n'
+        'because = "coach_judgement"\ntext = "Hold until the block ends."\n'
+    )
+
+    run = dry_run(
+        conn,
+        a_plan_draft(conn, acknowledge=acknowledge),
+        file="plan.toml",
+        config=a_config(),
+        kits=(kit_files(),),
+        clock=FixedClock(),
+    )
+
+    assert run.checked is not None
+    [flag] = [f for f in run.checked.flags if f.code == "ladder_top"]
+    assert (raised.left, first_load(run)) == (None, 30)
+    assert flag.left is not None
+    assert flag.left.source == "weekplan"
+
+
+def test_a_leave_warning_holds_ladder_top_after_a_further_hit_on_the_last_band() -> None:
+    conn = training(LADDER)
+    log(conn, "2026-10-26", *[(30, 5)] * 3)
+    leave_warning(conn, the_prompts_flag(conn, "ladder_top"))
+
+    log(conn, "2026-10-30", *[(30, 5)] * 3)
+
+    assert the_prompts_flag(conn, "ladder_top").left is not None
 
 
 def test_a_pin_on_a_logged_band_ladder_is_the_load_the_plan_prescribes() -> None:

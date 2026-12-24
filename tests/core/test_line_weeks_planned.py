@@ -16,6 +16,7 @@ from support.prescribe import (
 
 from coach.core.errors import Invalid
 from coach.core.exposure import Exposure
+from coach.core.load import Load
 from coach.core.planned_week import choose_sessions, planned_sessions
 from coach.core.prescribe import prescribe
 from coach.core.prescription import (
@@ -141,6 +142,30 @@ def test_a_line_run_every_sixth_week_takes_no_cut_for_the_gap_its_schedule_leave
     for bench in (first_gap, later_gap):
         line = prescribed(a_form(BENCH, SQUAT), *squats, *bench, exercise="bb_bench_press")
         assert cuts(line) == []
+
+
+def test_a_finished_assistance_ladder_run_every_sixth_week_raises_ladder_top() -> None:
+    pull_up = replace(
+        a_line("assisted_pull_up", working(3, 5), scheme="assistance_ladder", rungs=(20, 10)),
+        weeks=("F",),
+    )
+    last_rung = an_exposure(
+        "2026-09-21",
+        *[(10, 5, 8)] * 3,
+        exercise_id="assisted_pull_up",
+        mode="assisted",
+        session_id="full",
+    )
+
+    line = prescribed(
+        a_form(pull_up, SQUAT),
+        *weeks_ago(1, 2, 3, 4, 5, 6, exercise="bb_back_squat"),
+        last_rung,
+        exercise="assisted_pull_up",
+    )
+
+    assert [flag.code for flag in line.flags] == ["ladder_top"]
+    assert (cuts(line), line.groups[0].load) == ([], Load(10, "assisted"))
 
 
 def test_the_same_gap_on_a_line_with_no_weeks_still_cuts() -> None:

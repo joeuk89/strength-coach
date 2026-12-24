@@ -8,6 +8,8 @@ from dataclasses import dataclass, field, replace
 from typing import cast
 
 from coach.core.anchor import StartLoad, anchor, anchor_load_unusable
+from coach.core.assistance_ladder import rungs as assistance_rungs
+from coach.core.assistance_ladder import top_met
 from coach.core.bounds import TEST_RPE, Bounded, LineContext, Proposal, Unpinned, bound
 from coach.core.carried_e1rm import E1rmRead, carried_e1rm, e1rm_read
 from coach.core.ceilings import safety_ceiling
@@ -111,6 +113,7 @@ class _Derivation:
         ladder = self.line.ladder
         self.scheduled_gap = self._longest_gap(self.line.exercise)
         authored = self.line if ladder is None else self._week_rung_line(ladder)
+        self._keep(self._assistance_top())
         if "swap_exercise" in overrides:
             authored = self._swap(authored, *overrides["swap_exercise"])
             self.scheduled_gap = self._longest_gap(authored.exercise)
@@ -368,6 +371,23 @@ class _Derivation:
                 request.exposures, standing, week, planned.session_id
             )
         return line
+
+    def _assistance_top(self) -> Flag | None:
+        """`ladder_top` on an `assistance_ladder`, unless a return band steps the line back this
+        week. It reads the line's own exercise, whatever the week swaps in."""
+        request, planned = self.request, self.request.planned
+        found = top_met(self.line, request.exposures, scope=self.scope, on=planned.date)
+        if found is None or len(assistance_rungs(self.line)) == 1:
+            return found
+        days = line_days_off(
+            request.exposures,
+            request.trained,
+            exercise_id=self.line.exercise,
+            session_id=planned.session_id,
+            on=planned.date,
+            scheduled_gap=self.scheduled_gap,
+        )
+        return found if return_band(days.days) is None else None
 
     def _swap(self, authored: Line, step: str, swap: PlanOverride) -> Line:
         """The other exercise under the line's scheme and sets, with the swap's own start load
