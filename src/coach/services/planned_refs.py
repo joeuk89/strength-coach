@@ -6,7 +6,7 @@ import datetime
 from coach.core.errors import Invalid
 from coach.core.planned_week import week_monday
 from coach.core.ref import Ref
-from coach.services.closed_weeks import PlannedWeek, planned_week
+from coach.services.closed_weeks import PlannedWeek, planned_ref, planned_week
 from coach.store import niggles, refs, week_plans
 from coach.store.connection import Connection
 
@@ -18,8 +18,7 @@ def names_stored(conn: Connection, ref: Ref) -> bool:
 def refuse_dropped(conn: Connection, ref: Ref, where: str) -> None:
     """A session dropped and added back is refused on its first date, not on the date added."""
     week = _planning(conn, ref)
-    day, _, session_id = ref.id.partition("/")
-    if week is not None and week.drops((datetime.date.fromisoformat(day), session_id)):
+    if week is not None and week.drops(planned_ref(ref)):
         raise Invalid(
             "state_conflict",
             f"{where} cites {ref}, which the plan in force dropped; a dropped session takes no "
