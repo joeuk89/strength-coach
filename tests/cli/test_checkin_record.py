@@ -65,6 +65,7 @@ def test_status_shows_the_check_in_due_and_the_ledger_counts(instance: Path) -> 
         "due": False,
         "due_on": "2026-11-06",
         "tier": "light",
+        "reasons": [],
         "catch_up": False,
         "window": None,
     }

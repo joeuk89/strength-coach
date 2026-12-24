@@ -63,6 +63,11 @@ class NextStep:
     read: ConditionRead
 
     @property
+    def met_from(self) -> datetime.date | None:
+        """The day it became a met step: a target can be reached before the step waits for it."""
+        return None if self.read.met is None else max(self.read.met, self.set_on)
+
+    @property
     def athlete_tells(self) -> bool:
         """Whether only the athlete can say that it is met."""
         return self.read.met is None and self.read.unmeasured in ("athletes_word", "manual_rung")

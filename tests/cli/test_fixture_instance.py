@@ -34,6 +34,26 @@ def test_the_default_card_keeps_every_lift_and_activity_row(instance: Path) -> N
     assert (len(activities["rows"]), activities["count"], activities["truncated"]) == (1, 1, False)
 
 
+def test_a_deep_card_carries_the_same_figures_as_the_progress_verb(instance: Path) -> None:
+    run = coach("checkin", "open", "--tier", "deep")
+    report = coach("progress").envelope
+
+    deep = next(f for f in run.envelope["result"]["card"] if f["field"] == "deep_tier")
+    assert deep["progress"] == {k: v for k, v in report["result"].items() if k != "pull"}
+    assert len(deep["progress"]["priority_lifts"]) > 0
+    assert [s["signal"] for s in deep["signals"]] == [
+        w["code"] for w in report["warnings"] if w["code"].startswith("cadence_")
+    ]
+
+
+def test_status_and_the_card_agree_on_the_tier_and_its_reasons(instance: Path) -> None:
+    opened = coach("checkin", "open").envelope["result"]
+    due = coach("status").envelope["result"]["check_in"]
+
+    header = opened["card"][0]
+    assert (due["tier"], due["reasons"]) == (header["tier"], header["reasons"])
+
+
 def test_exit_0_status_reads_the_fixture_instance(instance: Path) -> None:
     run = coach("status")
 

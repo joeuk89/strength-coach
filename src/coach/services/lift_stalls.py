@@ -53,6 +53,19 @@ def judged_priority_lifts(
     )
 
 
+def open_stalls(
+    conn: Connection,
+    *,
+    on: datetime.date,
+    units: Units,
+    zone: datetime.tzinfo,
+    log: WeekLog | None = None,
+) -> dict[str, Stall]:
+    """The stalled priority lifts by exercise, in the Goal's order."""
+    lifts = judged_priority_lifts(conn, on=on, units=units, zone=zone, log=log)
+    return {lift.exercise_id: lift.stall for lift in lifts if lift.stall is not None}
+
+
 def _judged_lift(
     exercise: str,
     versions: Sequence[programs.VersionRow],
