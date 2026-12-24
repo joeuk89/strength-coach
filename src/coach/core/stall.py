@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from coach.core.e1rm import point
 from coach.core.exposure import Exposure
 from coach.core.linear import missed
+from coach.core.load_order import LoadOrder
 from coach.core.program.form import Line, ProgramForm
 
 STREAK = 3
@@ -57,14 +58,14 @@ def stall_streak(line: Line, history: Sequence[Exposure]) -> tuple[Exposure, ...
 
 
 def _missed(line: Line, exposure: Exposure) -> bool:
-    top = exposure.top_load
+    top = exposure.top_load(LoadOrder.of_line(line))
     return top is not None and missed(line, exposure, top)
 
 
 def _reps_at_target(line: Line, exposure: Exposure) -> tuple[float, ...]:
     """The top load, then the total reps at or under the authored RPE at it: a heavier load is a
     gain whatever the reps."""
-    top = exposure.top_load
+    top = exposure.top_load(LoadOrder.of_line(line))
     if top is None:
         return (0, 0)
     authored = [g.rpe for g in line.working_groups() for _ in range(g.count)]
@@ -76,10 +77,10 @@ def _reps_at_target(line: Line, exposure: Exposure) -> tuple[float, ...]:
     return (top.amount, reps)
 
 
-def _seconds_at_load(_line: Line, exposure: Exposure) -> tuple[float, ...]:
+def _seconds_at_load(line: Line, exposure: Exposure) -> tuple[float, ...]:
     """The top load, then the seconds held at it: a heavier load is a gain whatever the
     seconds."""
-    top = exposure.top_load
+    top = exposure.top_load(LoadOrder.of_line(line))
     if top is None:
         return (0, 0)
     return (top.amount, sum(s.duration_s or 0 for s in exposure.working if s.load == top))
@@ -97,8 +98,8 @@ def _dose_at_target(line: Line, exposure: Exposure) -> tuple[float, ...]:
     )
 
 
-def _rung(_line: Line, exposure: Exposure) -> tuple[float, ...]:
-    top = exposure.top_load
+def _rung(line: Line, exposure: Exposure) -> tuple[float, ...]:
+    top = exposure.top_load(LoadOrder.of_line(line))
     return (0,) if top is None else (-top.amount,)
 
 

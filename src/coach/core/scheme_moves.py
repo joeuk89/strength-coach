@@ -22,6 +22,7 @@ from coach.core.line_history import (
 )
 from coach.core.linear import misses_at, misses_before_reset, reset_load
 from coach.core.load import Load, LoadMode
+from coach.core.load_order import LoadOrder
 from coach.core.prescription import PrescribeRequest, Step
 from coach.core.program.form import LOAD_BEARING_MODES, Line, SetGroup
 from coach.core.progression import Verdict, judge
@@ -89,6 +90,14 @@ class SchemeMoves:
     def line(self) -> Line:
         return self.given.line
 
+    @property
+    def order(self) -> LoadOrder:
+        return LoadOrder.of_line(self.line)
+
+    @property
+    def rung_mode(self) -> LoadMode:
+        return "band" if self.given.mode == "band" else "assisted"
+
     def anchor_top(self, exposure: Exposure) -> Load | None:
         """The anchor's top working load on the grid the scheme moves over."""
         if not self.given.loaded:
@@ -97,7 +106,7 @@ class SchemeMoves:
             return self._rung(exposure)
         rack = self.given.rack
         if rack is None:
-            top = exposure.top_load
+            top = exposure.top_load(self.order)
             return None if top is None else top.as_mode(self.given.mode)
         load, offgrid = anchor_load(
             exposure,
@@ -114,7 +123,7 @@ class SchemeMoves:
         """No exposure anywhere: the start load at the scheme's opening position."""
         ladder = rungs(self.line) if self.line.scheme.name == "assistance_ladder" else ()
         if ladder:
-            first = Load(ladder[0], "assisted")
+            first = Load(ladder[0], self.rung_mode)
             self.steps.append(Step("scheme", None, first.amount, "first_rung"))
             return self._held(first)
         if self.line.scheme.name == "wave_531":
@@ -143,8 +152,8 @@ class SchemeMoves:
         if not self.given.loaded:
             return
         history = ordinary(line_history(self.given.request.exposures, exposure, on=self.given.on))
-        run = held_unread(history)
-        top = run[-1].top_load if run else None
+        run = held_unread(history, self.order)
+        top = run[-1].top_load(self.order) if run else None
         if top is None:
             return
         weeks = weeks_spanned(run)
@@ -184,10 +193,10 @@ class SchemeMoves:
         return self._held(before)
 
     def _rung(self, exposure: Exposure) -> Load | None:
-        logged = exposure.top_load
-        if logged is None or logged.mode != "assisted":
+        logged = exposure.top_load(self.order)
+        if logged is None or not self.order.assists(logged.mode):
             return None
-        rung = Load(rung_of(logged.amount, rungs(self.line)), "assisted")
+        rung = Load(rung_of(logged.amount, rungs(self.line)), logged.mode)
         if rung != logged:
             self._raise(
                 "offgrid_anchor_ignored",
@@ -208,7 +217,7 @@ class SchemeMoves:
             self.steps.append(Step("scheme", rung.amount, rung.amount, "rack_top"))
             return self._held(rung)
         self.steps.append(Step("scheme", rung.amount, up, "hit"))
-        return Move(Load(up, "assisted"), "step_up", self.given.sets)
+        return Move(Load(up, rung.mode), "step_up", self.given.sets)
 
     def _top(self, exposure: Exposure, before: Load | None) -> Move:
         found = self.given.e1rm.best

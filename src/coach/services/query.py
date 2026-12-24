@@ -13,6 +13,7 @@ from coach.core.errors import Invalid
 from coach.core.exposure import Exposure
 from coach.core.flag import grouped
 from coach.core.frozen_prescription import dose, frozen_groups
+from coach.core.load_order import LoadOrder
 from coach.core.muscles import read_muscles
 from coach.core.plan_check import CheckedPlan
 from coach.core.planned_week import week_monday
@@ -28,6 +29,7 @@ from coach.store import (
     niggles,
     notes,
     observations,
+    programs,
     routine_map,
     week_plans,
     workouts,
@@ -83,8 +85,18 @@ def exposures(
     found.sort(key=lambda e: e.exercise_id)
     found.sort(key=lambda e: (e.date, e.workout_id), reverse=True)
     notes = read_hevy_notes(conn, units)
+    version = programs.latest(conn)
+    form = None if version is None else version.form
     return _newest(
-        [_exposure(e, notes.on_exercise(e.workout_id, e.exercise_id)) for e in found], last
+        [
+            _exposure(
+                e,
+                LoadOrder.of_lift(form, e.exercise_id),
+                notes.on_exercise(e.workout_id, e.exercise_id),
+            )
+            for e in found
+        ],
+        last,
     )
 
 
@@ -129,8 +141,8 @@ def _named_muscles(exercise: Row) -> set[str]:
     return {name for names in named.values() for name in names}
 
 
-def _exposure(exposure: Exposure, note: str | None) -> Row:
-    top = exposure.top_load
+def _exposure(exposure: Exposure, order: LoadOrder, note: str | None) -> Row:
+    top = exposure.top_load(order)
     best = max(
         (p for s in exposure.working if (p := point(exposure, s)) is not None),
         key=lambda p: p.load.amount,

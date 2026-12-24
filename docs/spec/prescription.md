@@ -82,6 +82,14 @@ warns `offgrid_anchor_ignored` naming both. A historical load never defines the 
 logged load on a line in a rack mode never anchors (the skip above), so it never snaps to the
 rack's bottom row.
 
+**Band loads.** The weight logged on a `band` exercise is the band's load, in athlete units.
+Which way it runs depends on the line's scheme. On an `assistance_ladder` it is assistance: a
+smaller number is harder, and every rule here for assistance holds for it. The top working load
+is the least assistance logged, a load cap is a floor, and nothing cuts it but the rungs. On
+every other scheme it is resistance: a bigger number is harder. A read of the exercise off any
+one line (`query exposures`, the best set, a milestone) takes it as assistance when a line of the
+version in force has the exercise on an `assistance_ladder`. A band load gives no e1RM.
+
 **Days off per lift** = `max(layoff, exposure age − usual interval)`, where the layoff is the
 gap since the last lifting exposure of any kind (coach-led counts), the usual interval is the
 median of the lift's last four gaps clamped to 7–14 days (opinion), and 10 days of grace apply
