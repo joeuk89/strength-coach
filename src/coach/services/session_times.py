@@ -7,8 +7,8 @@ from coach.core.closed_week.sessions import SessionOutcome
 from coach.core.closed_week.week import ClosedWeek
 from coach.core.flag import Flag
 from coach.core.program.estimate import SessionRatio
+from coach.core.program.form import AdoptedForm
 from coach.core.session_times import (
-    AdoptedForm,
     LoggedSession,
     TimedSet,
     calibrates,

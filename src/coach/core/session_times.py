@@ -11,7 +11,7 @@ from statistics import median
 from coach.core.closed_week.sessions import SessionOutcome
 from coach.core.flag import Flag, Scope, raise_flag
 from coach.core.program.estimate import MIN_CALIBRATING_SESSIONS, SessionRatio, work_s
-from coach.core.program.form import Line, ProgramForm, Session
+from coach.core.program.form import AdoptedForm, Line, ProgramForm, Session
 
 # Opinion, all three: enough sessions for a steady median, and a habit rather than one bad day.
 RATIO_SESSIONS = 8
@@ -37,12 +37,6 @@ class LoggedSession:
     minutes: int
     lines: tuple[Line, ...]
     sets: tuple[TimedSet, ...]
-
-
-@dataclass(frozen=True)
-class AdoptedForm:
-    adopted: datetime.date
-    form: ProgramForm
 
 
 def form_on(versions: Sequence[AdoptedForm], day: datetime.date) -> ProgramForm | None:

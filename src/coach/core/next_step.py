@@ -16,7 +16,7 @@ from coach.core.goal import Milestone, Target
 from coach.core.load_order import LoadOrder
 from coach.core.phase_trend import WEIGHT_PRECISION, WeighIns, fourteen_day_average
 from coach.core.prescription import DecisionInForce, RungNaming
-from coach.core.program.form import ExerciseLadder, Line, ProgramForm
+from coach.core.program.form import AdoptedForm, ExerciseLadder, Line
 from coach.core.progress import PRECISION, enough_weigh_ins, milestone_read
 from coach.core.units import from_kg
 
@@ -76,12 +76,6 @@ def _average(weigh_ins: WeighIns, on: datetime.date, units: Units) -> float | No
     if kg is None or not enough_weigh_ins(weigh_ins, on):
         return None
     return round(from_kg(kg, units), WEIGHT_PRECISION)
-
-
-@dataclass(frozen=True)
-class AdoptedForm:
-    form: ProgramForm
-    adopted: datetime.date
 
 
 @dataclass(frozen=True)

@@ -14,6 +14,7 @@ from coach.core.exposure import Exposure, ExposureSet
 from coach.core.prescription import PlannedSession
 from coach.core.program.estimate import SessionRatio
 from coach.core.program.form import (
+    AdoptedForm,
     ExerciseLadder,
     Line,
     ProgramForm,
@@ -24,7 +25,6 @@ from coach.core.program.form import (
     SetGroup,
 )
 from coach.core.session_times import (
-    AdoptedForm,
     LoggedSession,
     TimedSet,
     calibrates,
