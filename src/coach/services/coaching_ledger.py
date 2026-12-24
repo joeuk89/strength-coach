@@ -17,7 +17,7 @@ from coach.core.exercise_ladder import ladder_of
 from coach.core.next_step import on_a_ladder
 from coach.core.ref import Ref
 from coach.core.withdrawal import withdrawable
-from coach.services import record_columns
+from coach.services import planned_refs, record_columns
 from coach.store import (
     annotations,
     decisions,
@@ -26,7 +26,6 @@ from coach.store import (
     goals,
     niggles,
     programs,
-    refs,
     sessions,
 )
 from coach.store.connection import Connection
@@ -52,11 +51,12 @@ class Writing:
         return {**columns, **self.stamp}
 
     def stored_ref(self, ref: Ref, where: str) -> Ref:
-        """The ref with any Draft-local key resolved, refused unless it names a stored row."""
+        """The ref with any Draft-local key resolved, refused unless it names a stored row
+        or a session the approved plan plans."""
         resolved = self.resolve(ref)
         if resolved.kind in UNSTORED_REF_KINDS:
             return resolved
-        if not refs.exists(self.conn, resolved):
+        if not planned_refs.names_stored(self.conn, resolved):
             raise Invalid(
                 "draft_ref_unresolved", f"{where} cites {resolved}, which names no stored row"
             )
@@ -318,10 +318,13 @@ def write_annotation(w: Writing, record: AnnotationRecord, annotation_id: str) -
     if record.withdraws is not None:
         _withdraw_annotation(w, annotation_id, record.withdraws)
         return record.withdraws
-    w.stored_ref(required(record.target), "[[annotation]] target")
+    target = w.stored_ref(required(record.target), "[[annotation]] target")
+    if record.kind == "trained_unlogged":
+        planned_refs.refuse_dropped(w.conn, target, "[[annotation]] trained_unlogged")
     if record.params and record.kind == "match":
         planned = Ref.parse(str(record.params["planned_session"]))
         w.stored_ref(planned, "[[annotation]] match")
+        planned_refs.refuse_dropped(w.conn, planned, "[[annotation]] match")
     annotations.insert_annotation(
         w.conn, w.row(id=annotation_id, **record_columns.annotation(record, w.resolve))
     )
