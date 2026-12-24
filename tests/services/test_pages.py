@@ -2,9 +2,10 @@ import dataclasses
 import datetime
 import re
 
-from support.blocks import two_closed_blocks
+from support.blocks import BENCH_TEMPLATE, two_closed_blocks
 from support.clock import FixedClock
 from support.closed_weeks import a_check_in, a_planned_squat_week, closed_through, monday
+from support.history import a_logged_workout
 from support.kit_fixtures import kit_files, split_hardware_tables
 from support.ladders import a_ladder_program, logged
 from support.ledger import a_weigh_in
@@ -22,8 +23,10 @@ from support.programs import a_banded_config, a_config
 from coach.core.config import Config, ImplementChoice, PlatePoolLocation
 from coach.core.hevy_actions import MapStatus
 from coach.core.mirror import MirroredRoutine
+from coach.core.units import KG_PER_LB
 from coach.render.pages import render_pages
 from coach.services.closed_weeks import closed_weeks
+from coach.services.goal_adopt import goal_adopt
 from coach.services.pages import page_facts
 from coach.services.record import record
 from coach.store import mirrors, routine_map
@@ -468,10 +471,14 @@ def test_the_progress_page_shows_each_scheme_and_signal_by_its_display_name() ->
 def test_the_progress_page_shows_each_milestone_target_by_its_kinds_display_name() -> None:
     rows = the_pages(two_closed_blocks(thursday_pull_ups=True))["pages/progress.md"].splitlines()
 
-    assert "| Bench Press (Barbell) | load for reps: 110 × 5 | – | load 10 |" in rows
     assert (
-        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | – | not computable: "
-        "0 weigh-ins in the 14 days to 2026-12-07; two are needed |"
+        "| Bench Press (Barbell) | load for reps: 110 × 5 | all history | – | load 10 | "
+        "100 × 5 on 2026-11-02 | as the best set |"
+    ) in rows
+    assert (
+        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | all history | – | not computable: "
+        "0 weigh-ins in the 14 days to 2026-12-07; two are needed | "
+        "100 × 5 on 2026-11-02 | as the best set |"
     ) in rows
 
 
@@ -484,9 +491,37 @@ def test_the_progress_page_shows_a_milestones_last_figure_as_a_past_one() -> Non
 
     # 100 lb for 5 at RPE 8 is an e1RM of 123.33 lb, 0.7 times 80 kg.
     assert (
-        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | – | not computable: "
+        "| Bench Press (Barbell) | bodyweight multiple: 0.75 | all history | – | not computable: "
         "0 weigh-ins in the 14 days to 2026-12-07; two are needed. "
-        "Last computed on 2026-11-09: multiple 0.05 to go |"
+        "Last computed on 2026-11-09: multiple 0.05 to go | "
+        "100 × 5 on 2026-11-02 | as the best set |"
+    ) in rows
+
+
+def test_the_progress_page_shows_a_milestones_date_and_a_level_below_the_best() -> None:
+    conn = two_closed_blocks()
+    old_best = (120 * KG_PER_LB, 5, 8)
+    a_logged_workout(conn, "h-january", "2026-01-30", (BENCH_TEMPLATE, (old_best,)))
+    goal_adopt(
+        conn,
+        b"""kind = "strength"
+because = "b"
+why = "w"
+[[milestones]]
+exercise = "bb_bench_press"
+counts_from = 2026-12-10
+target = { kind = "e1rm", value = 130 }
+""",
+        file="g.toml",
+        clock=FixedClock(),
+        units="lb",
+    )
+
+    rows = the_pages(conn)["pages/progress.md"].splitlines()
+
+    assert (
+        "| Bench Press (Barbell) | e1RM: 130 | 2026-12-10 | – | not computable: "
+        "no working set logged since 2026-12-10 | 120 × 5 on 2026-01-30 | 100 × 5 on 2026-11-02 |"
     ) in rows
 
 

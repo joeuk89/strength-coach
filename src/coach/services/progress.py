@@ -24,6 +24,7 @@ from coach.core.progress import (
     PhaseRead,
     Progress,
     best_set,
+    lift_level,
     milestone_read,
 )
 from coach.services.cadence import cadence_signals, closed_spans
@@ -62,6 +63,7 @@ def progress(
     signals = cadence_signals(conn, closed, units=units, on=on, zone=zone)
     by_exercise = {str(s.scope.exercise_id): s.code for s in signals}
     weigh_ins = readings.weigh_ins(conn)
+    milestones = stored.goal.milestones if stored else ()
     return Progress(
         block=block,
         lifts=tuple(
@@ -71,8 +73,12 @@ def progress(
         stall_steps=stall_steps_taken(conn, on=on, zone=zone),
         milestones=tuple(
             milestone_read(m, exposures, weigh_ins, units, LoadOrder.of_lift(form, m.exercise))
-            for m in (stored.goal.milestones if stored else ())
+            for m in milestones
         ),
+        milestone_levels={
+            exercise: lift_level(exposures, exercise, LoadOrder.of_lift(form, exercise), on)
+            for exercise in {m.exercise for m in milestones}
+        },
         next_steps=next_steps(
             conn, on=on, units=units, bodyweight_units=bodyweight_units, zone=zone, log=log
         ),

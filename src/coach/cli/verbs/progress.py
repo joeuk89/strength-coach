@@ -2,7 +2,7 @@ from coach.cli.declaration import Declaration, Example, InInstance, InstanceCall
 from coach.cli.instance import open_instance_store
 from coach.cli.pull import PULL_SCHEMA
 from coach.core.phase_trend import RATE_UNITS
-from coach.core.progress import LineHistory
+from coach.core.progress import NOTHING_LATELY, LineHistory
 from coach.core.progress_facts import progress_facts
 from coach.core.registries.ledger import STALL_STEPS
 from coach.services.progress import progress
@@ -61,6 +61,15 @@ NEXT_STEP_SCHEMA: Json = {
     },
 }
 NULLABLE_NUMBER: Json = {"type": ["number", "null"]}
+LEVEL_SET: Json = {
+    "date": {"type": "string", "format": "date"},
+    "load": NULLABLE_NUMBER,
+    "reps": {"type": "integer"},
+    "load_mode": {
+        "description": "null for bodyweight alone; on assisted, less load is the better set",
+        "type": ["string", "null"],
+    },
+}
 STALL_PROPERTIES: Json = {
     "opened": {"type": "string", "format": "date"},
     "state": {
@@ -99,7 +108,8 @@ DECLARATION = Declaration(
         "the best set, the stall streak and resets under the current scheme and any cadence "
         "signal, and on a stalled one whether it is flat, falling or holding and the stall step "
         "that comes next; every stall step taken, with its date and reason; each milestone's "
-        "reached date, what is to go or why that is not computable; each open next step with the "
+        "reached date, what is to go or why that is not computable, the date it counts from, and "
+        "its lift's all-time best set beside the current level; each open next step with the "
         "day its condition was first met or what is to go; each ladder line's standing "
         "rung, its exposures toward the criterion and whether it is met; hard sets by muscle and "
         "priority lift for each week of the closed Block against target; core adherence and "
@@ -179,6 +189,12 @@ DECLARATION = Declaration(
                     "properties": {
                         "exercise": {"type": "string"},
                         "target": {"type": "object"},
+                        "counts_from": {
+                            "description": "only exposures on or after it count; null is all "
+                            "history",
+                            "type": ["string", "null"],
+                            "format": "date",
+                        },
                         "reached": {"type": ["string", "null"], "format": "date"},
                         "to_go": {
                             "description": "load, reps or multiple to go; null once reached; "
@@ -204,6 +220,18 @@ DECLARATION = Declaration(
                                 "to_go": {"type": "object"},
                                 "date": {"type": "string", "format": "date"},
                             },
+                        },
+                        "best": {
+                            "description": "the lift's all-time best set, whatever counts_from "
+                            "says; null where none is logged",
+                            "type": ["object", "null"],
+                            "properties": LEVEL_SET,
+                        },
+                        "current": {
+                            "description": "the lift's best set in the live e1RM's window; null "
+                            f"when it equals the best; `{NOTHING_LATELY}` when it is empty",
+                            "type": ["object", "string", "null"],
+                            "properties": LEVEL_SET,
                         },
                     },
                 },

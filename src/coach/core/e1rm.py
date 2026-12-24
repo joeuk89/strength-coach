@@ -45,11 +45,18 @@ def set_e1rm(logged: ExposureSet) -> Load | None:
     return Load(round(logged.load.amount * (1 + to_failure / 30), PRECISION), logged.load.mode)
 
 
+def live_window(
+    exposures: Iterable[Exposure], exercise_id: str, on: datetime.date
+) -> list[Exposure]:
+    """The exercise's exposures in the window before `on` that the live e1RM is read from."""
+    start = on - datetime.timedelta(days=WINDOW_DAYS)
+    return [e for e in exposures if e.exercise_id == exercise_id and start <= e.date < on]
+
+
 def e1rm(exposures: Iterable[Exposure], exercise_id: str, on: datetime.date) -> E1rm | None:
     """The best qualifying point in the window before `on`, exercise-wide. A newer set too far
     from failure at or above a point's load invalidates that point."""
-    start = on - datetime.timedelta(days=WINDOW_DAYS)
-    window = [e for e in exposures if e.exercise_id == exercise_id and start <= e.date < on]
+    window = live_window(exposures, exercise_id, on)
     points: list[tuple[datetime.date, E1rm, float]] = []
     too_easy: list[tuple[datetime.date, float]] = []
     for exposure in window:

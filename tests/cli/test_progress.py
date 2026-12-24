@@ -98,6 +98,8 @@ def test_progress_gives_each_milestones_reason_in_the_declared_shape(instance: P
         "enum": ["no_history", "no_e1rm", "not_enough_weigh_ins"]
     }
     assert set(declared["last"]["properties"]) == {"to_go", "date"}
+    assert set(multiple["best"]) == set(declared["best"]["properties"])
+    assert set(declared["current"]["properties"]) == set(declared["best"]["properties"])
 
 
 def test_the_phase_names_its_rate_units(instance: Path) -> None:

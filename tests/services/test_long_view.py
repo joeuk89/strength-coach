@@ -291,18 +291,23 @@ def test_a_deep_card_says_why_a_milestone_is_not_computable_and_gives_its_last_f
     deep = field_of(opened(conn, BOUNDARY, tier="deep"), "deep_tier").facts
 
     report = cast(Mapping[str, object], deep["progress"])
+    best = {"date": "2026-11-02", "load": 100.0, "reps": 5, "load_mode": "total"}
     assert report["milestones"] == [
         {
             "exercise": "bb_bench_press",
             "target": {"kind": "load_x_reps", "load": 110, "reps": 5},
+            "counts_from": None,
             "reached": None,
             "to_go": {"load": 10},
             "reason": None,
             "last": None,
+            "best": best,
+            "current": None,
         },
         {
             "exercise": "bb_bench_press",
             "target": {"kind": "bodyweight_multiple", "value": 0.75},
+            "counts_from": None,
             "reached": None,
             "to_go": "not computable",
             "reason": {
@@ -310,6 +315,8 @@ def test_a_deep_card_says_why_a_milestone_is_not_computable_and_gives_its_last_f
                 "message": "0 weigh-ins in the 14 days to 2026-12-07; two are needed",
             },
             "last": {"to_go": {"multiple": 0.05}, "date": "2026-11-09"},
+            "best": best,
+            "current": None,
         },
     ]
 

@@ -5,6 +5,7 @@ import pytest
 from support.cli import Run, run_coach
 from support.clock import FixedClock
 from support.goals import STRENGTH, WORKED, WORKED_WHY, opening, with_phase
+from support.history import a_logged_workout
 from support.instances import an_instance
 
 from coach.cli import app
@@ -76,6 +77,19 @@ def test_the_same_draft_again_returns_the_same_goal_id(instance: Path) -> None:
 
     assert second.code == 0
     assert second.envelope["result"] == first.envelope["result"]
+
+
+def test_a_dry_run_carries_the_warning_on_a_milestone_already_met(instance: Path) -> None:
+    with closing(open_store(instance / ".coach" / "coach.db")) as conn:
+        a_logged_workout(conn, "h-1", "2026-01-30", ("1B2B1E7C", ((None, 6, 8),)))
+    (instance / "goal.toml").write_text(WORKED, encoding="utf-8")
+
+    run = run_coach("goal", "adopt", "goal.toml", "--dry-run", clock=FixedClock())
+
+    [warning] = run.envelope["warnings"]
+    assert (run.code, warning["code"]) == (0, "milestone_already_met")
+    assert "on 2026-01-30. It counts from 2026-10-30, so that does not count" in warning["message"]
+    assert run_coach("status").envelope["warnings"] == []
 
 
 def test_a_dated_until_shows_its_date_in_status(instance: Path) -> None:

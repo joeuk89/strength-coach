@@ -3,11 +3,17 @@ import datetime
 import pytest
 from support.exposures import an_exposure
 
-from coach.core.exposure import Exposure
+from coach.core.exposure import Exposure, ExposureSet
 from coach.core.goal import Milestone, Target
 from coach.core.load import LoadMode
 from coach.core.load_order import LoadOrder
-from coach.core.progress import LastComputable, NotComputable, best_set, milestone_read
+from coach.core.progress import (
+    LastComputable,
+    NotComputable,
+    best_set,
+    lift_level,
+    milestone_read,
+)
 
 HISTORY = (
     an_exposure("2026-09-01", (100, 5, 8)),
@@ -229,3 +235,123 @@ def test_the_best_set_on_a_band_is_the_least_assistance_or_the_most_resistance()
 
     assert assisted is not None and assisted.load == 30
     assert resisted is not None and resisted.load == 40
+
+
+EVERY_TARGET_KIND = pytest.mark.parametrize(
+    "target",
+    [
+        Target("load_x_reps", load=0, reps=1),
+        Target("e1rm", 100),
+        Target("bodyweight_multiple", 1.0),
+    ],
+    ids=lambda target: target.kind,
+)
+WEIGHED = {day("2026-09-10"): 80.0, day("2026-09-20"): 80.0}
+
+
+@EVERY_TARGET_KIND
+def test_a_milestone_with_nothing_logged_since_its_date_is_not_computable(target: Target) -> None:
+    all_history = milestone_read(Milestone("bb_bench_press", target), HISTORY, WEIGHED, "kg")
+    dated = milestone_read(
+        Milestone("bb_bench_press", target, day("2026-09-23")), HISTORY, WEIGHED, "kg"
+    )
+
+    assert all_history.reached is not None
+    assert (dated.reached, dated.to_go, dated.last) == (None, None, None)
+    assert dated.reason == NotComputable("no_history", "no working set logged since 2026-09-23")
+
+
+@EVERY_TARGET_KIND
+def test_a_milestone_is_reached_by_an_exposure_on_the_day_it_counts_from(target: Target) -> None:
+    read = milestone_read(
+        Milestone("bb_bench_press", target, day("2026-09-22")), HISTORY, WEIGHED, "kg"
+    )
+
+    assert read.reached == day("2026-09-22")
+
+
+@EVERY_TARGET_KIND
+def test_a_warm_up_alone_since_the_date_is_nothing_logged(target: Target) -> None:
+    warm_up = Exposure(
+        "w-1", "bb_bench_press", day("2026-09-29"), (ExposureSet(0, "warm_up", None, 5, None),)
+    )
+
+    read = milestone_read(
+        Milestone("bb_bench_press", target, day("2026-09-23")), (*HISTORY, warm_up), WEIGHED, "kg"
+    )
+
+    assert read.reason == NotComputable("no_history", "no working set logged since 2026-09-23")
+
+
+def test_a_dated_e1rm_milestone_says_the_sets_since_its_date_give_no_e1rm() -> None:
+    milestone = Milestone("bb_bench_press", Target("e1rm", 140), day("2026-09-23"))
+
+    read = milestone_read(milestone, (*HISTORY, TWENTY_REPS), {}, "kg")
+
+    assert read.reason == NotComputable(
+        "no_e1rm", "no working set logged since 2026-09-23 gives an e1RM"
+    )
+
+
+def level(history: tuple[Exposure, ...], on: str, order: LoadOrder | None = None) -> object:
+    found = lift_level(
+        history, history[0].exercise_id, order or LoadOrder(band_assists=False), day(on)
+    )
+    sets = [None if s is None else (s.load, s.reps, str(s.date)) for s in (found.best, found.now)]
+    return (*sets, found.below_best)
+
+
+def test_the_current_level_is_the_best_set_of_the_last_42_days() -> None:
+    history = (an_exposure("2026-01-30", (120, 5, 9)), *HISTORY)
+
+    # 42 days up to 20 October start on 9 September.
+    assert level(history, "2026-10-20") == (
+        (120, 5, "2026-01-30"),
+        (110, 5, "2026-09-22"),
+        True,
+    )
+    assert level(HISTORY[:2], "2026-10-19") == (
+        (105, 4, "2026-09-08"),
+        (105, 4, "2026-09-08"),
+        False,
+    )
+    assert level(HISTORY[:2], "2026-10-20") == ((105, 4, "2026-09-08"), None, False)
+
+
+def test_the_best_set_repeated_later_is_the_same_level() -> None:
+    history = (an_exposure("2026-01-30", (110, 5, 9)), *HISTORY)
+
+    assert level(history, "2026-10-20") == (
+        (110, 5, "2026-01-30"),
+        (110, 5, "2026-09-22"),
+        False,
+    )
+
+
+def test_less_assistance_is_the_better_level() -> None:
+    history = (pull_ups("2026-01-30", 20, 5), pull_ups("2026-09-22", 30, 5))
+
+    assert level(history, "2026-10-20") == ((20, 5, "2026-01-30"), (30, 5, "2026-09-22"), True)
+
+
+def test_a_band_on_an_assistance_ladder_counts_less_band_as_the_better_level() -> None:
+    history = (band_pull_ups("2026-01-30", 30), band_pull_ups("2026-09-22", 40))
+
+    assisted = level(history, "2026-10-20", LoadOrder(band_assists=True))
+    resisted = level(history, "2026-10-20", LoadOrder(band_assists=False))
+
+    assert assisted == ((30, 8, "2026-01-30"), (40, 8, "2026-09-22"), True)
+    assert resisted == ((40, 8, "2026-09-22"), (40, 8, "2026-09-22"), False)
+
+
+def test_the_same_number_added_and_assisted_are_two_levels() -> None:
+    added = an_exposure("2026-01-30", (20, 5, 8), exercise_id="pull_up")
+    history = (added, pull_ups("2026-09-22", 20, 5))
+
+    assert level(history, "2026-10-20") == ((20, 5, "2026-01-30"), (20, 5, "2026-09-22"), True)
+
+
+def test_a_lift_never_logged_has_no_level() -> None:
+    found = lift_level(HISTORY, "bb_deadlift", LoadOrder(band_assists=False), day("2026-10-20"))
+
+    assert (found.best, found.now, found.below_best) == (None, None, False)

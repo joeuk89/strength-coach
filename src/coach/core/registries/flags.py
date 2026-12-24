@@ -556,4 +556,12 @@ OUTSIDE_WARNINGS = (
     outside_warning("plan_behind_program", ("week",), ("plan_id", "approved_under", "version_id")),
 )
 
-FLAGS = Registry("flags", VIOLATIONS + PLAN_WARNINGS + ADOPT_WARNINGS + OUTSIDE_WARNINGS)
+GOAL_WARNINGS = (
+    outside_warning(
+        "milestone_already_met", ("exercise",), ("target", "first_met", "counts_from", "reached")
+    ),
+)
+
+FLAGS = Registry(
+    "flags", VIOLATIONS + PLAN_WARNINGS + ADOPT_WARNINGS + GOAL_WARNINGS + OUTSIDE_WARNINGS
+)

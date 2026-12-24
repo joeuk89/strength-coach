@@ -1,6 +1,6 @@
 import datetime
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from coach.core.draft_fields import Fields, draft_hash, required
 from coach.core.errors import Invalid
@@ -25,8 +25,12 @@ class Target:
 
 @dataclass(frozen=True)
 class Milestone:
+    """Only exposures on or after `counts_from` can reach it. None is all history, except in a
+    Draft, where it is a date left unsaid for `dated` to fill."""
+
     exercise: str
     target: Target
+    counts_from: datetime.date | None = None
 
     def describe(self) -> dict[str, object]:
         return {"exercise": self.exercise, "target": self.target.describe()}
@@ -39,6 +43,11 @@ class Goal:
     priority_lifts: tuple[str, ...]
     why: str
     milestones: tuple[Milestone, ...] = ()
+
+    def counterpart(self, milestone: Milestone) -> Milestone | None:
+        """This Goal's milestone on the same exercise and target, whatever date it counts from."""
+        wanted = (milestone.exercise, milestone.target)
+        return next((m for m in self.milestones if (m.exercise, m.target) == wanted), None)
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,19 @@ class GoalDraft:
         return (*self.goal.priority_lifts, *(m.exercise for m in self.goal.milestones))
 
 
+def dated(goal: Goal, previous: Goal | None, adopted: datetime.date) -> Goal:
+    """The Goal with the date each milestone counts from: the Draft's own, else the one a restated
+    milestone already has, else the day of adoption."""
+
+    def counting(milestone: Milestone) -> Milestone:
+        if milestone.counts_from is not None:
+            return milestone
+        restated = previous.counterpart(milestone) if previous else None
+        return replace(milestone, counts_from=restated.counts_from if restated else adopted)
+
+    return replace(goal, milestones=tuple(counting(m) for m in goal.milestones))
+
+
 def goal_diff(previous: Goal | None, new: Goal) -> dict[str, object] | None:
     if previous is None:
         return None
@@ -85,13 +107,24 @@ def goal_diff(previous: Goal | None, new: Goal) -> dict[str, object] | None:
             "from": list(previous.priority_lifts),
             "to": list(new.priority_lifts),
         }
-    added = [m.describe() for m in new.milestones if m not in previous.milestones]
-    removed = [m.describe() for m in previous.milestones if m not in new.milestones]
-    if added or removed:
+    added = [m.describe() for m in new.milestones if previous.counterpart(m) is None]
+    removed = [m.describe() for m in previous.milestones if new.counterpart(m) is None]
+    moved = [
+        {**m.describe(), "from": _iso(before.counts_from), "to": _iso(m.counts_from)}
+        for m in new.milestones
+        if (before := previous.counterpart(m)) and before.counts_from != m.counts_from
+    ]
+    if added or removed or moved:
         diff["milestones"] = {"added": added, "removed": removed}
+        if moved:
+            diff["milestones"] |= {"counts_from": moved}
     if previous.why != new.why:
         diff["why"] = {"from": previous.why, "to": new.why}
     return diff
+
+
+def _iso(day: datetime.date | None) -> str | None:
+    return None if day is None else day.isoformat()
 
 
 def parse_goal_draft(data: bytes, *, file: str) -> GoalDraft:
@@ -132,7 +165,7 @@ def _milestone(f: Fields) -> Milestone:
             f"{f.where}: the milestone on {exercise!r} has no target; give "
             "target = { kind = ..., ... }",
         )
-    return f.done(Milestone(exercise, parse_target(target)))
+    return f.done(Milestone(exercise, parse_target(target), f.date("counts_from")))
 
 
 def parse_target(f: Fields) -> Target:

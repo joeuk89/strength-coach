@@ -161,7 +161,7 @@ def adopted(*drafts: str) -> StatusResult:
     with conn:
         seed_catalogue(conn)
     for draft in drafts:
-        goal_adopt(conn, draft.encode("utf-8"), file="g.toml", clock=FixedClock())
+        goal_adopt(conn, draft.encode("utf-8"), file="g.toml", clock=FixedClock(), units="lb")
     return status_of(conn, hevy_on=False)
 
 

@@ -640,7 +640,7 @@ def a_check_in_opens_a_phase(conn: Connection, at: datetime.datetime) -> None:
 
 
 def a_goal_opens_a_phase(conn: Connection, at: datetime.datetime) -> None:
-    goal_adopt(conn, WORKED.encode(), file="g.toml", clock=FixedClock(at))
+    goal_adopt(conn, WORKED.encode(), file="g.toml", clock=FixedClock(at), units="lb")
 
 
 @pytest.mark.parametrize("open_later", [a_check_in_opens_a_phase, a_goal_opens_a_phase])

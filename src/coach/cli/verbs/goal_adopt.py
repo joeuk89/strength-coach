@@ -20,7 +20,14 @@ def run(call: InstanceCall) -> Outcome:
     path = str(call.args["draft"])
     data = read_draft(path)
     with open_instance_store(call.instance) as conn:
-        result = goal_adopt(conn, data, file=path, clock=call.clock, dry_run=on_dry_run(call.args))
+        result = goal_adopt(
+            conn,
+            data,
+            file=path,
+            clock=call.clock,
+            units=call.instance.units,
+            dry_run=on_dry_run(call.args),
+        )
     summary: Json = {
         "draft_hash": result.draft_hash,
         "goal_id": result.goal_id,
@@ -31,14 +38,18 @@ def run(call: InstanceCall) -> Outcome:
         "phase": {"opened": result.phase_opened, "closed": result.phase_closed},
         "diff": result.diff,
     }
-    return Outcome(marked(summary, dry_run=result.dry_run, no_op=result.no_op))
+    return Outcome(
+        marked(summary, dry_run=result.dry_run, no_op=result.no_op), warnings=result.warnings
+    )
 
 
 DECLARATION = Declaration(
     name="goal adopt",
     summary=(
         "Record the athlete's Goal from a Draft, superseding the current one, and open or close "
-        "the Phase in the same file. The same file again writes nothing and returns the same id."
+        "the Phase in the same file. The same file again writes nothing and returns the same id. "
+        "Each new milestone the history already meets is a warning, with the first date that met "
+        "it and whether that counts."
     ),
     writes="store",
     arguments=(Argument("draft", "path of the TOML goal Draft", required=True), DRY_RUN),
@@ -64,7 +75,8 @@ DECLARATION = Declaration(
                 "type": ["object", "null"],
                 "description": (
                     "what changed from the superseded Goal, null for a first Goal: kind and "
-                    "priority_lifts and why as {from, to}, milestones as {added, removed}"
+                    "priority_lifts and why as {from, to}, milestones as {added, removed} "
+                    "and, where a restated one's date moved, counts_from"
                 ),
             },
             **DRY_RUN_OUTPUT,

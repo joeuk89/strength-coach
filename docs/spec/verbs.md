@@ -185,7 +185,7 @@ What each leaf's `result` carries without `--fields` or `--full`. Row lists foll
 | `program show` | version number, kind, emphasis, adopted date, `because`, sessions with line counts, the lines that state `weeks`; with `--draft`: path and hash |
 | `program adopt --dry-run` | the diff against the previous version with filled defaults, violations, warnings (`program.md`), `pull`; `plan_behind_program` in `warnings[]` when the version would leave this week's plan in force behind |
 | `program adopt` | version number, kind, Block reset or kept, acknowledgements frozen, `pull`; `plan_behind_program` in `warnings[]` when the version leaves this week's plan in force behind, so the week is redrafted and applied again |
-| `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed |
+| `goal adopt` | goal id, kind, priority lifts, phase opened or closed, and the diff from the Goal it supersedes: kind, priority lifts and `why` in full as from and to, milestones added and removed, and the date of a restated one where it moved; `milestone_already_met` in `warnings[]` for each new milestone the history already meets |
 | `goal adopt --dry-run` | the real result with `dry_run: true`, `no_op: true` on an already-stored Draft |
 | `progress` | `goals.md`'s view: per priority lift e1RM trend, cadence signal and open stall, the stall steps taken, milestones, open next steps, Phase status, Block, `pull` |
 | `query` | `rows[]`, `count`, `truncated` |
