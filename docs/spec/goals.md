@@ -65,6 +65,8 @@ On a `load_x_reps` target the distance is one of three, under assistance as on a
 | no set at the target load, one at the target reps | `load`, from the hardest load for those reps |
 | neither | `load` and `reps`, both from the best set: the heaviest (under assistance, the least assistance), then the most reps at it |
 
+`load` is rounded to two decimals and is never below 0.01, because 0 to go would read as reached.
+
 An unreached milestone the engine cannot measure is "not computable" and shown as such, with the
 first `reason` that applies, a code and a message holding the facts:
 

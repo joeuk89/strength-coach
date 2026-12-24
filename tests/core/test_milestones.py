@@ -258,6 +258,21 @@ def test_a_set_short_of_both_load_and_reps_shows_both_to_go() -> None:
     assert (read.reached, read.to_go) == (None, {"load": 10, "reps": 2})
 
 
+@pytest.mark.parametrize(
+    ("reps", "to_go"),
+    [(5, {"load": 0.01}), (3, {"load": 0.01, "reps": 2})],
+    ids=["at the reps", "short of the reps"],
+)
+def test_a_load_short_by_less_than_two_decimals_can_show_is_never_0_to_go(
+    reps: int, to_go: dict[str, float]
+) -> None:
+    milestone = Milestone("bb_bench_press", Target("load_x_reps", load=100.004, reps=5))
+
+    read = milestone_read(milestone, (an_exposure("2026-09-01", (100, reps, 9)),), {}, "kg")
+
+    assert (read.reached, read.to_go) == (None, to_go)
+
+
 def test_a_band_on_an_assistance_ladder_short_of_the_reps_is_measured_as_assistance() -> None:
     milestone = Milestone("pull_up", Target("load_x_reps", load=0, reps=10))
     history = (band_pull_ups("2026-09-01", 40), band_pull_ups("2026-09-08", 30))

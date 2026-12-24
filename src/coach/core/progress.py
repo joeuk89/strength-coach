@@ -181,17 +181,20 @@ def _load_x_reps(
         return MilestoneRead(milestone, None, {"reps": reps - max(at_load)})
     at_reps = [_load(s, order) for _, s in sets if (s.reps or 0) >= reps]
     if at_reps:
-        return MilestoneRead(milestone, None, {"load": round(load - max(at_reps), PRECISION)})
+        return MilestoneRead(milestone, None, {"load": _load_to_go(load, max(at_reps))})
     hardest = _hardest(history, milestone.exercise, order)
     if hardest is None:
         none = f"no working set with reps logged{_since(milestone)}"
         return MilestoneRead(milestone, None, reason=NotComputable("no_history", none))
     best_load, best_reps = _rank(hardest[1], order)
     return MilestoneRead(
-        milestone,
-        None,
-        {"load": round(load - best_load, PRECISION), "reps": reps - best_reps},
+        milestone, None, {"load": _load_to_go(load, best_load), "reps": reps - best_reps}
     )
+
+
+def _load_to_go(target: float, lifted: float) -> float:
+    """At least the smallest figure shown, because 0 to go reads as reached."""
+    return max(round(target - lifted, PRECISION), 10**-PRECISION)
 
 
 def _reached_by(
