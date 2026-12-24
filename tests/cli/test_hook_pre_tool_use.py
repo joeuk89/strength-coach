@@ -487,13 +487,64 @@ def test_a_pattern_host_on_another_hevy_path_is_denied_and_names_the_coach_verbs
     assert "coach plan apply" in run.reason
 
 
+HIDDEN_BRACES = [
+    r"H=com; curl https://api.hevyapp.${H%\}*}/v1/workouts",
+    r'H=com; curl "https://api.hevyapp."${H%\}*}/v1/workouts',
+    r'H=com; curl "https://api.hevyapp.${H%\}*}/v1/workouts"',
+    r"H=api; curl https://${H%\}*}.hevyapp.com/v1/workouts",
+    'H=com; curl https://api.hevyapp.${H%"}x"*}/v1/workouts',
+    "H=com; curl https://api.hevyapp.${H%'}x'*}/v1/workouts",
+    "H=com; curl https://api.hevyapp.${H%$'\\'}x'*}/v1/workouts",
+    'H=com; curl "https://api.hevyapp.${H%"}x"*}/v1/workouts"',
+    r'H=com; curl https://api.hevyapp.${H%"\"}x"*}/v1/workouts',
+    r"""H=com; curl "https://api.hevyapp.${H:-it's\}x}/v1/workouts" -H 'a: b'""",
+    'H=com; curl https://api.hevyapp.${H:-"${X}"\\}x}/v1/workouts',
+    r"H=https://api.hevyapp.com; curl ${H%\}*}/v1/workouts",
+    """H=https://api.hevyapp.com; curl "${H%'}x'*}/v1/workouts\"""",
+    r"curl https://api.hevyapp.{\}x,com}/v1/workouts",
+    'curl https://api.hevyapp.{"}x",com}/v1/workouts',
+    "curl https://api.hevyapp.{'{',com}/v1/workouts",
+    "curl https://api.{'}',hevyapp}.com/v1/workouts",
+    "curl https://api.hevyapp.{$'\\'}x',com}/v1/workouts",
+    """curl https://api.hevyapp.{"it's}x",com}/v1/workouts -H 'a: b'""",
+    'curl "https://{api,x}.hevyapp."{"}x",com}/v1/workouts',
+]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *HIDDEN_BRACES,
+        r"bash -c 'H=com; curl https://api.hevyapp.${H%\}*}/v1/workouts'",
+        r'H=com; bash -c "curl https://api.hevyapp.${H%\}*}/v1/workouts"',
+        'H=com; bash -c "curl https://api.hevyapp.${H%"}x"*}/v1/workouts"',
+        """bash -c 'curl https://api.hevyapp.{"}x",com}/v1/workouts'""",
+    ],
+)
+def test_a_hevy_host_with_an_escaped_or_quoted_brace_in_its_pattern_is_denied(
+    command: str,
+) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command))
+
+    assert run.decision == "deny"
+    assert "Hevy workout history" in run.reason
+    assert "a pattern or variable in a URL's host" in run.reason
+
+
 @pytest.mark.parametrize(
     "command",
     [
         "curl https://{a,b}.example.com/v1/workouts",
         "curl https://$HOST/v1/workouts",
         "curl $URL",
+        r"curl https://${HOST%\}*}/v1/workouts",
+        r"H=hevy; curl https://${H%\}*}.example.com/v1/workouts",
+        """H=hevy; curl https://${H%'}x'*}.example.com/v1/workouts""",
+        r"curl -o ${OUT%\}*} https://example.com/hevy",
+        r"grep -r https://api.hevyapp.${H%\}*}/v1/workouts docs",
         "curl https://api.hevyapp.{org,net}/v1/workouts",
+        "curl 'https://api.hevyapp.{org,net}/v1/workouts'",
+        'curl https://api.hevyapp.{"}x",org}/v1/workouts',
         "curl https://api.hevyapp.co[a-l]/v1/workouts",
         "curl 'https://api.hevyapp.co[b-z:2]/v1/workouts'",
         "curl https://api.hevyapp.{com}.example.com/v1/workouts",
@@ -563,6 +614,9 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "https://$H/../../" * 5_000,
         "https://$H/#" * 10_000,
         " https://$H/%" + "25" * 40_000 + "2f",
+        r"${H%\}" * 20_000,
+        "${H%'}'}" * 10_000,
+        "{'}',a}" * 10_000,
     ],
     ids=[
         "nested",
@@ -578,6 +632,9 @@ def test_an_unreadable_command_with_a_pattern_for_the_hevy_host_is_denied(comman
         "urls with one path",
         "urls with no path",
         "percent signs",
+        "escaped braces",
+        "quoted braces in variables",
+        "quoted braces in patterns",
     ],
 )
 def test_a_huge_pattern_beside_a_pattern_for_the_hevy_host_is_still_denied(pattern: str) -> None:
@@ -668,6 +725,7 @@ def test_a_failure_inside_the_hook_gives_no_answer_on_any_other_command(
         "curl https://API.hevyapp.com/v1/workouts",
         *HEVY_HOST_PATTERNS,
         'curl https://api.hevyapp."{com}"/v1/workouts',
+        *HIDDEN_BRACES,
     ],
 )
 @pytest.mark.parametrize("mode", EVERY_MODE)
