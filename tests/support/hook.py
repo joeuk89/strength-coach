@@ -1,6 +1,6 @@
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -96,7 +96,7 @@ def run_hook(
     event: str,
     stdin: str,
     *,
-    declarations: Sequence[Declaration] = DECLARATIONS,
+    declarations: Sequence[Declaration] | Callable[[], Sequence[Declaration]] = DECLARATIONS,
     run_coach: CoachRun | None = None,
     shadowing: str | None = None,
 ) -> HookRun:
@@ -113,7 +113,7 @@ def run_hook(
         io.StringIO(stdin),
         out,
         io.StringIO(),
-        declarations=lambda: tuple(declarations),
+        declarations=declarations if callable(declarations) else lambda: tuple(declarations),
         run_coach=recording,
         shadowing=lambda: shadowing,
     )

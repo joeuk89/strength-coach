@@ -1,5 +1,5 @@
 {
-  "description": "Open each session with coach status; gate the asked coach verbs and raw Hevy calls.",
+  "description": "Open each session with coach status; refuse raw Hevy calls and any coach write whose dry run is refused.",
   "hooks": {
     "SessionStart": [
       {
