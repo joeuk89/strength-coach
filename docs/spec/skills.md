@@ -114,9 +114,9 @@ knows which `--help` to read>
 ```
 
 The closing line of Explain is the one procedural sentence a skill carries, the same in every
-skill. It exists because `checkin record` and the profile edit are not Writing verbs, so no
-permission prompt attaches to them and the code cannot enforce a conversational yes. `plan apply`
-has its own prompt (ADR 0006), so no skill quotes an approval sentence.
+skill. It exists because the yes in the conversation is the approval (ADR 0006): no
+permission prompt attaches to any verb, and the code cannot enforce a conversational yes. It
+covers `plan apply` too, so no skill quotes an approval sentence of its own.
 
 ## Never in a skill
 
@@ -131,7 +131,7 @@ goes there instead.
 | Thresholds and numbers | Code or config with the `rn:` citation; the skill names the flag code |
 | File paths | The generated CLAUDE.md names `profile.md` once; skills say "the profile" |
 | Formatting rules, word ceilings, table layouts | The renderer; the compact summary |
-| The approval sentence | The `plan apply` prompt (ADR 0006) |
+| An approval sentence of its own | The template's closing line (ADR 0006) |
 | A rule the code already enforces, explained | Nowhere: the violation or warning says it |
 | Another skill's name | Nowhere: each skill's description is its own trigger |
 | Coaching principles shared across skills | The profile prose (preferences, voice, ADR 0009); otherwise each skill's own Judge |

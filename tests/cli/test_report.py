@@ -81,7 +81,7 @@ def test_the_athlete_name_is_the_profile_heading(instance: Path) -> None:
     assert "- Athlete: Sam Jones\n" in body
 
 
-def test_the_dry_run_prompt_shows_repo_title_labels_and_the_whole_body(instance: Path) -> None:
+def test_the_dry_run_shows_repo_title_labels_and_the_whole_body(instance: Path) -> None:
     long_body = "\n".join(f"line {n} of what went wrong" for n in range(200))
     (instance / DRAFT).write_text(
         f'kind = "gap"\ntitle = "No swims"\nbody = """\n{long_body}"""\n', encoding="utf-8"
@@ -89,12 +89,10 @@ def test_the_dry_run_prompt_shows_repo_title_labels_and_the_whole_body(instance:
 
     result = report(FakeGitHub(), "--dry-run").envelope["result"]
 
-    prompt = result["prompt"]
-    assert "joeuk89/strength-coach" in prompt
-    assert "No swims" in prompt
-    assert "needs-triage, enhancement" in prompt
-    assert result["body"] in prompt
-    assert "line 199 of what went wrong" in prompt
+    assert result["repo"] == "joeuk89/strength-coach"
+    assert result["title"] == "No swims"
+    assert result["labels"] == ["needs-triage", "enhancement"]
+    assert result["body"].startswith(long_body)
 
 
 def test_the_dry_run_lists_similar_open_issues(instance: Path) -> None:

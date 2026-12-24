@@ -223,10 +223,11 @@ def test_the_generated_claude_md_carries_the_coach_voice_section_after_the_bulle
 
 REPORTING = (
     "When the system fails or cannot do what the athlete needs, offer to report it: write the"
-    " report as a Draft, run `coach report <draft>`, and tell them in plain words it is written"
-    " and waits for their yes; the prompt shows them the exact text. Only a bug or a gap is"
-    " reported, never a disagreement with a rule. If it cannot be sent, say so without the detail"
-    " and that it is kept; the Draft stays for a later try."
+    " report as a Draft and show them its title and full body, word for word from the dry run;"
+    " this is the one exception to the rule above. Wait for their yes, then run"
+    " `coach report <draft>`. Only a bug or a gap is reported, never a disagreement with a rule."
+    " If it cannot be sent, say so without the detail and that it is kept; the Draft stays for a"
+    " later try."
 )
 
 
@@ -243,25 +244,20 @@ def test_the_generated_claude_md_carries_the_reporting_line_after_the_voice_rule
     assert text.count("coach report") == 1
 
 
-def test_settings_allow_coach_and_ask_on_exactly_the_verbs_handed_in() -> None:
-    settings = json.loads(settings_json(["publish", "plan apply"]))
+def test_settings_allow_every_coach_verb_and_ask_on_none() -> None:
+    permissions = json.loads(settings_json())["permissions"]
 
-    permissions = settings["permissions"]
     assert permissions["allow"] == ["Bash(coach:*)"]
-    assert permissions["ask"] == ["Bash(coach plan apply:*)", "Bash(coach publish:*)"]
+    assert "ask" not in permissions
 
 
 def test_settings_deny_every_workouts_call_and_webfetch_to_the_hevy_host() -> None:
-    permissions = json.loads(settings_json([]))["permissions"]
+    permissions = json.loads(settings_json())["permissions"]
 
     assert permissions["deny"] == [
         "Bash(*api.hevyapp.com/v1/workouts*)",
         "WebFetch(domain:api.hevyapp.com)",
     ]
-
-
-def test_settings_json_is_the_same_bytes_for_the_same_verbs() -> None:
-    assert settings_json(["init", "publish"]) == settings_json(["publish", "init"])
 
 
 def test_the_gitignore_ignores_the_store_the_key_and_local_settings() -> None:

@@ -5,28 +5,27 @@ from typing import Any
 import pytest
 from support.hook import HASH, a_bash_call, clean_dry_run, run_hook
 
-from coach.cli.verbs.report import DECLARATION as REPORT
-
-EVERY_MODE = ["default", "acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk", None]
-
-
-def test_plan_apply_with_a_current_expect_asks_with_the_dry_run_summary_in_default_mode() -> None:
-    run = run_hook("pre-tool-use", a_bash_call(f"coach plan apply x.toml --expect {HASH}"))
-
-    assert run.code == 0
-    assert run.decision == "ask"
-    assert HASH in run.reason
-    assert run.dry_runs[0][0] == ["plan", "apply", "x.toml", "--expect", HASH, "--dry-run"]
+EVERY_MODE = [
+    "default",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "bypassPermissions",
+    "dontAsk",
+    "a-new-mode",
+    None,
+]
 
 
-def test_plan_apply_with_a_current_expect_is_denied_in_bypass_permissions_mode() -> None:
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_plan_apply_with_a_current_expect_gets_no_answer_in_any_mode(mode: str | None) -> None:
     run = run_hook(
-        "pre-tool-use",
-        a_bash_call(f"coach plan apply x.toml --expect {HASH}", mode="bypassPermissions"),
+        "pre-tool-use", a_bash_call(f"coach plan apply x.toml --expect {HASH}", mode=mode)
     )
 
-    assert run.decision == "deny"
-    assert "bypassPermissions" in run.reason
+    assert run.code == 0
+    assert run.stdout == ""
+    assert run.dry_runs[0][0] == ["plan", "apply", "x.toml", "--expect", HASH, "--dry-run"]
 
 
 STALE_APPLY = "coach plan apply x.toml --expect wp-old"
@@ -60,42 +59,6 @@ def test_a_missing_expect_is_denied_in_every_mode(mode: str | None) -> None:
     assert "--expect" in run.reason
 
 
-def test_the_dry_run_prompt_is_the_summary_shown_verbatim() -> None:
-    prompt = "Week 2026-11-02, position 3\nbench_press 3 x 8 @ 80 kg (+2.5)\nHash wp-3f9a"
-    run = run_hook(
-        "pre-tool-use",
-        a_bash_call(f"coach plan apply x.toml --expect {HASH}"),
-        run_coach=clean_dry_run(prompt=prompt),
-    )
-
-    assert prompt in run.reason
-
-
-def test_coach_report_asks_with_its_dry_run_prompt_whole_however_long() -> None:
-    prompt = "Report to joeuk89/strength-coach\n" + "".join(f"line {n}\n" for n in range(300))
-    run = run_hook(
-        "pre-tool-use",
-        a_bash_call("coach report .coach/drafts/report.toml"),
-        declarations=[REPORT],
-        run_coach=clean_dry_run(prompt=prompt),
-    )
-
-    assert run.decision == "ask"
-    assert prompt in run.reason
-    assert run.dry_runs[0][0] == ["report", ".coach/drafts/report.toml", "--dry-run"]
-
-
-def test_a_dry_run_without_a_prompt_is_shown_as_its_result() -> None:
-    run = run_hook(
-        "pre-tool-use",
-        a_bash_call("coach publish"),
-        run_coach=clean_dry_run(files=["pages/week.md"]),
-    )
-
-    assert run.decision == "ask"
-    assert '"pages/week.md"' in run.reason
-
-
 def test_a_refusing_dry_run_is_denied_with_its_reason_in_default_mode() -> None:
     def refusing(argv: Any, cwd: Path) -> dict[str, Any]:
         return {"ok": False, "error": {"code": "no_instance", "message": "no coach.toml here"}}
@@ -111,34 +74,22 @@ def throwing(argv: Any, cwd: Path) -> dict[str, Any]:
     raise RuntimeError("store locked")
 
 
-@pytest.mark.parametrize("mode", ["default", "acceptEdits", "plan", "auto"])
-def test_a_throwing_dry_run_asks_with_the_reason_where_a_prompt_exists(mode: str) -> None:
-    run = run_hook(
-        "pre-tool-use",
-        a_bash_call(f"coach plan apply x.toml --expect {HASH}", mode=mode),
-        run_coach=throwing,
-    )
-
-    assert run.decision == "ask"
-    assert "store locked" in run.reason
-
-
-@pytest.mark.parametrize("mode", ["dontAsk", "bypassPermissions", "yolo", None])
-def test_a_throwing_dry_run_is_denied_where_no_prompt_exists(mode: str | None) -> None:
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_a_throwing_dry_run_is_denied_with_the_reason_in_every_mode(mode: str | None) -> None:
     run = run_hook("pre-tool-use", a_bash_call("coach publish", mode=mode), run_coach=throwing)
 
     assert run.decision == "deny"
     assert "store locked" in run.reason
 
 
-def test_an_internal_error_in_the_dry_run_counts_as_throwing() -> None:
+def test_an_internal_error_in_the_dry_run_is_denied_with_the_reason() -> None:
     def crashing(argv: Any, cwd: Path) -> dict[str, Any]:
         return {"ok": False, "error": {"code": "internal_error", "message": "KeyError: 'x'"}}
 
     run = run_hook("pre-tool-use", a_bash_call("coach publish"), run_coach=crashing)
 
-    assert run.decision == "ask"
-    assert "KeyError" in run.reason
+    assert run.decision == "deny"
+    assert "its dry run failed: KeyError" in run.reason
 
 
 @pytest.mark.parametrize(
@@ -153,7 +104,7 @@ def test_an_internal_error_in_the_dry_run_counts_as_throwing() -> None:
         "git commit -m 'coach publish'",
     ],
 )
-def test_a_command_that_writes_nothing_gated_gets_no_answer(command: str) -> None:
+def test_a_command_that_runs_no_writing_verb_gets_no_answer(command: str) -> None:
     run = run_hook("pre-tool-use", a_bash_call(command))
 
     assert run.code == 0
@@ -218,20 +169,16 @@ def test_any_method_on_hevy_workouts_is_denied(command: str, mode: str | None) -
         "u.urlopen(u.Request('https://api.hevyapp.com/v1/routines/r1', method='PUT'))\nEOF",
     ],
 )
-def test_a_raw_call_on_another_hevy_path_asks_with_a_warning(command: str) -> None:
-    run = run_hook("pre-tool-use", a_bash_call(command))
-
-    assert run.decision == "ask"
-    assert "skips" in run.reason
-    assert run.dry_runs == []
-
-
-def test_a_raw_hevy_call_is_denied_where_no_prompt_exists() -> None:
-    run = run_hook(
-        "pre-tool-use", a_bash_call("curl https://api.hevyapp.com/v1/routines", mode="dontAsk")
-    )
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_a_raw_call_on_another_hevy_path_is_denied_and_names_the_coach_verbs(
+    command: str, mode: str | None
+) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command, mode=mode))
 
     assert run.decision == "deny"
+    assert "coach import" in run.reason
+    assert "coach plan apply" in run.reason
+    assert run.dry_runs == []
 
 
 @pytest.mark.parametrize(
@@ -279,10 +226,10 @@ def test_a_raw_hevy_call_is_denied_where_no_prompt_exists() -> None:
         "bash -c -e 'coach publish'",
     ],
 )
-def test_the_hook_finds_a_gated_verb_wherever_the_shell_runs_it(command: str) -> None:
+def test_the_hook_finds_a_writing_verb_wherever_the_shell_runs_it(command: str) -> None:
     run = run_hook("pre-tool-use", a_bash_call(command))
 
-    assert run.decision == "ask"
+    assert run.stdout == ""
     assert run.dry_runs[0][0] == ["publish", "--dry-run"]
 
 
@@ -297,23 +244,27 @@ def test_fields_are_dropped_from_the_dry_run_so_it_returns_its_hash() -> None:
         "pre-tool-use", a_bash_call(f"coach plan apply x.toml --expect {HASH} --fields ok")
     )
 
-    assert run.decision == "ask"
+    assert run.stdout == ""
     assert run.dry_runs[0][0] == ["plan", "apply", "x.toml", "--expect", HASH, "--dry-run"]
 
 
 @pytest.mark.parametrize(
     ("command", "why"),
     [
-        ("coach plan apply x.toml --expect $HASH", "only known when the shell runs"),
-        ('coach plan apply x.toml --expect "$(cat hash)"', "only known when the shell runs"),
+        ("coach plan apply x.toml --expect $HASH", "literal values"),
+        ('coach plan apply x.toml --expect "$(cat hash)"', "literal values"),
+        ("coach publish $FLAGS", "literal values"),
         ("coach plan apply 'x.toml --expect", "No closing quotation"),
         ("coach plan apply x.toml --bogus", "unknown option --bogus"),
     ],
 )
-def test_an_unreadable_command_asks_with_the_reason(command: str, why: str) -> None:
-    run = run_hook("pre-tool-use", a_bash_call(command))
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_a_command_the_hook_cannot_vet_is_denied_with_the_reason(
+    command: str, why: str, mode: str | None
+) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command, mode=mode))
 
-    assert run.decision == "ask"
+    assert run.decision == "deny"
     assert why in run.reason
     assert run.dry_runs == []
 
@@ -328,18 +279,13 @@ def test_an_unreadable_command_asks_with_the_reason(command: str, why: str) -> N
         "bash -s < coach-publish.sh",
     ],
 )
-def test_a_program_or_hevy_url_known_only_when_the_shell_runs_asks(command: str) -> None:
+def test_a_program_or_hevy_url_known_only_when_the_shell_runs_is_denied(command: str) -> None:
     run = run_hook("pre-tool-use", a_bash_call(command))
 
-    assert run.decision == "ask"
-    assert "cannot read" in run.reason
-    assert run.dry_runs == []
-
-
-def test_an_unreadable_command_is_denied_where_no_prompt_exists() -> None:
-    run = run_hook("pre-tool-use", a_bash_call("coach publish 'oops", mode="dontAsk"))
-
     assert run.decision == "deny"
+    assert "cannot read" in run.reason
+    assert "write it plainly" in run.reason
+    assert run.dry_runs == []
 
 
 def test_a_deny_anywhere_in_the_command_denies_it_whole() -> None:
@@ -351,12 +297,10 @@ def test_a_deny_anywhere_in_the_command_denies_it_whole() -> None:
     assert "/v1/workouts" in run.reason
 
 
-def test_two_gated_verbs_ask_once_with_both_dry_runs() -> None:
-    run = run_hook(
-        "pre-tool-use", a_bash_call(f"coach plan apply x.toml --expect {HASH} && coach publish")
-    )
+def test_two_refused_verbs_are_denied_once_with_both_reasons() -> None:
+    run = run_hook("pre-tool-use", a_bash_call("coach plan apply x.toml && coach publish --bogus"))
 
-    assert run.decision == "ask"
+    assert run.decision == "deny"
     assert "coach plan apply" in run.reason
     assert "coach publish" in run.reason
 
@@ -371,23 +315,56 @@ def test_a_tool_other_than_bash_gets_no_answer() -> None:
     assert run.stdout == ""
 
 
-@pytest.mark.parametrize("stdin", ["not json", "[]", '{"tool_name": "Bash"}'])
-def test_hook_input_it_cannot_read_is_denied(stdin: str) -> None:
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        "not json",
+        "[]",
+        '{"tool_name": "Bash"}',
+        '{"tool_name": "Bash", "tool_input": {}, "cwd": "/me/coach"}',
+    ],
+)
+def test_hook_input_that_holds_no_command_gets_no_answer(stdin: str) -> None:
     run = run_hook("pre-tool-use", stdin)
 
     assert run.code == 0
+    assert run.stdout == ""
+
+
+def broken_registry() -> Any:
+    raise RuntimeError("no registry")
+
+
+@pytest.mark.parametrize("command", ["ls", "git status"])
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_a_failure_inside_the_hook_gives_no_answer_on_any_other_command(
+    command: str, mode: str | None
+) -> None:
+    run = run_hook(
+        "pre-tool-use",
+        a_bash_call(command, mode=mode, cwd="/me/coach"),
+        declarations=broken_registry,
+    )
+
+    assert run.code == 0
+    assert run.stdout == ""
+
+
+@pytest.mark.parametrize(
+    "command", ["coach status", "coach publish", "curl https://API.hevyapp.com/v1/workouts"]
+)
+@pytest.mark.parametrize("mode", EVERY_MODE)
+def test_a_failure_inside_the_hook_denies_a_command_that_mentions_coach_or_hevy(
+    command: str, mode: str | None
+) -> None:
+    run = run_hook("pre-tool-use", a_bash_call(command, mode=mode), declarations=broken_registry)
+
+    assert run.code == 0
     assert run.decision == "deny"
+    assert "no registry" in run.reason
 
 
-def test_hook_input_without_a_command_asks_where_a_prompt_exists() -> None:
-    stdin = json.dumps({"tool_name": "Bash", "tool_input": {}, "permission_mode": "default"})
-
-    run = run_hook("pre-tool-use", stdin)
-
-    assert run.decision == "ask"
-
-
-def test_a_failure_inside_the_hook_asks_where_a_prompt_exists() -> None:
+def test_a_dry_run_whose_envelope_the_hook_cannot_read_is_denied() -> None:
     def broken(argv: Any, cwd: Path) -> dict[str, Any]:
         return {"ok": True}
 
@@ -396,22 +373,28 @@ def test_a_failure_inside_the_hook_asks_where_a_prompt_exists() -> None:
     )
 
     assert run.code == 0
-    assert run.decision == "ask"
+    assert run.decision == "deny"
 
 
-NEVER_ALLOWED = [
+EVERY_KIND_OF_COMMAND = [
     *(f"coach plan apply x.toml{flag}" for flag in ("", f" --expect {HASH}", " --expect wp-old")),
     "coach publish",
+    "coach publish $X",
+    "coach publish --bogus",
+    "coach publish 'oops",
+    "coach status",
     "curl https://api.hevyapp.com/v1/routines",
     "curl https://api.hevyapp.com/v1/workouts",
-    "coach publish 'oops",
+    "ls",
 ]
 
 
-@pytest.mark.parametrize("command", NEVER_ALLOWED)
+@pytest.mark.parametrize("command", EVERY_KIND_OF_COMMAND)
 @pytest.mark.parametrize("mode", EVERY_MODE)
 @pytest.mark.parametrize("dry_run", [clean_dry_run(), throwing], ids=["clean", "throwing"])
-def test_no_path_answers_allow(command: str, mode: str | None, dry_run: Any) -> None:
+def test_the_hook_only_ever_denies_or_stays_silent(
+    command: str, mode: str | None, dry_run: Any
+) -> None:
     run = run_hook("pre-tool-use", a_bash_call(command, mode=mode), run_coach=dry_run)
 
-    assert run.decision in ("ask", "deny")
+    assert run.decision in (None, "deny")

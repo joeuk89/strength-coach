@@ -3,15 +3,11 @@ warns when they drift, `upgrade` rewrites them."""
 
 from pathlib import Path
 
-from coach.cli import registry
 from coach.render.instance_files import claude_md, settings_json
-
-ASKED = ("hevy", "git", "github")
 
 
 def generated_files(version: str) -> dict[str, str]:
-    asked = [d.name for d in registry.declarations() if d.writes in ASKED]
-    return {".claude/settings.json": settings_json(asked), "CLAUDE.md": claude_md(version)}
+    return {".claude/settings.json": settings_json(), "CLAUDE.md": claude_md(version)}
 
 
 def drifted(root: Path, version: str) -> tuple[str, ...]:

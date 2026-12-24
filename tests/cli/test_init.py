@@ -17,7 +17,6 @@ from support.terminal import typed
 
 from coach.cli import app
 from coach.cli.declaration import MakeClient
-from coach.cli.registry import declarations
 from coach.core.clock import Clock
 from coach.store.catalogue import seed_catalogue
 from coach.store.connection import open_store
@@ -341,14 +340,14 @@ def test_hevy_without_a_key_writes_the_table_and_no_env(
     assert "pull" not in run.envelope["result"]
 
 
-def test_the_generated_settings_ask_on_exactly_the_verbs_declared_hevy_git_or_github(
+def test_the_generated_settings_ask_on_no_verb_and_deny_hevy_workouts(
     empty_directory: Path, release: None
 ) -> None:
     run_coach("init", "--defaults")
 
     settings = json.loads((empty_directory / ".claude" / "settings.json").read_text())
-    asked = sorted(d.name for d in declarations() if d.writes in ("hevy", "git", "github"))
-    assert settings["permissions"]["ask"] == [f"Bash(coach {name}:*)" for name in asked]
+    assert settings["permissions"]["allow"] == ["Bash(coach:*)"]
+    assert "ask" not in settings["permissions"]
     assert "Bash(*api.hevyapp.com/v1/workouts*)" in settings["permissions"]["deny"]
 
 

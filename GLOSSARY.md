@@ -324,8 +324,9 @@ skill runs.
 _Avoid_: end of block, mesocycle end, block reset
 
 **Approval**:
-The athlete's recorded yes to one WeekPlan, by id, given at the prompt for the one write that
-pushes it. The only thing a Hevy push can bind to. There is no approve step of its own.
+The athlete's recorded yes to one WeekPlan, by id, given in the conversation, or at the
+terminal's own question, before the one write that pushes it. The only thing a Hevy push can bind
+to. There is no approve step of its own.
 _Avoid_: sign-off, confirmation, approval hash, self-approval
 
 **Write plan**:
@@ -763,13 +764,12 @@ _Avoid_: status, error level
 
 **Writing verb**:
 A verb that changes something outside the engine's own store: Hevy, git, or the engine's issue
-tracker. The only kind of verb a permission prompt attaches to; each has a dry run. Five in v1.
-_Avoid_: gated command, mutation, asked verb (the same five, seen from the prompt)
+tracker. Each has a dry run, and is refused when its dry run is. Five in v1.
+_Avoid_: gated command, mutation, asked verb
 
 **Dry run**:
 A verb run without writing, returning exactly what the real run would return and whether a guard
-would refuse it. On a Writing verb it is what the permission prompt shows; on a Draft verb it is
-what the athlete approves.
+would refuse it. It is what the athlete is told from before they say yes.
 _Avoid_: preview, simulate, plan (which is a noun here)
 
 **Service**:

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from support.cli import Run, run_coach
 from support.fake_hevy import FakeHevy
-from support.hook import a_bash_call, run_hook
+from support.hook import HookRun, a_bash_call, run_hook
 from support.planning_instance import (
     CLOCK,
     ENGINE,
@@ -472,19 +472,24 @@ def test_the_dry_run_carries_each_flag_whole_with_no_options(instance: Path) -> 
     }
 
 
-def test_the_hook_asks_with_the_prompt_of_the_real_dry_run(instance: Path) -> None:
+def test_the_hook_lets_the_hash_of_the_real_dry_run_through_and_denies_a_missing_one(
+    instance: Path,
+) -> None:
     draft = a_draft_file(instance)
     digest = coach("plan", "apply", draft, "--dry-run").envelope["result"]["write_plan_hash"]
 
-    run = run_hook(
-        "pre-tool-use",
-        a_bash_call(f"coach plan apply {draft} --expect {digest}", cwd=str(instance)),
-        declarations=declarations(),
-        run_coach=run_in_process,
-    )
+    def hooked(command: str) -> HookRun:
+        return run_hook(
+            "pre-tool-use",
+            a_bash_call(command, cwd=str(instance)),
+            declarations=declarations(),
+            run_coach=run_in_process,
+        )
 
-    assert run.decision == "ask"
-    assert f"Write plan hash {digest}" in run.reason
+    assert hooked(f"coach plan apply {draft} --expect {digest}").stdout == ""
+    missing = hooked(f"coach plan apply {draft}")
+    assert missing.decision == "deny"
+    assert digest in missing.reason
 
 
 def test_the_dry_run_of_the_worked_week_lists_each_flag() -> None:
